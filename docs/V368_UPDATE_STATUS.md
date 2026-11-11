@@ -48,6 +48,8 @@
 
 11-11 异步通道核验：只用官方文档、封存SDK源码、既有只读元数据与仓库代码。平台侧确有异步调用（`Invoke`+`invokeType=Event`，调用类型在调用时决定、与函数配置无关；事件函数超时上限900秒，异步队列保留6小时），但**我们发不出**——封存`node-sdk@2.11.0`无该参数，MCP与`manager-node`的`invokeFunction`也没有；走SCF API要CAM凭据，当前身份已被拒。**也收不回**——`recordCompletion`只覆盖新闻/抽取，其余五个生产者没有完成摘要，父无法settle。另更正一条旧表述：先前把`AsyncRunEnable=FALSE`写成"第二道锁、缺一不可"属过度解读，该开关描述的是12小时长跑、且只在创建时有效，它与"能否发起异步调用"的关系两份文档没有对齐，已登记冲突。给四条路径（升级SDK/配CAM凭据/补完成摘要/改拉模型），其中拉模型完全绕开异步调用。见[异步通道核验](V368_CORE_ASYNC_CHANNEL_VERIFICATION.md)。
 
+11-11 拉模型落地：按 P-D 把"宿主推"改成"writer 在自己的定时器上取自己的队列"——`reserve`→`discover`(按目标)→`claim`(签wire)→进程内执行→`settle`→`finish`，本tick执行过任务就跳过当次定时执行。改动三处：队列控制记录按目标区分（`dispatch-queue:control:<target>`）、派发信封加可查询`target`、`bootstrap`定时路径先排空；新增`writer-dispatch-pull.js`。`plan`/`admission`/`completion`/后台/前端未动，**宿主在模型下不再需要**。三个判断：执行过就跳过定时执行（否则一tick跑两遍）、队列不可用不阻断定时执行（派发是附加能力）、认领后预约必须跟着队列栅栏走（踩过：用旧reservation收尾必然STALE）。12例模型测试含目标隔离、旧共享队列兼容、缺`target`信封判损坏、真实`createBootstrap`先排空后回退，Node24/22双跑；`writer-native-timer`等五套回归通过。**尚未重封**，`verify-deployment-scope`会打`SEAL_PREDATES_HEAD`；`target`还需单独建索引。见[拉模型派发](V368_CORE_PULL_DISPATCH.md)。
+
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 
 11-03 当前线上补充：完整配置复核发现Gen1于11:02:41已有本聊天以外的代码变化，仍为Node16/SDK2.11；已下载1632文件，记录物理指纹和部分F3源码对应，四个common差异及无嵌入源码身份的限制单独保留，见[实际基线观察](V368_GEN1_RUNTIME_BASELINE_OBSERVATION.md)。本轮未写云资源，新隔离申请采用重新读取的当前17函数基线，不能把D-026旧快照称为当前代码。旧5/282/6条fixture逐文档保持。

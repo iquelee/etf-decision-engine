@@ -5,6 +5,7 @@
 - 机器可读清单：`release/runtime24-writer-core-deployment-scope.json`
 - 校验器：`scripts/verify-deployment-scope.js`（73 项，逐条从封存收据、包内 `config.json`、构建器常量与两份线上清单重算，不读本文）
 - 包来源：`7a3f477829bdcd67b42165b85dc9ac0cca1f34c3`，八个包共 14,231 个文件
+- ⚠️ 这份申请对应的是**推模型**的包。拉模型（P-D）的代码已经落地但尚未重封，校验器会打 `SEAL_PREDATES_HEAD`；重封之前不要把本清单当成现状，见[拉模型派发](V368_CORE_PULL_DISPATCH.md)。
 
 ## 结论先说：现在不建议执行
 
