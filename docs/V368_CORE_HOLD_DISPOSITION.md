@@ -1,6 +1,6 @@
 # V3 core：人工 HOLD 处置与排空流程（冻结）
 
-2026-11-11。本步只冻结流程与契约，不接适配器、不接 HTTP、不接前端，也不改任何封存模块。Gen1/Gen2 函数、模型、页面和功能不调整。没有云端写。
+2026-11-11。本文件记录人工 HOLD 处置与排空的完整链路：冻结的流程契约、两个离线适配器、后台写入口与审计记录。Gen1/Gen2 函数、模型、页面和功能不调整；没有云端写、部署、Timer 或生产调用。
 
 ## 为什么必须现在冻结
 
@@ -51,6 +51,8 @@
 
 `writer-dispatch-queue` 只新增 `release` 一个方法，`writer-admission`、`writer-journal-cloudbase` 一行未改。
 
+测试文件与覆盖：`tests/writer-hold-disposition.test.js`（8 组，流程与拒绝矩阵）、`tests/writer-disposition-store.test.js`（8 组，记录先落/重放收敛/中间态可恢复）、`tests/writer-disposition-http.test.js`（8 组，鉴权/维护/严格体/回执/409/503）、`tests/writer-drain-store.test.js`（6 组，审计→队列→激活/重放/覆盖被证明/激活失败可重试）、`tests/writer-drain-http.test.js`（6 组，八字段体/三条 proof 分别断言/409/404/503）。全部在 Node 24.20.0 与 22.22.2 双跑通过。
+
 ## 适配器（离线）
 
 `writer-disposition-store.js` 把计划落到真实存储，仍是离线候选：不接 HTTP、不接 Timer、不做重发。
@@ -76,21 +78,26 @@
 
 返回码：`400` 请求体无效、`401` 未登录、`404` 任务不存在、`405` 非 POST、`409` 状态已定（已完成/结论冲突/代次不符）、`503` 结果待核对。`409` 记为 `DENIED`（确定无副作用），`503` 记为 `UNKNOWN`（可能已有记录落地，需刷新核对）。
 
-## 排空适配器（离线）
+## 排空：适配器与入口
 
-`writer-drain-store.js` 执行冻结的排空计划。顺序是**先放队列、最后激活控制**：
+`writer-drain-store.js` 执行冻结的排空计划，顺序是**审计记录 → 放队列 → 最后激活控制**：
 
-- 激活是不可回退的那一步，任何可能在它之后失败的写都必须排在它前面。反过来（先激活后放队列）一旦放队列失败，控制已是 `ACTIVE` 而排空要求 `HOLD`，重试永远不收敛——这是刻意选的失败方向。
-- `writer-dispatch-queue.js` 新增 `release({revision, cursor})`：只接受 `HOLD` 且版本匹配，写回 `OPEN`/`active:null`/显式游标，held cycle 的回执**保持 `HOLD`**（那一轮确实是未知，不能改写成完成）。
-- 放队列成功、激活失败时返回 `queue_released:true, activated:false`；重试时队列已是 `OPEN`、不再发释放步骤，激活得以收敛。
-- 激活结果要与封存 `transition` 算出的一致，否则报 `QUEUE_RELEASE_DRIFT` 类似的漂移错误而不假装成功。
+- 审计记录先落（独立手动事务 + 确定 ACK），并且**在任何状态变化之前**。重放同一排空时记录已在，`previous_epoch`/`census_size` 一致即跳过，不产生第二条。
+- 激活仍是不可回退的那一步，排在最后：先激活再放队列一旦放队列失败，控制已是 `ACTIVE` 而排空要求 `HOLD`，重试永远不收敛。
+- `writer-dispatch-queue.release({revision, cursor})` 只接受 `HOLD` 且版本匹配，写回 `OPEN`/`active:null`/显式游标；held cycle 的回执**保持 `HOLD`**（那一轮确实是未知）。
 
-排空**没有 HTTP 入口**：它需要 scope 内全量 job 的 census，而当前存储只能按 `_id` 读、无法自证完备。给运维一个列表输入框之前，先把口径定清楚，不硬造一个"看起来完备"的接口。
+**census 与处置覆盖由服务端自己读，不由调用方声明。** 请求只给 `job_ids`（1–64 个精确 id），适配器逐个按 id 读 job、再按 id 读每个 `HOLD` job 的处置记录。因此 `UNDISPOSED_HOLD_JOB` 是**被证明的**，而不是操作人声称的；唯一的操作人断言只剩"这份列表是完备的"（`census_reference`）与 `activate` 的三个布尔 proof。
+
+`POST /api/admin/dispatch/drain`，请求体严格八字段：`target`、`job_ids`、`census_reference`、`evidence_reference`、`cursor`（`null` 或精确 job id）、以及 `entries_closed`/`executions_terminal`/`retries_accounted_for` 三个**分别**断言的真值。一个点击不会被放大成三个证明——任一项不是 `true` 就是 `400`。
+
+不可变审计记录 `drain:<sha256(environment+target+next_epoch)>`：记录 `previous_epoch`/`next_epoch`/`control_revision`/`census_size`/两个引用/操作人/时间，体积上限 2KB。它同样只允许 `create`，`decode` 逐字节比对；损坏即 `DRAIN_RECORD_CORRUPT` 并 503，不会被覆盖重写。
+
+重放语义与处置一致：`control` 已是 `ACTIVE` 且存在 `next_epoch == control.epoch` 的记录 → 返回 `already:true`，不再写、不再激活。
 
 ## 尚未完成
 
-- **排空的 HTTP 入口与 census 采集**：见上。
-- **前端处置表单**：现在只有对账侧的只读展示，提交处置仍需直接调用接口。
+- **前端处置/排空表单**：现在只有对账侧的只读展示；提交处置、确定 census 仍需直接调用接口。
+- **census 的运维采集方式**：接口接受精确 id 列表，但"怎么得到这份列表"仍是人工流程；没有任何索引能替代它。
 - 截止目前没有任何云端资源被写入；处置与排空都还没有在生产执行过。
 
 ## 对账侧已接（原安全前置已清除）

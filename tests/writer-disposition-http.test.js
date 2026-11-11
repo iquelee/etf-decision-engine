@@ -93,6 +93,6 @@ async function main(){let cases=0;
   console.log(JSON.stringify({status:'PASS_DISPOSITION_HTTP_ENTRY',cases,route:'POST /api/admin/dispatch/disposition',
     operator:'admin:console (single shared session; no subject field)',maintenance:'REQUIRED',operation_id:'REQUIRED_NOT_STORED',
     body:'job_id + decision + evidence_reference',refusals:'400/401/404/405/409/503',job_rewritten:false,
-    drain_route:'NOT_IMPLEMENTED',cloud_calls:0,network_attempts:0}));
+    drain_route:'POST /api/admin/dispatch/drain',cloud_calls:0,network_attempts:0}));
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});

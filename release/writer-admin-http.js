@@ -12,7 +12,7 @@ const operationPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3
 // literal here so no dispatch module enters every producer's load-time closure;
 // the projection itself is required lazily and pinned by the route test.
 const statusRoute = '/api/admin/dispatch/status', reconcileRoute = '/api/admin/dispatch/reconcile';
-const dispositionRoute = '/api/admin/dispatch/disposition';
+const dispositionRoute = '/api/admin/dispatch/disposition', drainRoute = '/api/admin/dispatch/drain';
 const readOnlyRoutes = new Set([statusRoute, reconcileRoute]);
 const jobPattern = /^dispatch:[a-f0-9]{64}$/;
 // The only operator identity this gateway can establish today: a single shared
@@ -27,6 +27,23 @@ function dispositionBody(body) {
   if (typeof body.job_id !== 'string' || !jobPattern.test(body.job_id)) return null;
   if (!dispositionDecisions.includes(body.decision)) return null;
   if (typeof body.evidence_reference !== 'string' || !/^[A-Za-z0-9_:./|#@+-]{1,200}$/.test(body.evidence_reference)) return null;
+  return body;
+}
+const drainTargets = Object.freeze(['fetchDailyData', 'fetchRealtimeData', 'fetchFundamentalNews', 'extractFundamental']);
+const drainFields = 'census_reference,cursor,entries_closed,evidence_reference,executions_terminal,job_ids,retries_accounted_for,target';
+function drainBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  if (Object.keys(body).sort().join(',') !== drainFields) return null;
+  if (!drainTargets.includes(body.target)) return null;
+  if (!Array.isArray(body.job_ids) || !body.job_ids.length || body.job_ids.length > 64) return null;
+  if (new Set(body.job_ids).size !== body.job_ids.length) return null;
+  if (!body.job_ids.every(id => typeof id === 'string' && jobPattern.test(id))) return null;
+  for (const key of ['census_reference', 'evidence_reference'])
+    if (typeof body[key] !== 'string' || !/^[A-Za-z0-9_:./|#@+-]{1,200}$/.test(body[key])) return null;
+  if (body.cursor !== null && !(typeof body.cursor === 'string' && jobPattern.test(body.cursor))) return null;
+  // Each requirement is asserted separately: one click must not become three proofs.
+  for (const key of ['entries_closed', 'executions_terminal', 'retries_accounted_for'])
+    if (body[key] !== true) return null;
   return body;
 }
 function exactJobQuery(business) {
@@ -58,10 +75,11 @@ function inspect(event) {
 const failure = (code, message, extra = {}) => ({code, data: null, message, ...extra});
 const acknowledge = (result, request, outcome) => ({...result, operation_id: request.operationId, writer_outcome: outcome});
 function createAdminHttpRoot({binding, target, owner, key, store, runtimeIdentity, beforeAdmission, readToken,
-  worker, loadReadMain, readDispatch, inspectJob, applyDisposition, now = () => Date.now()}) {
+  worker, loadReadMain, readDispatch, inspectJob, applyDisposition, applyDrain, now = () => Date.now()}) {
   assert([runtimeIdentity, beforeAdmission, readToken, worker, loadReadMain, now].every(fn => typeof fn === 'function'));
   assert(inspectJob === undefined || typeof inspectJob === 'function', 'exact reconciliation reader must be a function');
   assert(applyDisposition === undefined || typeof applyDisposition === 'function', 'disposition writer must be a function');
+  assert(applyDrain === undefined || typeof applyDrain === 'function', 'drain writer must be a function');
   const local = createLocalRoot({store, binding, target, owner, key, runtimeIdentity, worker,
     identify: request => ({request_id: manualRequest({environment: binding.environment, producer: 'adminGateway',
       action: request.method + ':' + request.route,
@@ -136,6 +154,30 @@ function createAdminHttpRoot({binding, target, owner, key, store, runtimeIdentit
       const uncertain = ['SLOT_CLOSE_FAILED', 'DISPOSITION_PERSIST_UNAVAILABLE', 'DISPOSITION_RECORD_CORRUPT'].includes(reason);
       const code = reason === 'JOB_NOT_FOUND' ? 404 : uncertain ? 503 : 409;
       return acknowledge(failure(code, code === 404 ? '未找到该任务' : uncertain ? '处置结果待核对，请刷新确认' : '任务状态已变化，请刷新后核对',
+        {reason}), request, uncertain ? 'UNKNOWN' : 'DENIED');
+    }
+    if (request.route === drainRoute) {
+      if (request.method !== 'POST') return acknowledge(failure(405,'排空仅支持 POST'), request, 'DENIED');
+      let allowed = false;try {allowed = await beforeAdmission(request.business, context) === true;} catch (_) { /* closed */ }
+      if (!allowed) return acknowledge(failure(503,'写入维护中，请稍后重试'), request, 'DENIED');
+      if (!(await authorized(request))) return acknowledge(failure(401,'未登录或登录已过期'), request, 'DENIED');
+      const body = drainBody(request.business.body);
+      if (!body) return acknowledge(failure(400,'排空请求无效'), request, 'DENIED');
+      if (typeof applyDrain !== 'function') return acknowledge(failure(503,'排空暂不可用'), request, 'DENIED');
+      let result;
+      try {
+        result = await applyDrain({target: body.target, job_ids: [...body.job_ids], census_reference: body.census_reference,
+          evidence_reference: body.evidence_reference, cursor: body.cursor, owner: 'new', operator_reference: consoleOperator, now,
+          proof: {reference: body.evidence_reference, entries_closed: body.entries_closed,
+            executions_terminal: body.executions_terminal, retries_accounted_for: body.retries_accounted_for}});
+      } catch (_) {return acknowledge(failure(503,'排空结果待核对，请刷新确认'), request, 'UNKNOWN');}
+      if (result && result.ok === true) return acknowledge({code: 0, data: {schema: 1, target: body.target,
+        activated: result.activated === true, epoch: result.epoch, revision: result.revision,
+        queue_released: result.queue_released === true, already: result.already === true}, message: 'ok'}, request, 'COMPLETE');
+      const reason = result && result.reason;
+      const uncertain = ['ACTIVATION_FAILED', 'QUEUE_RELEASE_UNAVAILABLE', 'QUEUE_RELEASE_DRIFT', 'DRAIN_RECORD_UNAVAILABLE', 'DRAIN_RECORD_CORRUPT'].includes(reason);
+      const code = reason === 'CENSUS_JOB_NOT_FOUND' ? 404 : uncertain ? 503 : 409;
+      return acknowledge(failure(code, code === 404 ? 'census 中列出的任务不存在' : uncertain ? '排空结果待核对，请刷新确认' : '排空前置未满足，请核对后重试',
         {reason}), request, uncertain ? 'UNKNOWN' : 'DENIED');
     }
     let allowed = false;try {allowed = await beforeAdmission(request.business, context) === true;} catch (_) { /* closed */ }
