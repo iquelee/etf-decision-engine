@@ -654,22 +654,27 @@
       {
         "id": "P-A",
         "name": "upgrade the SDK for an async parameter",
-        "cost": "reseal all eight packages and prove the new parameter exists"
+        "cost": "reseal all eight packages and prove the new parameter exists",
+        "removes_host": false
       },
       {
         "id": "P-B",
         "name": "give the host CAM credentials for SCF Invoke",
-        "cost": "IAM plus credential supply; the current identity is denied"
+        "cost": "IAM plus credential supply; the current identity is denied",
+        "removes_host": false
       },
       {
         "id": "P-C",
         "name": "add durable completion for the other five producers",
-        "cost": "code change, reseal, wider semantics"
+        "cost": "code change, reseal, wider semantics",
+        "removes_host": false
       },
       {
         "id": "P-D",
         "name": "pull model: each writer drains its own target queue on its timer",
-        "cost": "needs a queryable target field, reseal, latency up to one tick"
+        "cost": "queue control per target plus a queryable target field plus bootstrap wiring; two sealed modules and the entry change, eight packages reseal",
+        "removes_host": true,
+        "latency": "up to one timer tick: five minutes for realtime, next 08:00 or 22:00 for the daily chain"
       }
     ]
   }

@@ -64,3 +64,22 @@ P-D 值得单独说一句：它**完全绕开异步调用**，因为定时器本
 - 部署申请里 `P6 异步通道` 的表述要改：不是"平台没有这个能力"，而是"我们发不出去、也收不回来"。
 - 三选项不变，但 O1 从"等异步通道"细化为：**先定 P-A/P-B/P-C/P-D 中的一条**，再谈部署。
 - 在 P6 未定之前，`writerDispatchNode24` 仍然不可部署；数据函数与后台的耦合回归也仍然存在。
+
+## 八、拉模型的改动面（离线核对，只为定价）
+
+P-D 看起来最省外部依赖，所以先把它要改的地方数清楚。好消息是**认领与收口那一层不用动**：
+
+- `writer-dispatch-plan.claim` 只要求父控制 `ACTIVE` 且无在途、子控制 `ACTIVE`、维护记录 `OPEN`、父回执已 `COMPLETE`。这些条件与"谁来认领"无关，各 writer 自己认领同样成立。
+- `settle` 用的是子自己的签名密钥，writer 本来就有。
+- 后台一侧完全不用改：它继续把四个数据函数写进队列。
+
+要改的是两处队列层：
+
+| 位置 | 现状 | 拉模型需要 |
+| --- | --- | --- |
+| `writer-dispatch-queue.js` | 单个硬编码控制记录 `dispatch-queue:control`、scope `production/writer-dispatch`，所有目标共用 | 控制记录按目标区分（或按目标过滤），否则一个 writer 的周期会把别的目标的批次一起锁住 |
+| `writer-dispatch-cloudbase.encode` | 只有 `payload_json`，没有可查询的 `target` 字段 | 增加 `target` 顶层字段，让 `discover` 能只取本目标的 `PREPARED` |
+| `writer-worker-bootstrap.js` | 定时器路径直接进业务 | 定时器先认领本目标队列，再跑业务 |
+
+也就是说：**两个封存模块 + 一个入口要改，八包要重封**；`plan`、`admission`、`completion`、后台与前端都不用动。另外宿主在这个模型下**不再需要**——这是它最大的收益，也是最大的语义变化：手动刷新从"立刻执行"变成"最迟下一个 tick"。
+
