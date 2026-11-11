@@ -121,4 +121,4 @@ if (require.main === module) {
     'Usage: --source <40SHA> --inventory-root <independent downloads/maps> --out <new directory>');
   console.log(JSON.stringify(build({source: args[1], inventoryRoot: args[3], out: args[5]}), null, 2));
 }
-module.exports = {fileMap, verifyInput, build};
+module.exports = {fileMap, verifyInput, build, modules, dispatchFiles};

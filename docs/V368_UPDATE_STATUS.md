@@ -34,6 +34,8 @@
 
 11-11 排空入口进展：新增`POST /api/admin/dispatch/drain`（八字段体，三条proof分别断言，一个点击不放大成三个证明）；适配器改为**自己按精确id读census与每个HOLD的处置记录**，`UNDISPOSED_HOLD_JOB`由证明而非声称。新增不可变排空审计记录`drain:<sha256(env+target+next_epoch)>`，**在任何状态变化前**落盘，重放不产生第二条。顺序为审计→放队列→最后激活；损坏记录即`DRAIN_RECORD_CORRUPT`且503，不覆盖。119/119、Node22/24、Stage E与冻结23项通过。前端处置/排空表单与census采集流程仍未做。
 
+11-11 闭包护栏：新增`tests/writer-package-closure.test.js`，用静态源码图钉住重封约束——两表真实存在且不重叠、任意`require('./x')`必须被某个包携带、**导入期**顶层require必须自封闭、`writer-admin-http`不得在导入期加载dispatch模块、admin-only模块不得被生产者导入期引用。已做变异验证（注入一行顶层require即报错，还原后恢复）。120/120通过。捕获的node_modules与平台资格仍不在本检查范围。
+
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 
 11-03 当前线上补充：完整配置复核发现Gen1于11:02:41已有本聊天以外的代码变化，仍为Node16/SDK2.11；已下载1632文件，记录物理指纹和部分F3源码对应，四个common差异及无嵌入源码身份的限制单独保留，见[实际基线观察](V368_GEN1_RUNTIME_BASELINE_OBSERVATION.md)。本轮未写云资源，新隔离申请采用重新读取的当前17函数基线，不能把D-026旧快照称为当前代码。旧5/282/6条fixture逐文档保持。

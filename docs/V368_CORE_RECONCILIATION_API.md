@@ -64,5 +64,18 @@
 ## 未证明与封包影响
 
 - 没有部署、没有云端读取、没有自然运行。网关侧鉴权转发、CORS、缓存策略（客户端 `no-store` 不能替代网关配置）和原生元数据仍需平台实证。
-- 本步不重建候选包。`release/prepare-writer-workers.js` 的 `dispatchFiles` 已加入 `writer-dispatch-reconcile.js`、`writer-completion.js`、`writer-completion-inspector.js`，但**现有 85584b9 后台三包不含该路由**：三包共用同一 `writer-worker-bootstrap` 字节，必须从同一个干净 40 位 SHA 一并重封，不能只换 adminGateway 一个包。
+- 本步不重建候选包。`release/prepare-writer-workers.js` 的 `dispatchFiles` 已加入对账与处置相关模块，但**现有 85584b9 后台三包不含这些路由**：三包共用同一 `writer-worker-bootstrap` 字节，必须从同一个干净 40 位 SHA 一并重封，不能只换 adminGateway 一个包。
+
+### 闭包护栏
+
+`tests/writer-package-closure.test.js` 用静态源码图钉住上面这条约束，避免重封时才发现漏文件：
+
+1. `modules` 与 `dispatchFiles` 列出的文件必须真实存在、两表不重叠；
+2. 任何 `require('./x')` 必须由某个包真的携带；
+3. **导入期闭包**：模块顶层（缩进 0）的 `require` 必须落在同一套包里——四个数据生产者只拿 `modules`，所以这套必须自封闭；
+4. `writer-admin-http` **不得**在导入期加载任何 dispatch 模块（否则全部六个生产者的闭包都会被拉穿）；
+5. 只属于 adminGateway 的模块不得被生产者模块在导入期引用。
+
+护栏本身做过变异验证：往 `writer-entry.js` 顶部注入一行 `require('./writer-dispatch-queue')` 会立刻报 `eager require outside the shared module set`，还原后恢复通过——不是空转。
+
 - 人工 HOLD 处置与排空、长任务投递（15000ms/最多 135000ms 同步传输仍不能承接 540/180 秒）、资源初始化与密钥供应均未开始。
