@@ -40,6 +40,8 @@
 
 11-11 长任务结论：本地捕获的`@cloudbase/node-sdk@2.11.0`中`lib/functions/index.js:33`的`// async: async,`是被注释掉的，`types`的`ICallFunctionOptions`只有`{name,data}`，全库无`InvocationType`/事件模式——**该SDK只能同步等结果**。因此超过传输预算的执行必然落HOLD，这不是配置问题。第二项的处置+排空是该情形下唯一合法的收尾；引入异步通道需新的密钥供应与网络授权，且必须满足六条契约。见[长任务投递结论](V368_CORE_LONG_TASK_DELIVERY.md)。同时用现行构建器在仓外跑了后台三包真实打包：三包成功、adminGateway 1813→1822文件、产出可被Node24加载、26个声明模块与HEAD逐字节一致（不构成候选）。120/120通过。
 
+11-11 统一重封：七个Core包与宿主**首次从同一干净SHA**构建完成，收据`release/runtime24-writer-core-entry-candidates.json`（八个包：RDE 1814、物化1806、后台1822、日线1782、实时1806、新闻1741、抽取1741、宿主1719）。八个`index.js`均做真实加载并通过；ZIP与逐文件map一一对应；包内声明模块与HEAD逐字节一致。收据明写`deployment_authorized:false`、`cloud_mutations:0`、`platform_qualification:NOT_PROVEN`；旧`85584b9`/`b91e791`/`87aab34`收据保留为各自构建的记录，不被覆盖。未部署、未云端调用。
+
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 
 11-03 当前线上补充：完整配置复核发现Gen1于11:02:41已有本聊天以外的代码变化，仍为Node16/SDK2.11；已下载1632文件，记录物理指纹和部分F3源码对应，四个common差异及无嵌入源码身份的限制单独保留，见[实际基线观察](V368_GEN1_RUNTIME_BASELINE_OBSERVATION.md)。本轮未写云资源，新隔离申请采用重新读取的当前17函数基线，不能把D-026旧快照称为当前代码。旧5/282/6条fixture逐文档保持。

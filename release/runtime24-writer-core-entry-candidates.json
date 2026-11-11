@@ -1,0 +1,113 @@
+{
+  "status": "OFFLINE_ONLY_NOT_DEPLOYED_OR_QUALIFIED",
+  "sealed_at": "2026-11-11",
+  "scope": "V3_CORE_ONLY",
+  "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-entry-7a3f477-20261111",
+  "purpose": "One source SHA for the seven Core writers and the dispatch host, without changing any earlier receipt.",
+  "supersedes": "NONE: the 85584b9, b91e791 and 87aab34 receipts remain the record of their own builds",
+  "closed_set": "admin + data + host build receipts only; no signing keys, triggers or environment values are included",
+  "cloud_mutations": 0,
+  "cloud_invocations": 0,
+  "deployment_authorized": false,
+  "platform_qualification": "NOT_PROVEN",
+  "long_task_delivery": "BLOCKED_ON_ASYNC_CHANNEL",
+  "packages": [
+    {
+      "producer": "runDecisionEngine",
+      "target": "runDecisionEngineNode24",
+      "group": "admin",
+      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "file_count": 1814,
+      "zip_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\admin\\runDecisionEngineNode24.zip",
+      "zip_sha256": "87d7b34ccc52168692b3be96073cb495e1e3fc869622166ce4f727c3ab0f51de",
+      "map_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\admin\\runDecisionEngineNode24.files.json",
+      "map_sha256": "28438f8f00ea478ba4f0a4c0366349a80e1b77402944356c67a6243a165702ff",
+      "qualification": "OFFLINE_ONLY_NOT_DEPLOYED_OR_NATURALLY_ACCEPTED"
+    },
+    {
+      "producer": "materializeIndicators",
+      "target": "materializeIndicatorsNode24",
+      "group": "admin",
+      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "file_count": 1806,
+      "zip_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\admin\\materializeIndicatorsNode24.zip",
+      "zip_sha256": "a8aedd8ef7bd5475a3d3cd62711d22942eb8487cbc517339f4ec55cb150ea04b",
+      "map_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\admin\\materializeIndicatorsNode24.files.json",
+      "map_sha256": "2f41fac664a6e09d6dcd7b0d972ed68164464d2b7fa645e27a6ecb02b5f3c578",
+      "qualification": "OFFLINE_ONLY_NOT_DEPLOYED_OR_NATURALLY_ACCEPTED"
+    },
+    {
+      "producer": "adminGateway",
+      "target": "adminGatewayNode24",
+      "group": "admin",
+      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "file_count": 1822,
+      "zip_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\admin\\adminGatewayNode24.zip",
+      "zip_sha256": "70383935d6bb355dedd45dde540a44a0bcc6b3c4a9d5b867d89d1b4ab462e512",
+      "map_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\admin\\adminGatewayNode24.files.json",
+      "map_sha256": "33bb79bbad45a8ebf115b1c627caa736d8f51d7bf06089207f1ad82ef147b5b1",
+      "qualification": "OFFLINE_ONLY_NOT_DEPLOYED_OR_NATURALLY_ACCEPTED"
+    },
+    {
+      "producer": "fetchDailyData",
+      "target": "fetchDailyDataNode24",
+      "group": "data",
+      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "file_count": 1782,
+      "zip_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\data\\fetchDailyDataNode24.zip",
+      "zip_sha256": "0d35272c3e43b92c8d6e6a8bf69eaee5138dccb89861b4e248960d32376e646e",
+      "map_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\data\\fetchDailyDataNode24.files.json",
+      "map_sha256": "30607714b18e5a50d044c6c3c954865df59c8eae605ce4e1be8f74eb2b1a6fbd",
+      "qualification": "OFFLINE_ONLY_NOT_DEPLOYED_OR_NATURALLY_ACCEPTED"
+    },
+    {
+      "producer": "fetchRealtimeData",
+      "target": "fetchRealtimeDataNode24",
+      "group": "data",
+      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "file_count": 1806,
+      "zip_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\data\\fetchRealtimeDataNode24.zip",
+      "zip_sha256": "712fde86c13a560a06614e6e3a3fffab51ae0bcb17ca3f78bd5b35a58422e45f",
+      "map_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\data\\fetchRealtimeDataNode24.files.json",
+      "map_sha256": "590b8b9f5f9d1b84eb1e6ca523cbfe27d6db131288c62359e15cad8ee2220c83",
+      "qualification": "OFFLINE_ONLY_NOT_DEPLOYED_OR_NATURALLY_ACCEPTED"
+    },
+    {
+      "producer": "fetchFundamentalNews",
+      "target": "fetchFundamentalNewsNode24",
+      "group": "data",
+      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "file_count": 1741,
+      "zip_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\data\\fetchFundamentalNewsNode24.zip",
+      "zip_sha256": "176c6522c7397af11c53efa79f948b2401a804a3ca43ed0361e84bfeefca6784",
+      "map_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\data\\fetchFundamentalNewsNode24.files.json",
+      "map_sha256": "b32669a569dd4297b5297754102bc62f97c72110fba6da199a02a69d53d61ab5",
+      "qualification": "OFFLINE_ONLY_NOT_DEPLOYED_OR_NATURALLY_ACCEPTED"
+    },
+    {
+      "producer": "extractFundamental",
+      "target": "extractFundamentalNode24",
+      "group": "data",
+      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "file_count": 1741,
+      "zip_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\data\\extractFundamentalNode24.zip",
+      "zip_sha256": "1df0804a614a20aa3333c1ee497de06e420f5f41582cafa6bca2359d48969f79",
+      "map_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\data\\extractFundamentalNode24.files.json",
+      "map_sha256": "d868a0646721c74158ab7481be50698851e5bc1710860a172b88a1f3781da896",
+      "qualification": "OFFLINE_ONLY_NOT_DEPLOYED_OR_NATURALLY_ACCEPTED"
+    },
+    {
+      "producer": "writerDispatch",
+      "target": "writerDispatchNode24",
+      "group": "host",
+      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "file_count": 1719,
+      "zip_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\host\\writerDispatchNode24.zip",
+      "zip_sha256": "74c0fa55fd6b24a124575c46a152ed4bab015efe49c7d45ce0caaed26d84a841",
+      "map_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-entry-7a3f477-20261111\\host\\writerDispatchNode24.files.json",
+      "map_sha256": "c124c2c089825cb9c2dc9dfe2300a9cdcd80f9dcd9f75532146f5e221e5b342a",
+      "qualification": "OFFLINE_ONLY_NOT_DEPLOYED_OR_NATURALLY_ACCEPTED"
+    }
+  ]
+}

@@ -64,7 +64,7 @@
 ## 未证明与封包影响
 
 - 没有部署、没有云端读取、没有自然运行。网关侧鉴权转发、CORS、缓存策略（客户端 `no-store` 不能替代网关配置）和原生元数据仍需平台实证。
-- 本步不重建候选包。`release/prepare-writer-workers.js` 的 `dispatchFiles` 已加入对账与处置相关模块，但**现有 85584b9 后台三包不含这些路由**：三包共用同一 `writer-worker-bootstrap` 字节，必须从同一个干净 40 位 SHA 一并重封，不能只换 adminGateway 一个包。
+- 本步不重建候选包。其后已用同一干净 SHA 统一重封七个 Core 包与宿主（收据 `release/runtime24-writer-core-entry-candidates.json`，八个包均可加载）；`85584b9` 后台三包不含这些路由，作为历史记录保留，不被覆盖。
 
 ### 闭包护栏
 

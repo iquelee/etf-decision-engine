@@ -33,9 +33,9 @@
 ## 未证明
 
 - 没有任何部署、云端读写或自然运行；网关鉴权转发、CORS、缓存、原生元数据均未实证。
-- 候选包**尚未重封**：现有 `85584b9` 后台三包与宿主不含上述任一新路由。
+- **已统一重封，但未获资格**：七个 Core 包与宿主现由同一源码 SHA 构建，收据见 `release/runtime24-writer-core-entry-candidates.json`。`85584b9`/`b91e791`/`87aab34` 三份旧收据仍是各自构建的独立记录，不被覆盖也不被冒充。
 - 长任务投递仍未解决：15000ms/最多 135000ms 的同步传输承接不了 540/180 秒。缺口不在业务预算，而在"发送后如何得知终态"——当前设计里超过传输预算的执行只能落到 HOLD，由人工处置结案。
-- `callFunction` 的异步调用能力、回调/事件投递是否可用，尚未在平台侧确认。这是第三项的前置问题，不是代码问题。
+- `callFunction` 的异步调用能力已确认**不存在**于封存的 SDK 2.11.0（`async` 参数在源码里被注释）。换通道属于新的一类授权，不是代码问题。
 
 ## 本地闭包构建（不构成候选）
 
@@ -50,8 +50,25 @@
 
 注意：四个数据生产者（日线/实时/新闻/抽取）同样携带 `writer-admin-http` 与 `writer-worker-bootstrap`，字节也变了，但本轮只用后台三包的输入做了构建；它们必须各自用原始输入重封。
 
-## 重封时必须一起处理的
+## 重封结果
 
-- `adminGateway` 的模块闭包现在是 `modules`（12 个）＋ `dispatchFiles`（14 个，含 `.json`），闭包护栏已钉住；三包共用同一 `writer-worker-bootstrap` 字节，必须从同一干净 40 位 SHA 一并重封。
-- 新环境键：`WRITER_NEWS_SIGNING_KEY_HEX`、`WRITER_EXTRACT_SIGNING_KEY_HEX` 由 adminGateway 惰性读取；缺失时只有 `/reconcile` 返回 503，登录与普通后台写不受影响。
-- `writer-dispatch-queue` 新增 `release`，宿主包字节已变；宿主候选同样需要重封。
+七个 Core 包与宿主已从同一干净 SHA 构建，收据 `release/runtime24-writer-core-entry-candidates.json`：
+
+| 组 | 包 | 文件数 |
+| --- | --- | ---: |
+| admin | runDecisionEngineNode24 | 1814 |
+| admin | materializeIndicatorsNode24 | 1806 |
+| admin | adminGatewayNode24 | 1822 |
+| data | fetchDailyDataNode24 | 1782 |
+| data | fetchRealtimeDataNode24 | 1806 |
+| data | fetchFundamentalNewsNode24 | 1741 |
+| data | extractFundamentalNode24 | 1741 |
+| host | writerDispatchNode24 | 1719 |
+
+八个包的 `index.js` 都做过真实加载（导出 `main` 为函数），ZIP 与逐文件 map 一一对应，源内声明的模块与 HEAD 逐字节一致。收据明确写着 `deployment_authorized: false`、`cloud_mutations: 0`、`platform_qualification: NOT_PROVEN`。
+
+维持不变的约束：
+
+- `adminGateway` 的模块闭包是 `modules`（12 个）＋ `dispatchFiles`（14 个，含 `.json`），闭包护栏已钉住；三包共用同一 `writer-worker-bootstrap` 字节，今后任何一次重封仍必须同一 SHA 一起做。
+- 新环境键 `WRITER_NEWS_SIGNING_KEY_HEX`、`WRITER_EXTRACT_SIGNING_KEY_HEX` 由 adminGateway 惰性读取；缺失时只有 `/reconcile` 返回 503，登录与普通后台写不受影响。
+- 宿主含 `writer-dispatch-queue.release`；宿主包内**没有**签名 key、触发器或环境值。
