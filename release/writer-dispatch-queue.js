@@ -9,6 +9,12 @@ const controlId = 'dispatch-queue:control', scope = 'production/writer-dispatch'
 // A pull-mode writer owns its own cycle, so two targets never fence each other.
 // The legacy shared control stays for the push host.
 const controlIdFor = target => target === null || target === undefined ? controlId : controlId + ':' + target;
+// The exact equality fields of the discovery query, in index order. Deployment
+// must create one compound index over these plus the keyset cursor; the scope
+// verifier compares the requested index against this list, not against prose.
+const discoverKeys = Object.freeze(target => target === null ? ['kind', 'environment', 'scope', 'state']
+  : ['kind', 'environment', 'scope', 'state', 'target']);
+const cursorField = 'job_id';
 const clone = x => JSON.parse(JSON.stringify(x));
 const jobId = x => x === null || (typeof x === 'string' && /^dispatch:[a-f0-9]{64}$/.test(x));
 const cycleId = x => typeof x === 'string' && /^scheduled:[a-f0-9]{64}$/.test(x);
@@ -63,6 +69,7 @@ function createQueue({database, target = null}) {
       async function page(cursor) {
         const query = {kind:'dispatch', environment:plan.environment, scope:plan.parentBinding.scope, state:'PREPARED'};
         if (target !== null) query.target = target;
+        assert.deepStrictEqual(Object.keys(query).sort(), [...discoverKeys(target)].sort(), 'discovery keys drifted');
         if (cursor !== null) query.job_id = database.command.gt(cursor);
         const r = await col.where(query).orderBy('job_id','asc').limit(limit).get();okay(r);assert(Array.isArray(r.data) && r.data.length <= limit);
         let previous = cursor;
@@ -102,4 +109,4 @@ function createQueue({database, target = null}) {
     }
   };
 }
-module.exports = {controlId, controlIdFor, scope, validate, encode, decode, permit, fence, receiptId, createQueue};
+module.exports = {controlId, controlIdFor, discoverKeys, cursorField, scope, validate, encode, decode, permit, fence, receiptId, createQueue};

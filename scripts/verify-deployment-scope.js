@@ -253,7 +253,22 @@ function verify(options = {}) {
     if (scope.channel.reachable_from_sealed_sdk !== false) add('SCOPE_ESCAPE', 'the sealed SDK does not expose an async parameter; the block must say so');
   }
 
-  // 9. 前置与单元：不允许空的前置，也不允许单元漏掉函数。
+  // 9. 索引必须逐字覆盖发现查询，不能只写一句"要建索引"。
+  const queueModule = require(path.join(REPO, 'release/writer-dispatch-queue'));
+  const pullIndex = (scope.indexes || []).find((index) => index.name === 'dispatch_pull_discovery');
+  if (!pullIndex) add('INDEX_MISMATCH', 'the pull discovery index is not declared');
+  else {
+    const expected = [...queueModule.discoverKeys('fetchDailyData'), queueModule.cursorField];
+    if (JSON.stringify(pullIndex.fields) !== JSON.stringify(expected)) {
+      add('INDEX_MISMATCH', 'index fields must equal ' + expected.join(',') + ' in order');
+    }
+    if (pullIndex.collection !== scope.collection) add('INDEX_MISMATCH', 'index collection must be the journal collection');
+    if (pullIndex.unique !== false) add('INDEX_MISMATCH', 'the discovery index must not be unique');
+    if (pullIndex.auto_create !== false) add('INDEX_MISMATCH', 'indexes are never created by code');
+    if (pullIndex.blocking !== true) add('INDEX_MISMATCH', 'the index gates every pull tick and must be blocking');
+  }
+
+  // 10. 前置与单元：不允许空的前置，也不允许单元漏掉函数。
   for (const p of scope.prerequisites) {
     if (!p.id || p.blocking !== true || !p.evidence) add('SCOPE_SCHEMA_INVALID', 'prerequisite rows must carry id, blocking:true and evidence');
   }
@@ -264,7 +279,7 @@ function verify(options = {}) {
   else if (!Array.isArray(host.blocked_by) || !host.blocked_by.length) add('SCOPE_SCHEMA_INVALID', 'the dispatch host must carry its blockers');
   if (!scope.acceptance.manual_invocation || scope.acceptance.manual_invocation !== 'FORBIDDEN_AS_PROOF') add('SCOPE_SCHEMA_INVALID', 'manual invocation must not be accepted as proof');
 
-  // 10. 不得夹带密钥材料：所有 64 位十六进制只能是包摘要或收据摘要。
+  // 11. 不得夹带密钥材料：所有 64 位十六进制只能是包摘要或收据摘要。
   const walk = (value, at) => {
     if (typeof value === 'string') {
       if (isSha(value) && !allowedShas.has(value)) add('SECRET_MATERIAL_PRESENT', at + ' carries an unexplained 64-hex value');

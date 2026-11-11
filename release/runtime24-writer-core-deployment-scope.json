@@ -677,5 +677,25 @@
         "latency": "up to one timer tick: five minutes for realtime, next 08:00 or 22:00 for the daily chain"
       }
     ]
-  }
+  },
+  "indexes": [
+    {
+      "collection": "writer_admission_journal_v1",
+      "name": "dispatch_pull_discovery",
+      "fields": [
+        "kind",
+        "environment",
+        "scope",
+        "state",
+        "target",
+        "job_id"
+      ],
+      "unique": false,
+      "purpose": "cover the per-target discovery query and its keyset cursor without a collection scan",
+      "created_by": "PLATFORM_CONSOLE_OR_CLI_NOT_CODE",
+      "auto_create": false,
+      "blocking": true,
+      "note": "the legacy host query omits target; it is retired with the push host and needs no second index"
+    }
+  ]
 }

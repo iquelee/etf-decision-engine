@@ -145,6 +145,14 @@ function main() {
   assert(codes(result).includes('SCOPE_SCHEMA_INVALID'), 'a missing channel path must be rejected');
   cases += 1;
 
+  // The index must match the discovery query field for field.
+  result = mutate((copy) => { copy.indexes[0].fields = ['target', 'state', 'job_id']; });
+  assert(codes(result).includes('INDEX_MISMATCH'), 'an index that does not cover the query must be rejected');
+  cases += 1;
+  result = mutate((copy) => { copy.indexes[0].auto_create = true; });
+  assert(codes(result).includes('INDEX_MISMATCH'), 'an index created by code must be rejected');
+  cases += 1;
+
   // The host may never look deployable while the async channel is missing.
   result = mutate((copy) => { copy.creates[0].blocked_by = []; });
   assert(codes(result).includes('SCOPE_SCHEMA_INVALID'), 'a host without blockers must be rejected');
