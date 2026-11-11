@@ -33,7 +33,7 @@ export function useAdminOperationNotice() {
         if(state.value.record?.id!==id || JSON.stringify(state.value.record.dispatch)!==receipt) throw Error('操作记录已变化，请重新核验');
         const outcome=summarizeReview(jobs,statuses,reports);
         feedback.value=outcome.text;
-        if(statuses.every(s=>s.state==='COMPLETE') && outcome.confirmed) {await adminOperations.requestReview(id);
+        if(outcome.confirmed) {await adminOperations.requestReview(id);
           if(generation!==reviewGeneration) return;
           if(state.value.record?.id!==id || JSON.stringify(state.value.record.dispatch)!==receipt) throw Error('操作记录已变化，请重新核验');queueVerified.value=true;}
         return;

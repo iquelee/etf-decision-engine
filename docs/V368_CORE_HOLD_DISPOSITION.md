@@ -51,9 +51,19 @@
 
 `sealed_module_change:false`——`writer-admission`、`writer-journal-cloudbase`、`writer-dispatch-queue` 一行未改，本模块只产出意图。
 
-## 尚未完成（接入前必须先做的两件）
+## 尚未完成
 
-1. **没有适配器**：处置记录的写入、`release_queue` 的 store 方法、按精确 id 读 census 的读取器都还不存在；本模块只到"计划"为止。
-2. **处置记录尚未被对账 API 读取**。这一点是安全项而非体验项：关槽后该身份在对账里显示为 `LEGACY_COMPLETE_NO_SUMMARY`，与"旧版 worker 真的跑完但没写摘要"**无法区分**。接入真实处置前，必须让 `GET /api/admin/dispatch/reconcile` 读取处置记录并投影成独立状态（如 `MANUALLY_CLOSED_VERIFIED` / `MANUALLY_CLOSED_ABANDONED`），且该状态同样不得产生 `can_release`/`can_retry`。
+**没有适配器**：处置记录的写入、`release_queue` 的 store 方法、按精确 id 读 census 的读取器都还不存在；本模块只到"计划"为止。
 
-在以上两项完成前，禁止在生产执行任何处置或排空。
+## 对账侧已接（原安全前置已清除）
+
+原先的红线是：关槽后该身份在对账里显示 `LEGACY_COMPLETE_NO_SUMMARY`，与"旧版 worker 真跑完但没写摘要"无法区分，所以在接入真实处置前必须先让对账读到处置记录。
+
+现已完成。inspector 在同一快照事务内按 `disposition:<sha256>` 主键读取记录并严格解码——损坏或被替换的记录直接降为 `UNVERIFIABLE`，不会被静默忽略；对账投影新增第十四字段 `disposition`（`null` 或 `{decision, decided_at, applied}`），其中 `applied` 由槽是否已按该身份关闭观测得出，不由记录自称。
+
+- 有持久摘要时 `execution_status` 仍为 `DURABLE_COMPLETE`，证据优先；
+- 无摘要且已生效时，前端显示"已人工核实结案 / 已人工确认未生效结案"，不再显示旧版完成；
+- 记录存在但槽未关闭时 `applied=false`，显示"记录已存在但未生效"，仍不可确认；
+- 已生效的处置同时解除前端闸门——否则控制停在 HOLD，本地记录永远无法结束核对。此时仍不产生 `can_release`/`can_retry`，也不解除服务端暂停。
+
+因此现在只剩适配器这一项；在适配器与后台写路由完成前，仍然禁止在生产执行任何处置或排空。

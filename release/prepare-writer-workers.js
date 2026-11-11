@@ -11,7 +11,7 @@ const modules = ['writer-admission', 'writer-admission-cloudbase', 'writer-admis
   'writer-entry', 'writer-direct-caller', 'writer-invocation-worker', 'writer-worker-bootstrap', 'writer-local-root', 'writer-timer-identity',
   'writer-admin-http', 'writer-admin-maintenance'];
 const dispatchFiles = ['writer-dispatch-plan.js', 'writer-dispatch-cloudbase.js', 'writer-dispatch-status.js',
-  'writer-dispatch-reconcile.js', 'writer-completion.js', 'writer-completion-inspector.js',
+  'writer-dispatch-reconcile.js', 'writer-disposition-record.js', 'writer-completion.js', 'writer-completion-inspector.js',
   'runtime24-v3-core-scope.js', 'runtime24-v3-core-scope.json'];
 function fileMap(root) {
   const files = {};

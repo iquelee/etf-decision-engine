@@ -40,10 +40,11 @@ export const targetLabels = {fetchDailyData:'日线',fetchRealtimeData:'实时�
 // protocol rejects every other scope, so a task outside this set can never be
 // "reconciled" and keeps the original call-level confirmation.
 export const completionTargets = new Set(['fetchFundamentalNews','extractFundamental']);
-const reconcileFields='business_status,can_release,can_retry,controls_held,counters,execution_status,generation_matches,job_id,job_state,reconciliation_required,reported_issue_count,schema,target';
+const reconcileFields='business_status,can_release,can_retry,controls_held,counters,disposition,execution_status,generation_matches,job_id,job_state,reconciliation_required,reported_issue_count,schema,target';
 const reconcileStatuses=new Set(['NOT_DISPATCHED','NOT_OBSERVED','IN_FLIGHT','UNKNOWN','LEGACY_COMPLETE_NO_SUMMARY','DURABLE_COMPLETE','UNVERIFIABLE']);
 const reconcileJobStates=new Set(['PREPARED','CLAIMED','COMPLETE','HOLD']);
 const reconcileBusiness=new Set(['NOT_OBSERVED','REPORTED_OK','REPORTED_FAILURE','UNCLASSIFIED']);
+const dispositionDecisions=new Set(['CLOSED_VERIFIED','CLOSED_ABANDONED']);
 const counterName=/^[a-z][a-z0-9_]{0,31}$/;
 const malformed=()=>Error('任务核验格式异常，请保持待核对');
 export function validateReconciliation(value, expected) {
@@ -52,7 +53,7 @@ export function validateReconciliation(value, expected) {
       value.can_release!==false || value.can_retry!==false || value.reconciliation_required!==true ||
       !reconcileStatuses.has(value.execution_status)) throw malformed();
   if (value.execution_status==='UNVERIFIABLE') {
-    for (const key of ['target','job_state','business_status','reported_issue_count','counters','generation_matches','controls_held'])
+    for (const key of ['target','job_state','business_status','reported_issue_count','counters','generation_matches','controls_held','disposition'])
       if (value[key]!==null) throw malformed();
     return JSON.parse(JSON.stringify(value));
   }
@@ -67,13 +68,25 @@ export function validateReconciliation(value, expected) {
   if (!value.counters || typeof value.counters!=='object' || Array.isArray(value.counters) || Object.keys(value.counters).length>16 ||
       Object.entries(value.counters).some(([key,count])=>!counterName.test(key) || !Number.isSafeInteger(count) || count<0) ||
       (!durable && Object.keys(value.counters).length)) throw malformed();
+  // A manual disposition is a separate human act, never a business observation.
+  if (value.disposition!==null) {
+    const d=value.disposition;
+    if (!d || typeof d!=='object' || Array.isArray(d) || Object.keys(d).sort().join(',')!=='applied,decided_at,decision' ||
+        !dispositionDecisions.has(d.decision) || typeof d.applied!=='boolean' ||
+        !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(String(d.decided_at)) ||
+        !Number.isFinite(Date.parse(d.decided_at)) || value.execution_status==='NOT_DISPATCHED') throw malformed();
+  }
   return JSON.parse(JSON.stringify(value));
 }
 export function reconciliationConfirmable(status, value) {
-  return !!status && !!value && completionTargets.has(status.target) && status.state==='COMPLETE' &&
-    value.job_id===status.job_id && value.target===status.target && value.job_state==='COMPLETE' &&
-    value.execution_status==='DURABLE_COMPLETE' && value.generation_matches===true && value.controls_held===false &&
-    value.can_release===false && value.can_retry===false && value.reconciliation_required===true;
+  if (!status || !value || !completionTargets.has(status.target)) return false;
+  if (value.job_id!==status.job_id || value.target!==status.target) return false;
+  if (value.can_release!==false || value.can_retry!==false || value.reconciliation_required!==true) return false;
+  // A recorded, applied human disposition is itself the review; the control may
+  // legitimately stay HOLD until the whole scope is drained.
+  if (value.disposition && value.disposition.applied===true) return value.generation_matches===true;
+  return status.state==='COMPLETE' && value.job_state==='COMPLETE' && value.execution_status==='DURABLE_COMPLETE' &&
+    value.generation_matches===true && value.controls_held===false;
 }
 export function summarizeReview(jobs, statuses, reports) {
   if (!Array.isArray(jobs) || !Array.isArray(statuses) || jobs.length !== statuses.length || !Array.isArray(reports))
@@ -82,12 +95,24 @@ export function summarizeReview(jobs, statuses, reports) {
   if (reports.length !== guarded.length) throw Error('核验记录不匹配，请重新核验');
   const notes=new Map(guarded.map(({index},position)=>[index,reports[position]]));
   return {notes,
-    confirmed:guarded.every(({index})=>reconciliationConfirmable(statuses[index],notes.get(index))),
+    confirmed:jobs.every((job,index)=>completionTargets.has(job.target)
+      ? reconciliationConfirmable(statuses[index],notes.get(index))
+      : statuses[index].state==='COMPLETE'),
     text:jobs.map((job,index)=>notes.has(index)?reconciliationMessage(notes.get(index),job.target):
       dispatchStatusMessage(statuses[index])).join('；')};
 }
 export function reconciliationMessage(value, target) {
   const label=targetLabels[target||value?.target]||'任务';
+  const manual=value?.disposition;
+  if (manual) {
+    const when=String(manual.decided_at).replace('T',' ').replace(/Z$/,' UTC');
+    let text=manual.decision==='CLOSED_VERIFIED'
+      ? '已人工核实结案（'+when+'），业务结果非系统观测'
+      : '已人工确认未生效结案（'+when+'）';
+    if (manual.applied!==true) text='处置记录已存在但未生效（槽未关闭），需重新执行处置';
+    if (value.generation_matches===false) text+='；代次已变化，不代表当前代次';
+    return label+'：'+text;
+  }
   const business={REPORTED_OK:'业务报告ok:true（声明值，仍需核对日志）',REPORTED_FAILURE:'业务报告失败',
     UNCLASSIFIED:'业务结果未分类',NOT_OBSERVED:'无持久摘要'};
   let text;

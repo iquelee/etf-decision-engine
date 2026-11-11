@@ -22,9 +22,11 @@
 
 11-11 持久完成进展：源码87aab3487b81d7f8ebc60423c3435a0e5b0a0855的新闻/抽取新包已把脱敏终态与control/双回执原子提交，并提供精确快照只读对账器；迟到完成仍保留HOLD。20组协议模型/实际SDK、17组新包业务对照、4组丢ACK、独立ZIP核验及完整113/113通过，新闻320/抽取265业务写保持。原540/180秒预算未改，无Gen1/Gen2和云端改动；对账HTTP/前端、人工处置、长时投递及平台资格仍待完成。见[持久终态与只读对账](V368_CORE_DURABLE_COMPLETION.md)。
 
-11-11 对账入口进展：后台新增带现有会话鉴权的精确只读`GET /api/admin/dispatch/reconcile`，与八字段状态查询并列；不消耗操作ID、不依赖维护OPEN、不进业务，十三字段投影恒`can_release=false`/`can_retry=false`，token/签名/wire/业务文本不外传。持久摘要只在新闻/抽取，另两个目标对账为UNVERIFIABLE并按调用级语义处理；前端区分dispatch HOLD但worker已持久完成、业务报告失败、旧版无摘要和代次变化，只有确认持久完成才开放人工核对。完整114/114、新测试Node22/24、前端23组与构建、冻结23项通过；源码`98a268a7c376ee4182b06486bd0394056f2a9076`。现有`85584b9`后台三包及宿主不含该路由，三包共用同一bootstrap字节，须从同一干净SHA一并重封。未部署、未云端读取，平台鉴权/CORS/缓存与自然运行仍未证明。见[精确对账接入口](V368_CORE_RECONCILIATION_API.md)。
+11-11 对账入口进展：后台新增带现有会话鉴权的精确只读`GET /api/admin/dispatch/reconcile`，与八字段状态查询并列；不消耗操作ID、不依赖维护OPEN、不进业务，固定字段投影恒`can_release=false`/`can_retry=false`，token/签名/wire/业务文本不外传。持久摘要只在新闻/抽取，另两个目标对账为UNVERIFIABLE并按调用级语义处理；前端区分dispatch HOLD但worker已持久完成、业务报告失败、旧版无摘要和代次变化，只有确认持久完成才开放人工核对。完整114/114、新测试Node22/24、前端23组与构建、冻结23项通过；源码`98a268a7c376ee4182b06486bd0394056f2a9076`。现有`85584b9`后台三包及宿主不含该路由，三包共用同一bootstrap字节，须从同一干净SHA一并重封。未部署、未云端读取，平台鉴权/CORS/缓存与自然运行仍未证明。见[精确对账接入口](V368_CORE_RECONCILIATION_API.md)。
 
 11-11 HOLD处置进展：冻结人工HOLD处置与排空流程（`writer-hold-disposition.js`，纯计划、不写不调）。处置=不可变记录（14字段白名单、主键按job派生）+复用封存`finish`关槽，派发job文档不重写、身份永久关闭；排空需scope全量census全终态、每个HOLD均有处置记录、封存`activate`三布尔proof通过、owner不变，队列HOLD→OPEN需显式游标。三条不变式落到断言：只读快照不得自动开放（须显式`MANUAL_OPERATOR`）、不明不得重发（计划中无发送类步骤）、证据不可替换。8组场景在Node22/24通过，`sealed_module_change:false`。未接适配器/HTTP/前端；接入前必须先让对账API读取处置记录，否则关槽身份会被误读为"旧版完成无摘要"。见[HOLD处置与排空](V368_CORE_HOLD_DISPOSITION.md)。
+
+11-11 处置可见性进展：对账inspect在同一快照事务内读取处置记录并严格解码，损坏/被替换记录降为UNVERIFIABLE；投影新增第十四字段`disposition`（`null`或`{decision,decided_at,applied}`），`applied`由槽是否已按该身份关闭观测得出。人工关槽不再显示为"旧版完成无摘要"；已生效处置同时解除前端闸门（控制仍可停在HOLD，不产生`can_release`/`can_retry`）。记录层拆出`writer-disposition-record.js`（仅记录，不含队列/准入），后台包闭包只增加这一个模块。19组对账场景含真实写入记录后的端到端读回。适配器与后台写路由仍未实现，禁止生产处置/排空。
 
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 

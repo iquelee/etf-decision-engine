@@ -5,6 +5,7 @@ const assert=require('assert'),path=require('path');
 const {pathToFileURL}=require('url');
 const plan=require('../release/writer-dispatch-plan'),dispatch=require('../release/writer-dispatch-cloudbase');
 const reconcile=require('../release/writer-dispatch-reconcile'),completion=require('../release/writer-completion');
+const dispositionRecord=require('../release/writer-disposition-record');
 const {createInspector}=require('../release/writer-completion-inspector');
 const {createAdminHttpRoot}=require('../release/writer-admin-http');
 const {setup:adminSetup}=require('./writer-admin-http.test');
@@ -46,8 +47,19 @@ async function projection(){
   const unverifiable=reconcile.publicReconciliation({schema:1,job_id:jobId,execution_status:'UNVERIFIABLE',
     can_release:false,can_retry:false,reconciliation_required:true},jobId);
   assert.deepStrictEqual(Object.keys(unverifiable).sort(),[...reconcile.fields].sort());
-  for(const field of ['target','job_state','business_status','reported_issue_count','counters','generation_matches','controls_held'])
+  for(const field of ['target','job_state','business_status','reported_issue_count','counters','generation_matches','controls_held','disposition'])
     assert.strictEqual(unverifiable[field],null,'unverifiable must not claim '+field);cases++;
+  const manualRecord={decision:'CLOSED_VERIFIED',decided_at:'2026-11-11T09:00:00Z',applied:true};
+  const manual=reconcile.publicReconciliation({...durable,disposition:manualRecord},jobId);
+  assert.deepStrictEqual(manual.disposition,manualRecord,'a manual disposition is projected verbatim');
+  assert.strictEqual(manual.execution_status,'DURABLE_COMPLETE','evidence wins over a bookkeeping disposition');
+  for(const bad of [{disposition:{...manualRecord,decision:'CLOSED_MAYBE'}},{disposition:{...manualRecord,decided_at:'not-a-date'}},
+    {disposition:{...manualRecord,applied:'yes'}},{disposition:{...manualRecord,operator:'x'}},{disposition:[]}])
+    assert.throws(()=>reconcile.publicReconciliation({...durable,...bad},jobId),'projection must reject '+JSON.stringify(bad));
+  assert.throws(()=>reconcile.publicReconciliation({schema:1,job_id:jobId,target:'fetchFundamentalNews',job_state:'PREPARED',
+    execution_status:'NOT_DISPATCHED',business_status:'NOT_OBSERVED',reported_issue_count:null,counters:{},disposition:manualRecord,
+    generation_matches:null,controls_held:null,can_release:false,can_retry:false,reconciliation_required:true},jobId),
+  'an undispatched job cannot carry a disposition');cases++;
   for(const bad of [{can_release:true},{can_retry:true},{reconciliation_required:false},{schema:2},
     {job_id:'dispatch:'+'b'.repeat(64)},{target:'runGen1ShadowEod'},{target:'production/runGen2ShadowEod'},
     {execution_status:'FABRICATED'},{job_state:'DRAINING'},{business_status:'SUCCESS'},
@@ -95,6 +107,19 @@ async function route(){
   assert(!snapshot.some(c=>/insertDocument|modifyDocument|commitTransaction/.test(c.action)),'reconciliation never commits or writes');
   assert(snapshot.filter(c=>c.action==='database.abortTransaction').length<=1,'at most one rollback attempt');
   assert.strictEqual((await f.store.read(f.spec.id)).state,'COMPLETE','job state is not rewritten by inspection');cases++;
+  // A manual disposition is read in the same snapshot and never overwrites the evidence axis.
+  const recordValue={schema:1,environment,job_id:f.spec.id,target:'fetchFundamentalNews',observed_job_state:'HOLD',
+    request_id:w.request_id,token:w.token,owner:w.owner,epoch:w.epoch,control_revision:1,decision:'CLOSED_VERIFIED',
+    operator_reference:'op:fixture',evidence_reference:'log:2026-11-11/route',decided_at:'2026-11-11T09:00:00Z'};
+  f.b.seed(dispositionRecord.id(f.spec.id),dispositionRecord.encode(recordValue,f.childBinding));
+  const withManual=await handler(event(f.spec.id),context);
+  assert.strictEqual(withManual.code,0);
+  assert.deepStrictEqual(withManual.data.disposition,{decision:'CLOSED_VERIFIED',decided_at:'2026-11-11T09:00:00Z',applied:true});
+  assert.strictEqual(withManual.data.execution_status,'DURABLE_COMPLETE');
+  assert(!JSON.stringify(withManual).includes('op:fixture'),'operator reference stays server side');cases++;
+  f.b.seed(dispositionRecord.id(f.spec.id),{schema:1,kind:'disposition',environment,job_id:f.spec.id,payload_json:'{"private":1}'});
+  assert.strictEqual((await handler(event(f.spec.id),context)).data.execution_status,'UNVERIFIABLE','a replaced disposition is not silently ignored');
+  f.b.seed(dispositionRecord.id(f.spec.id),dispositionRecord.encode(recordValue,f.childBinding));cases++;
   f.b.seed(completion.id(f.childBinding,f.claimed.wire),{schema:1,kind:'completion',environment,scope:f.childBinding.scope,payload_json:'{"private":"corrupt"}'});
   const corrupt=await handler(event(f.spec.id),context);
   assert.strictEqual(corrupt.code,0);assert.strictEqual(corrupt.data.execution_status,'UNVERIFIABLE');
@@ -158,6 +183,24 @@ async function client(job){
   assert.strictEqual(module.reconciliationConfirmable(status,{...durable,execution_status:'LEGACY_COMPLETE_NO_SUMMARY'}),false);
   assert.strictEqual(module.reconciliationConfirmable({...status,target:'fetchDailyData'},durable),false,'no completion protocol exists for this target');
   assert.strictEqual(module.reconciliationConfirmable({...status,job_id:'dispatch:'+'c'.repeat(64)},durable),false);cases++;
+  // A human disposition is its own authority: it must unblock a held job, which
+  // durable evidence alone can never do once the control stays HOLD.
+  const manual={schema:1,...durable,execution_status:'LEGACY_COMPLETE_NO_SUMMARY',business_status:'NOT_OBSERVED',
+    reported_issue_count:null,counters:{},job_state:'HOLD',controls_held:true,
+    disposition:{decision:'CLOSED_VERIFIED',decided_at:'2026-11-11T09:00:00Z',applied:true}};
+  assert.deepStrictEqual(module.validateReconciliation(manual,expected),manual);
+  assert.strictEqual(module.reconciliationConfirmable({...status,state:'HOLD'},manual),true,'an applied disposition unblocks a held job');
+  assert.strictEqual(module.reconciliationConfirmable({...status,state:'HOLD'},durable),false,'a held job without a disposition stays pending');
+  assert.strictEqual(module.reconciliationConfirmable({...status,state:'HOLD'},{...manual,disposition:{...manual.disposition,applied:false}}),false);
+  assert.strictEqual(module.reconciliationConfirmable({...status,state:'HOLD'},{...manual,generation_matches:false}),false);
+  assert(module.reconciliationMessage(manual).includes('已人工核实结案'));
+  assert(module.reconciliationMessage({...manual,disposition:{...manual.disposition,decision:'CLOSED_ABANDONED'}}).includes('未生效结案'));
+  assert(module.reconciliationMessage({...manual,disposition:{...manual.disposition,applied:false}}).includes('未生效（槽未关闭）'));
+  assert.strictEqual(module.summarizeReview([{job_id:status.job_id,target:'fetchFundamentalNews'}],[{...status,state:'HOLD'}],[manual]).confirmed,true);
+  for(const bad of [{...manual.disposition,applied:'yes'},{...manual.disposition,decision:'MAYBE'},
+    {...manual.disposition,decided_at:'not-a-date'},{...manual.disposition,operator:'x'}])
+    assert.throws(()=>module.validateReconciliation({...manual,disposition:bad},expected));
+  assert.throws(()=>module.validateReconciliation({...manual,disposition:manual.disposition,job_state:'PREPARED'},expected));cases++;
   const dailyJob={job_id:'dispatch:'+'d'.repeat(64),target:'fetchDailyData',state:'PREPARED'};
   const dailyStatus={job_id:dailyJob.job_id,target:'fetchDailyData',state:'COMPLETE'};
   const mixed=module.summarizeReview([{job_id:status.job_id,target:'fetchFundamentalNews'},dailyJob],[status,dailyStatus],[durable]);
@@ -202,7 +245,8 @@ async function main(){
   console.log(JSON.stringify({status:'PASS_EXACT_READONLY_RECONCILIATION',cases,route:reconcile.route,
     public_fields:reconcile.fields.length,status_contract:'EIGHT_FIELDS_UNCHANGED',
     inspector:'SNAPSHOT_READ_ONLY_NO_COMMIT_OR_RELEASE',business_success:'NOT_INFERRED',
-    can_release:false,can_retry:false,hold_release:'NOT_IMPLEMENTED',cloud_calls:0,network_attempts:0,
+    can_release:false,can_retry:false,manual_disposition:'READ_AND_PROJECTED_ADAPTER_NOT_WIRED',
+    hold_release:'NOT_IMPLEMENTED',cloud_calls:0,network_attempts:0,
     platform_gateway_auth_cors_cache:'NOT_PROVEN'}));
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});

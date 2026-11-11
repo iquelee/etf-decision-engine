@@ -11,7 +11,14 @@
 - 不消耗 `x-writer-operation-id`，不进入准入事务，不调用业务，不读维护记录 `rollout:adminGateway`。维护 CLOSED 时仍可用于核验。
 - 读取在单一快照事务内完成并 rollback；不 commit、不写文档、不释放 HOLD、不重发。
 
-响应固定十三字段：`schema/job_id/target/job_state/execution_status/business_status/reported_issue_count/counters/generation_matches/controls_held/can_release/can_retry/reconciliation_required`。其中 `can_release`、`can_retry` 恒为 `false`，`reconciliation_required` 恒为 `true`，投影层对这三个值做断言而非透传；`token`、签名、`wire`、父/子控制原文、业务载荷与错误文本一律不出现在响应里。
+响应固定十四字段：`schema/job_id/target/job_state/execution_status/business_status/reported_issue_count/counters/disposition/generation_matches/controls_held/can_release/can_retry/reconciliation_required`。其中 `can_release`、`can_retry` 恒为 `false`，`reconciliation_required` 恒为 `true`，投影层对这三个值做断言而非透传；`token`、签名、`wire`、父/子控制原文、业务载荷与错误文本一律不出现在响应里。
+
+`disposition` 是后补的第十四字段：`null` 或 `{decision, decided_at, applied}`。它关掉本步唯一会误导人的歧义——人工关槽后该身份原本只显示 `LEGACY_COMPLETE_NO_SUMMARY`，与"旧版 worker 真跑完却没写摘要"无法区分。现在：
+
+- 有持久摘要时 `execution_status` 仍是 `DURABLE_COMPLETE`（证据优先），`disposition` 只作旁证；
+- 无摘要且处置已生效时，`disposition.applied=true` 明确标记这是人工结案，前端不再显示"旧版完成"；
+- 处置记录存在但槽未关闭时 `applied=false`，前端显示"记录已存在但未生效"，仍不可确认；
+- 操作人与证据引用只留服务端，响应里只有决定、时间与是否生效。
 
 `execution_status` 区分：`NOT_DISPATCHED`（未派发）、`NOT_OBSERVED`（已占用许可但无回执）、`IN_FLIGHT`、`UNKNOWN`、`LEGACY_COMPLETE_NO_SUMMARY`（旧版双 COMPLETE 无摘要）、`DURABLE_COMPLETE`、`UNVERIFIABLE`。
 

@@ -3,6 +3,7 @@
 const assert=require('assert');
 const {isDeepStrictEqual}=require('util');
 const completion=require('./writer-completion'),dispatch=require('./writer-dispatch-cloudbase');
+const disposition=require('./writer-disposition-record');
 const plan=require('./writer-dispatch-plan'),ledger=require('./writer-journal-cloudbase'),entry=require('./writer-entry');
 function createInspector(options){
   assert(options&&typeof options==='object');assert.deepStrictEqual(Object.keys(options).sort(),['database','readKey']);
@@ -20,7 +21,7 @@ function createInspector(options){
       const binding={environment:plan.environment,scope:'production/'+job.spec.target};completion.target(binding);
       const base={schema:1,job_id:id,target:job.spec.target,job_state:job.state,execution_status:'NOT_DISPATCHED',
         business_status:'NOT_OBSERVED',reported_issue_count:null,counters:{},generation_matches:null,
-        controls_held:null,can_release:false,can_retry:false,reconciliation_required:true};
+        controls_held:null,disposition:null,can_release:false,can_retry:false,reconciliation_required:true};
       let result=base;
       if(job.state!=='PREPARED'){
         const key=await readKey(job.spec.target);assert(Buffer.isBuffer(key)&&key.length===32);
@@ -43,6 +44,10 @@ function createInspector(options){
         const parentReceipt=await indexes(plan.parentBinding,job.spec.parent);assert(parentReceipt&&parentReceipt.status==='COMPLETE');
         const receipt=await indexes(binding,job.wire);
         const evidence=completion.decode(await row(completion.id(binding,job.wire)),binding,job.wire);
+        // A manual disposition is a separate immutable record. Whether it took
+        // effect is read from the closed slot, never asserted by the record.
+        const manual=disposition.observe(disposition.decode(await row(disposition.id(id)),id,binding),
+          Boolean(receipt&&receipt.status==='COMPLETE'));
         if(receipt&&receipt.status!=='COMPLETE'){
           const child=controls[1].control;
           assert(child.active&&['request_id','token','owner','epoch'].every(k=>child.active[k]===job.wire[k]));
@@ -52,7 +57,7 @@ function createInspector(options){
         let status=receipt?{COMPLETE:'LEGACY_COMPLETE_NO_SUMMARY',RUNNING:'IN_FLIGHT',UNKNOWN:'UNKNOWN'}[receipt.status]:'NOT_OBSERVED';
         if(evidence){assert(receipt&&receipt.status==='COMPLETE','completion without dual COMPLETE');status='DURABLE_COMPLETE';}
         result={...base,execution_status:status,generation_matches:controls.every(({control,who})=>control.owner===who.owner&&control.epoch===who.epoch),
-          controls_held:controls.some(({control})=>control.state==='HOLD'),
+          controls_held:controls.some(({control})=>control.state==='HOLD'),disposition:manual,
           ...(evidence?{business_status:evidence.business_status,reported_issue_count:evidence.reported_issue_count,counters:evidence.counters}:{})};
       }
       rollbackAttempted=true;okay(await tx.rollback());return result;
