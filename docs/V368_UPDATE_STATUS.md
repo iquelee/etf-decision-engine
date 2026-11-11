@@ -24,6 +24,8 @@
 
 11-11 对账入口进展：后台新增带现有会话鉴权的精确只读`GET /api/admin/dispatch/reconcile`，与八字段状态查询并列；不消耗操作ID、不依赖维护OPEN、不进业务，十三字段投影恒`can_release=false`/`can_retry=false`，token/签名/wire/业务文本不外传。持久摘要只在新闻/抽取，另两个目标对账为UNVERIFIABLE并按调用级语义处理；前端区分dispatch HOLD但worker已持久完成、业务报告失败、旧版无摘要和代次变化，只有确认持久完成才开放人工核对。完整114/114、新测试Node22/24、前端23组与构建、冻结23项通过；源码`98a268a7c376ee4182b06486bd0394056f2a9076`。现有`85584b9`后台三包及宿主不含该路由，三包共用同一bootstrap字节，须从同一干净SHA一并重封。未部署、未云端读取，平台鉴权/CORS/缓存与自然运行仍未证明。见[精确对账接入口](V368_CORE_RECONCILIATION_API.md)。
 
+11-11 HOLD处置进展：冻结人工HOLD处置与排空流程（`writer-hold-disposition.js`，纯计划、不写不调）。处置=不可变记录（14字段白名单、主键按job派生）+复用封存`finish`关槽，派发job文档不重写、身份永久关闭；排空需scope全量census全终态、每个HOLD均有处置记录、封存`activate`三布尔proof通过、owner不变，队列HOLD→OPEN需显式游标。三条不变式落到断言：只读快照不得自动开放（须显式`MANUAL_OPERATOR`）、不明不得重发（计划中无发送类步骤）、证据不可替换。8组场景在Node22/24通过，`sealed_module_change:false`。未接适配器/HTTP/前端；接入前必须先让对账API读取处置记录，否则关槽身份会被误读为"旧版完成无摘要"。见[HOLD处置与排空](V368_CORE_HOLD_DISPOSITION.md)。
+
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 
 11-03 当前线上补充：完整配置复核发现Gen1于11:02:41已有本聊天以外的代码变化，仍为Node16/SDK2.11；已下载1632文件，记录物理指纹和部分F3源码对应，四个common差异及无嵌入源码身份的限制单独保留，见[实际基线观察](V368_GEN1_RUNTIME_BASELINE_OBSERVATION.md)。本轮未写云资源，新隔离申请采用重新读取的当前17函数基线，不能把D-026旧快照称为当前代码。旧5/282/6条fixture逐文档保持。
