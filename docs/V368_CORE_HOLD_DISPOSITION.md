@@ -51,9 +51,24 @@
 
 `sealed_module_change:false`——`writer-admission`、`writer-journal-cloudbase`、`writer-dispatch-queue` 一行未改，本模块只产出意图。
 
+## 适配器（离线）
+
+`writer-disposition-store.js` 把计划落到真实存储，仍是离线候选：不接 HTTP、不接 Timer、不做重发。
+
+顺序固定为**先落记录、再关槽**：
+
+1. 按精确 id 读 job（不存在 → `JOB_NOT_FOUND`）与子控制，严格解码已有处置记录（损坏 → `DISPOSITION_RECORD_CORRUPT`）。
+2. 计划被拒时不写任何东西；唯一例外是"同一决策已在案"——此时不重写，直接检查槽，收敛返回 `already:true`。
+3. 记录在**自己的手动事务**里 `create` 并等到确定的 commit ACK；并发下若已被别人写入，重新读取比对：相同则继续，不同则 `CONFLICTING_DISPOSITION`。
+4. 再走封存 `journal.apply(finish)` 关槽。若这一步失败，记录已存在而槽未关闭，返回 `applied:false`——这是**可见且可重放**的中间态，重试同一决策会收敛（不会产生第二条记录、不会二次关槽）。
+
+`applied` 一律由"槽是否仍被该身份占用"观测得出，不由记录或调用方自称。
+
 ## 尚未完成
 
-**没有适配器**：处置记录的写入、`release_queue` 的 store 方法、按精确 id 读 census 的读取器都还不存在；本模块只到"计划"为止。
+- **后台写路由**：`POST` 处置入口还不存在。它是本仓第一个不经过原业务 `local` 路径的写入口，需要单独设计操作人身份来源（当前 `admin_token` 不带主体字段，无法自证是谁）与操作 ID 的去重语义。
+- **排空适配器**：`activate_child` 可直接复用封存 `activate`，但 `release_queue` 缺 store 方法；建议单独一步，不和处置混在一次写里。
+- 两者完成前，仍然禁止在生产执行任何处置或排空。
 
 ## 对账侧已接（原安全前置已清除）
 
@@ -66,4 +81,6 @@
 - 记录存在但槽未关闭时 `applied=false`，显示"记录已存在但未生效"，仍不可确认；
 - 已生效的处置同时解除前端闸门——否则控制停在 HOLD，本地记录永远无法结束核对。此时仍不产生 `can_release`/`can_retry`，也不解除服务端暂停。
 
-因此现在只剩适配器这一项；在适配器与后台写路由完成前，仍然禁止在生产执行任何处置或排空。
+## 适配器验证
+
+`tests/writer-disposition-store.test.js`（Node 24.20.0 与 22.22.2 均通过）覆盖：记录先落盘再关槽（逐字节解码回读）、派发 job 文档不被改写、控制仍停 HOLD、同决策重放**零新增写入**且返回 `already:true`、不同决策为冲突不覆盖、陈旧控制版本零写入、从未占用槽的执行无需关槽、**关槽失败后记录仍在且重试收敛**、`JOB_NOT_FOUND`/只读来源/时间窗/损坏记录/已完成 job 全部拒绝且不写。

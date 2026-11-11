@@ -45,9 +45,10 @@ function createInspector(options){
         const receipt=await indexes(binding,job.wire);
         const evidence=completion.decode(await row(completion.id(binding,job.wire)),binding,job.wire);
         // A manual disposition is a separate immutable record. Whether it took
-        // effect is read from the closed slot, never asserted by the record.
+        // effect is observed from the slot, never asserted by the record: an
+        // execution that was never admitted has no receipt to close either.
         const manual=disposition.observe(disposition.decode(await row(disposition.id(id)),id,binding),
-          Boolean(receipt&&receipt.status==='COMPLETE'));
+          !(controls[1].control.active&&controls[1].control.active.request_id===job.wire.request_id));
         if(receipt&&receipt.status!=='COMPLETE'){
           const child=controls[1].control;
           assert(child.active&&['request_id','token','owner','epoch'].every(k=>child.active[k]===job.wire[k]));

@@ -35,29 +35,37 @@ function check(decision, job, now) {
   if (job.state !== 'HOLD') return 'JOB_NOT_HELD';
   return null;
 }
+// Single source for the one step that touches the child control, so a retry
+// after a partial failure cannot invent a different action.
+function closeStep({job, control}) {
+  if (control.active === null) return {ok: true, action: null};
+  const a = control.active;
+  if (a.request_id !== job.wire.request_id || a.token !== job.wire.token || a.owner !== job.wire.owner || a.epoch !== job.wire.epoch)
+    return {ok: false, reason: 'SLOT_OCCUPIED_BY_OTHER_IDENTITY'};
+  // Closing the slot reuses the sealed `finish` transition; it marks the
+  // identity permanently closed and releases the slot. It is not evidence that
+  // the business ran, and the dispatch job itself is never rewritten.
+  return {ok: true, action: {type: 'finish', revision: control.revision,
+    request_id: a.request_id, token: a.token, owner: a.owner, epoch: a.epoch}};
+}
 function dispose({job, control, existing, decision, binding, now = () => Date.now()}) {
   assert(typeof now === 'function', 'injected clock required');
   const reason = check(decision, job, now);
   if (reason) return deny(reason);
   try {v1.validate(control, binding);} catch (_) {return deny('CONTROL_RECORD_INVALID');}
-  if (control.revision !== decision.control_revision) return deny('STALE_CONTROL_REVISION');
-  if (control.owner !== job.wire.owner || control.epoch !== job.wire.epoch) return deny('WRONG_OWNER_EPOCH');
+  // A duplicate decision is answered before the revision check: replaying the
+  // same act must not fail merely because the slot moved on since it was taken.
   const value = doc.record(decision, job, binding);
   if (existing !== null && existing !== undefined) {
     if (existing.job_id !== job.spec.id) return deny('CONFLICTING_DISPOSITION');
     return isDeepStrictEqual(existing, value) ? deny('ALREADY_DISPOSED') : deny('CONFLICTING_DISPOSITION');
   }
+  if (control.revision !== decision.control_revision) return deny('STALE_CONTROL_REVISION');
+  if (control.owner !== job.wire.owner || control.epoch !== job.wire.epoch) return deny('WRONG_OWNER_EPOCH');
   const steps = [{type: 'persist_disposition', document: {_id: doc.id(job.spec.id), ...doc.encode(value, binding)}}];
-  if (control.active !== null) {
-    const a = control.active;
-    if (a.request_id !== job.wire.request_id || a.token !== job.wire.token || a.owner !== job.wire.owner || a.epoch !== job.wire.epoch)
-      return deny('SLOT_OCCUPIED_BY_OTHER_IDENTITY');
-    // Closing the slot reuses the sealed `finish` transition; it marks the
-    // identity permanently closed and releases the slot. It is not evidence that
-    // the business ran, and the dispatch job itself is never rewritten.
-    steps.push({type: 'close_child_slot', action: {type: 'finish', revision: control.revision,
-      request_id: a.request_id, token: a.token, owner: a.owner, epoch: a.epoch}});
-  }
+  const close = closeStep({job, control});
+  if (!close.ok) return deny(close.reason);
+  if (close.action) steps.push({type: 'close_child_slot', action: close.action});
   assert(!steps.some(step => forbidden.includes(step.type)), 'a disposition never sends or retries');
   return {ok: true, record: value, steps};
 }
@@ -99,4 +107,4 @@ function drain({control, queueControl, census, dispositions, cursor, proof, owne
   return {ok: true, steps, next};
 }
 module.exports = {environment, decisions, recordFields, forbidden, id: doc.id, record: doc.record, validate: doc.validate,
-  encode: doc.encode, decode: doc.decode, observe: doc.observe, dispose, drain};
+  encode: doc.encode, decode: doc.decode, observe: doc.observe, closeStep, dispose, drain};

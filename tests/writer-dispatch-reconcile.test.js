@@ -245,7 +245,7 @@ async function main(){
   console.log(JSON.stringify({status:'PASS_EXACT_READONLY_RECONCILIATION',cases,route:reconcile.route,
     public_fields:reconcile.fields.length,status_contract:'EIGHT_FIELDS_UNCHANGED',
     inspector:'SNAPSHOT_READ_ONLY_NO_COMMIT_OR_RELEASE',business_success:'NOT_INFERRED',
-    can_release:false,can_retry:false,manual_disposition:'READ_AND_PROJECTED_ADAPTER_NOT_WIRED',
+    can_release:false,can_retry:false,manual_disposition:'READ_AND_PROJECTED',
     hold_release:'NOT_IMPLEMENTED',cloud_calls:0,network_attempts:0,
     platform_gateway_auth_cors_cache:'NOT_PROVEN'}));
 }
