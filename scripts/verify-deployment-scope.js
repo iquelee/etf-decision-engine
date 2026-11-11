@@ -30,6 +30,9 @@ const REPO = path.join(__dirname, '..');
 const SCOPE = path.join(REPO, 'release/runtime24-writer-core-deployment-scope.json');
 const RECEIPT = path.join(REPO, 'release/runtime24-writer-core-entry-candidates.json');
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+// The receipt hash must survive a Windows checkout, so it is taken over the
+// LF-normalised bytes, the same convention the V365 manifest verifier uses.
+const sha256Lf = (buf) => sha256(Buffer.from(String(buf).replace(/\r\n/g, '\n'), 'utf8'));
 const isSha = (v) => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 const isCommit = (v) => typeof v === 'string' && /^[a-f0-9]{40}$/.test(v);
 const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
@@ -73,7 +76,7 @@ function verify(options = {}) {
   let receipt;
   try { receipt = readJson(RECEIPT); } catch (error) { add('RECEIPT_MISMATCH', 'sealed receipt unreadable'); return { ok: false, errors, notes, checked: 0 }; }
   const receiptBytes = fs.readFileSync(RECEIPT);
-  if (!isSha(scope.receipt.sha256) || scope.receipt.sha256 !== sha256(receiptBytes)) add('RECEIPT_MISMATCH', 'receipt sha256 does not match the file on disk');
+  if (!isSha(scope.receipt.sha256) || scope.receipt.sha256 !== sha256Lf(receiptBytes)) add('RECEIPT_MISMATCH', 'receipt sha256 does not match the file on disk');
   if (scope.receipt.path !== 'release/runtime24-writer-core-entry-candidates.json') add('RECEIPT_MISMATCH', 'receipt path changed');
   if (receipt.source_commit !== scope.source_commit) add('RECEIPT_MISMATCH', 'source_commit differs from the sealed receipt');
   if (receipt.cloud_mutations !== 0 || receipt.cloud_invocations !== 0) add('RECEIPT_MISMATCH', 'sealed receipt is not clean');
