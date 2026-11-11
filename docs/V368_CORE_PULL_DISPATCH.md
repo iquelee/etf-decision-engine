@@ -63,6 +63,8 @@ job 的 wire 是 `claim` 签出来的，所以进程内执行仍然经过同一�
 
 ## 与封存的关系
 
-**本改动尚未重封。** 现有 `release/runtime24-writer-core-entry-candidates.json` 对应 `7a3f477`，其中的包**不含**拉模型模块；`verify-deployment-scope.js` 会打出 `SEAL_PREDATES_HEAD` 提示。在重新封存之前，那份申请描述的是"推模型"的包，不能代表现在的代码。
+**已从 `21aa05db89fe` 重封**，收据 `release/runtime24-writer-core-entry-candidates-pull.json`：八个包、14,256 个文件，八个 `index.js` 全部真实加载，`cloud_mutations: 0`。旧的 `runtime24-writer-core-entry-candidates.json`（`7a3f477` 推模型）原样保留，不被覆盖。
 
-拉模型至少还要多做一件事：**给 `target` 建索引**，否则每个 tick 的 `discover` 会走全表扫描。
+数据四包的闭包各增加 6 个文件（`writer-dispatch-plan`、`writer-dispatch-cloudbase`、`writer-dispatch-queue`、`writer-dispatch-pull`、`runtime24-v3-core-scope.js/json`），后台包增加 1 个（`writer-dispatch-pull`）。
+
+索引 `dispatch_pull_discovery` 已写进部署申请，字段与 `discoverKeys` 逐字比对；**代码不会自动建索引**，必须由控制台或 CLI 建。

@@ -50,6 +50,8 @@
 
 11-11 拉模型落地：按 P-D 把"宿主推"改成"writer 在自己的定时器上取自己的队列"——`reserve`→`discover`(按目标)→`claim`(签wire)→进程内执行→`settle`→`finish`，本tick执行过任务就跳过当次定时执行。改动三处：队列控制记录按目标区分（`dispatch-queue:control:<target>`）、派发信封加可查询`target`、`bootstrap`定时路径先排空；新增`writer-dispatch-pull.js`。`plan`/`admission`/`completion`/后台/前端未动，**宿主在模型下不再需要**。三个判断：执行过就跳过定时执行（否则一tick跑两遍）、队列不可用不阻断定时执行（派发是附加能力）、认领后预约必须跟着队列栅栏走（踩过：用旧reservation收尾必然STALE）。12例模型测试含目标隔离、旧共享队列兼容、缺`target`信封判损坏、真实`createBootstrap`先排空后回退，Node24/22双跑；`writer-native-timer`等五套回归通过。**尚未重封**，`verify-deployment-scope`会打`SEAL_PREDATES_HEAD`；`target`还需单独建索引。见[拉模型派发](V368_CORE_PULL_DISPATCH.md)。
 
+11-11 拉模型重封：从`21aa05db89fe`重封八包，收据`release/runtime24-writer-core-entry-candidates-pull.json`（RDE 1814/3,941,167、物化1806/3,868,822、后台1823/3,951,082、日线1788/3,830,878、实时1812/3,904,575、新闻1747/3,655,906、抽取1747/3,657,144、宿主1719/3,554,754，共14,256文件）；八个`index.js`真实加载，`cloud_mutations:0`，旧`7a3f477`推模型收据原样保留。部署申请整篇改写为拉模型：**宿主从新建项撤销**（包留作对照）、P6异步通道列入"不需要"、前置变成六条（新增4条按目标的队列控制记录）、新增硬前置**索引`dispatch_pull_discovery`**`{kind,environment,scope,state,target,job_id}`（字段由`discoverKeys`导出、校验器逐字比对、代码不自动建）、单元变四个（C/A/B/D）、选项改为"先C后A+B"。`verify-deployment-scope` 65项/32例全过且不再有`SEAL_PREDATES_HEAD`。
+
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 
 11-03 当前线上补充：完整配置复核发现Gen1于11:02:41已有本聊天以外的代码变化，仍为Node16/SDK2.11；已下载1632文件，记录物理指纹和部分F3源码对应，四个common差异及无嵌入源码身份的限制单独保留，见[实际基线观察](V368_GEN1_RUNTIME_BASELINE_OBSERVATION.md)。本轮未写云资源，新隔离申请采用重新读取的当前17函数基线，不能把D-026旧快照称为当前代码。旧5/282/6条fixture逐文档保持。
