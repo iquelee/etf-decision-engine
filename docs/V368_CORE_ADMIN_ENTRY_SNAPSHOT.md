@@ -72,3 +72,11 @@
 - `adminGateway` 的模块闭包是 `modules`（12 个）＋ `dispatchFiles`（14 个，含 `.json`），闭包护栏已钉住；三包共用同一 `writer-worker-bootstrap` 字节，今后任何一次重封仍必须同一 SHA 一起做。
 - 新环境键 `WRITER_NEWS_SIGNING_KEY_HEX`、`WRITER_EXTRACT_SIGNING_KEY_HEX` 由 adminGateway 惰性读取；缺失时只有 `/reconcile` 返回 503，登录与普通后台写不受影响。
 - 宿主含 `writer-dispatch-queue.release`；宿主包内**没有**签名 key、触发器或环境值。
+
+## 部署申请
+
+要批准什么写在[部署申请](V368_CORE_DEPLOYMENT_APPLICATION.md)，逐项取值在 `release/runtime24-writer-core-deployment-scope.json`，由 `scripts/verify-deployment-scope.js` 用六处独立来源重算。三点必须与本节一起读：
+
+- **签名密钥不是一个，是七个。** 每个生产者都有自己的 `WRITER_*_SIGNING_KEY_HEX`；`adminGateway` 另需新闻、抽取两个密钥，但那两个只影响 `/reconcile`，缺则 503。
+- **迁移期没有兼容调用方。** 旧后台直接调四个数据函数且是 fire-and-forget，被拒仍回"已触发"；新后台把四个都改成入队，只有宿主能执行。所以任何单元单独上线都会带来已登记的回归。
+- **包内 `config.json` 的 `triggers` 是空数组。** 按该配置部署会删掉现有定时器；保留调度必须显式重建触发器并把 Message 设为 `writer-root-timer-v1`。

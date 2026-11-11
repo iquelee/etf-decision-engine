@@ -44,6 +44,8 @@
 
 11-11 线上漂移只读核验：连接器只读拉取，环境变量值全程脱敏。**七个Core writer与apiGateway仍全部Nodejs16.13**，与11-03观察一致、本阶段无漂移；`apiGatewayNode24`确实已存在（24.11）；六个`writer*24`是此前探针而非七个Core；**11-04/05新增五个Python3.10 `gen1*`函数**，超出11-03的17函数基线且不在任何清单内；**22个函数`AsyncRunEnable`全为FALSE**（长任务的第二道锁，与SDK无async参数互相独立）；`fetchDailyData`线上只有`0 0 22 * * 1-5`一个timer，与代码注释/示例写的15:30+22:00不符；`adminGateway`为60秒/256MB/仅DECISION_ENV、无签名密钥，其`CodeSize`与封存输入ZIP字节数完全一致。无部署、无调用、无配置变更、未下载代码包。见[线上漂移](V368_CORE_ONLINE_DRIFT_20261111.md)。
 
+11-11 部署申请：把"要批准什么"写成可校验的清单`release/runtime24-writer-core-deployment-scope.json`——七个函数的包摘要/字节/文件数/超时/密钥名/保留触发器，外加一个新建`writerDispatchNode24`，授权位全`false`、云端计数全`0`；`scripts/verify-deployment-scope.js`用封存收据、包内`config.json`、构建器plans/children、`writer-timer-identity`策略、两份线上清单与dispatch routes六处独立来源重算73项。核出一个此前没写过的耦合：**旧后台`triggerFetch`把5个任务名直接打到4个数据函数且是fire-and-forget，被拒仍回"已触发"，失败只落`fetch_log`**；新后台又把这4个改成入队、只有host能执行，而host被异步通道挡住。结论是**没有一个单元能在不引入已知回归的前提下单独上线**：先换数据函数→旧后台动作被拒但界面显示已触发；先换后台→刷新永久QUEUED。另登记两条硬前置：包内`config.json`是`triggers: []`（按配置部署会删掉现有定时器）、`writer-admin-maintenance`把登录当变更（缺`rollout:adminGateway`即503）。给三个选项，建议O1先解决异步通道。见[部署申请](V368_CORE_DEPLOYMENT_APPLICATION.md)。
+
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 
 11-03 当前线上补充：完整配置复核发现Gen1于11:02:41已有本聊天以外的代码变化，仍为Node16/SDK2.11；已下载1632文件，记录物理指纹和部分F3源码对应，四个common差异及无嵌入源码身份的限制单独保留，见[实际基线观察](V368_GEN1_RUNTIME_BASELINE_OBSERVATION.md)。本轮未写云资源，新隔离申请采用重新读取的当前17函数基线，不能把D-026旧快照称为当前代码。旧5/282/6条fixture逐文档保持。
