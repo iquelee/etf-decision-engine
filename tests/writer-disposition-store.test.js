@@ -98,6 +98,6 @@ async function main(){let cases=0;
 
   console.log(JSON.stringify({status:'PASS_DISPOSITION_STORE_ADAPTER',cases,ordered:'RECORD_THEN_SLOT_CLOSE',
     replay:'CONVERGES_WITHOUT_SECOND_WRITE',partial_failure:'VISIBLE_AND_RESUMABLE',job_rewritten:false,
-    http_route:'NOT_IMPLEMENTED',drain_adapter:'NOT_IMPLEMENTED',cloud_calls:0,network_attempts:0}));
+    http_route:'POST /api/admin/dispatch/disposition',drain_adapter:'SEPARATE_STORE',cloud_calls:0,network_attempts:0}));
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});

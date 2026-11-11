@@ -12,8 +12,23 @@ const operationPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3
 // literal here so no dispatch module enters every producer's load-time closure;
 // the projection itself is required lazily and pinned by the route test.
 const statusRoute = '/api/admin/dispatch/status', reconcileRoute = '/api/admin/dispatch/reconcile';
+const dispositionRoute = '/api/admin/dispatch/disposition';
 const readOnlyRoutes = new Set([statusRoute, reconcileRoute]);
 const jobPattern = /^dispatch:[a-f0-9]{64}$/;
+// The only operator identity this gateway can establish today: a single shared
+// admin session carries no subject. A second operator needs a session subject
+// first, and that record field must then come from the session, not the body.
+const consoleOperator = 'admin:console';
+// Literal for the same closure reason as the routes; pinned by the route test.
+const dispositionDecisions = Object.freeze(['CLOSED_VERIFIED', 'CLOSED_ABANDONED']);
+function dispositionBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  if (Object.keys(body).sort().join(',') !== 'decision,evidence_reference,job_id') return null;
+  if (typeof body.job_id !== 'string' || !jobPattern.test(body.job_id)) return null;
+  if (!dispositionDecisions.includes(body.decision)) return null;
+  if (typeof body.evidence_reference !== 'string' || !/^[A-Za-z0-9_:./|#@+-]{1,200}$/.test(body.evidence_reference)) return null;
+  return body;
+}
 function exactJobQuery(business) {
   const query = business.queryStringParameters || business.query || {}, body = business.body;
   const emptyBody = body === undefined || body === null || body === '' ||
@@ -43,9 +58,10 @@ function inspect(event) {
 const failure = (code, message, extra = {}) => ({code, data: null, message, ...extra});
 const acknowledge = (result, request, outcome) => ({...result, operation_id: request.operationId, writer_outcome: outcome});
 function createAdminHttpRoot({binding, target, owner, key, store, runtimeIdentity, beforeAdmission, readToken,
-  worker, loadReadMain, readDispatch, inspectJob, now = () => Date.now()}) {
+  worker, loadReadMain, readDispatch, inspectJob, applyDisposition, now = () => Date.now()}) {
   assert([runtimeIdentity, beforeAdmission, readToken, worker, loadReadMain, now].every(fn => typeof fn === 'function'));
   assert(inspectJob === undefined || typeof inspectJob === 'function', 'exact reconciliation reader must be a function');
+  assert(applyDisposition === undefined || typeof applyDisposition === 'function', 'disposition writer must be a function');
   const local = createLocalRoot({store, binding, target, owner, key, runtimeIdentity, worker,
     identify: request => ({request_id: manualRequest({environment: binding.environment, producer: 'adminGateway',
       action: request.method + ':' + request.route,
@@ -96,6 +112,31 @@ function createAdminHttpRoot({binding, target, owner, key, store, runtimeIdentit
         const report = await inspectJob(jobId);
         return {code:0,data:require('./writer-dispatch-reconcile').publicReconciliation(report,jobId),message:'ok'};
       } catch (_) {return failure(503,'任务核验暂不可用');}
+    }
+    if (request.route === dispositionRoute) {
+      // A manual disposition is a write: maintenance first, then the session,
+      // then a strict body. It never forwards to the original business entry.
+      if (request.method !== 'POST') return acknowledge(failure(405,'处置仅支持 POST'), request, 'DENIED');
+      let allowed = false;try {allowed = await beforeAdmission(request.business, context) === true;} catch (_) { /* closed */ }
+      if (!allowed) return acknowledge(failure(503,'写入维护中，请稍后重试'), request, 'DENIED');
+      if (!(await authorized(request))) return acknowledge(failure(401,'未登录或登录已过期'), request, 'DENIED');
+      const body = dispositionBody(request.business.body);
+      if (!body) return acknowledge(failure(400,'处置请求无效'), request, 'DENIED');
+      if (typeof applyDisposition !== 'function') return acknowledge(failure(503,'处置暂不可用'), request, 'DENIED');
+      let result;
+      try {
+        result = await applyDisposition({jobId: body.job_id, now, decision: {source: 'MANUAL_OPERATOR', job_id: body.job_id,
+          decision: body.decision, operator_reference: consoleOperator, evidence_reference: body.evidence_reference,
+          decided_at: new Date(now()).toISOString()}});
+      } catch (_) {return acknowledge(failure(503,'处置结果待核对，请刷新确认'), request, 'UNKNOWN');}
+      if (result && result.ok === true) return acknowledge({code: 0, data: {schema: 1, job_id: body.job_id,
+        decision: result.record.decision, decided_at: result.record.decided_at,
+        applied: result.applied === true, already: result.already === true}, message: 'ok'}, request, 'COMPLETE');
+      const reason = result && result.reason;
+      const uncertain = ['SLOT_CLOSE_FAILED', 'DISPOSITION_PERSIST_UNAVAILABLE', 'DISPOSITION_RECORD_CORRUPT'].includes(reason);
+      const code = reason === 'JOB_NOT_FOUND' ? 404 : uncertain ? 503 : 409;
+      return acknowledge(failure(code, code === 404 ? '未找到该任务' : uncertain ? '处置结果待核对，请刷新确认' : '任务状态已变化，请刷新后核对',
+        {reason}), request, uncertain ? 'UNKNOWN' : 'DENIED');
     }
     let allowed = false;try {allowed = await beforeAdmission(request.business, context) === true;} catch (_) { /* closed */ }
     if (!allowed) return request.mutation ? acknowledge(failure(503, '写入维护中，请稍后重试'), request, 'DENIED') : failure(503, '写入维护中，请稍后重试');

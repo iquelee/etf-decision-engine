@@ -57,4 +57,10 @@ function observe(value, closed) {
   if (!value) return null;
   return {decision: value.decision, decided_at: value.decided_at, applied: closed === true};
 }
-module.exports = {environment, decisions, fields, id, text, instant, validate, record, encode, decode, observe};
+// A retry of the same operator act must converge even though the server stamps a
+// new instant and re-reads the control revision. Those two are metadata about
+// when the act was recorded, not what it decided.
+const actFields = Object.freeze(['schema', 'environment', 'job_id', 'target', 'observed_job_state', 'request_id', 'token',
+  'owner', 'epoch', 'decision', 'operator_reference', 'evidence_reference']);
+const sameAct = (a, b) => Boolean(a && b) && actFields.every(field => a[field] === b[field]);
+module.exports = {environment, decisions, fields, id, text, instant, validate, record, encode, decode, observe, actFields, sameAct};

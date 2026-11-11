@@ -49,7 +49,7 @@
 
 `tests/writer-hold-disposition.test.js`（Node 24.20.0 与 22.22.2 均通过）覆盖：记录与顺序、产出步骤被封存 `finish` 接受、**把该步骤真正打到 journal store 上**后槽关闭且同身份重投返回 `ALREADY_COMPLETE`、排空产出可被 `queue.validate` 接受、持有中的队列 `permit` 直接抛错、计划不含任何发送/重写步骤、只读来源与快照字段拒绝、证据/操作人缺失、时间窗、控制版本漂移、错误代次、伪造控制、重复与冲突处置、槽被他身份占用、`PREPARED`/`COMPLETE`/`CLAIMED` 三种不可处置、以及排空的全部前置拒绝分支。
 
-`sealed_module_change:false`——`writer-admission`、`writer-journal-cloudbase`、`writer-dispatch-queue` 一行未改，本模块只产出意图。
+`writer-dispatch-queue` 只新增 `release` 一个方法，`writer-admission`、`writer-journal-cloudbase` 一行未改。
 
 ## 适配器（离线）
 
@@ -64,11 +64,34 @@
 
 `applied` 一律由"槽是否仍被该身份占用"观测得出，不由记录或调用方自称。
 
+## 后台写入口
+
+`POST /api/admin/dispatch/disposition`，请求体严格三字段：`job_id`、`decision`（`CLOSED_VERIFIED`/`CLOSED_ABANDONED`）、`evidence_reference`。
+
+- **操作人不由调用方提供**。当前后台只有一个共享口令会话，`admin_token` 不带主体字段，所以记录里的 `operator_reference` 由服务端固定写 `admin:console`；`decided_at` 用服务端时钟。客户端传 `operator_reference` 会被字段白名单直接拒绝（`400`）。
+- **`control_revision` 也由服务端绑定**：路由不接收它，适配器把决策绑定到它实际读取并修改的那个控制版本。直接调用适配器时可自带以强制乐观并发。
+- 写路径顺序与其他后台写一致：维护闸门 → 会话鉴权 → 严格请求体 → 适配器。**不经过原业务 `local` 路径**，不导入、不调用任何原后台业务。
+- 必须带稳定的 `x-writer-operation-id`（沿用既有变更类规则），但它**不落库**：真正的幂等键是 `job_id` 派生的处置记录主键。
+- 重试同一请求会重新盖时间戳，所以"同一决策"的判定忽略 `decided_at` 与 `control_revision`（见 `sameAct`）；换了结论就是冲突，不会覆盖。
+
+返回码：`400` 请求体无效、`401` 未登录、`404` 任务不存在、`405` 非 POST、`409` 状态已定（已完成/结论冲突/代次不符）、`503` 结果待核对。`409` 记为 `DENIED`（确定无副作用），`503` 记为 `UNKNOWN`（可能已有记录落地，需刷新核对）。
+
+## 排空适配器（离线）
+
+`writer-drain-store.js` 执行冻结的排空计划。顺序是**先放队列、最后激活控制**：
+
+- 激活是不可回退的那一步，任何可能在它之后失败的写都必须排在它前面。反过来（先激活后放队列）一旦放队列失败，控制已是 `ACTIVE` 而排空要求 `HOLD`，重试永远不收敛——这是刻意选的失败方向。
+- `writer-dispatch-queue.js` 新增 `release({revision, cursor})`：只接受 `HOLD` 且版本匹配，写回 `OPEN`/`active:null`/显式游标，held cycle 的回执**保持 `HOLD`**（那一轮确实是未知，不能改写成完成）。
+- 放队列成功、激活失败时返回 `queue_released:true, activated:false`；重试时队列已是 `OPEN`、不再发释放步骤，激活得以收敛。
+- 激活结果要与封存 `transition` 算出的一致，否则报 `QUEUE_RELEASE_DRIFT` 类似的漂移错误而不假装成功。
+
+排空**没有 HTTP 入口**：它需要 scope 内全量 job 的 census，而当前存储只能按 `_id` 读、无法自证完备。给运维一个列表输入框之前，先把口径定清楚，不硬造一个"看起来完备"的接口。
+
 ## 尚未完成
 
-- **后台写路由**：`POST` 处置入口还不存在。它是本仓第一个不经过原业务 `local` 路径的写入口，需要单独设计操作人身份来源（当前 `admin_token` 不带主体字段，无法自证是谁）与操作 ID 的去重语义。
-- **排空适配器**：`activate_child` 可直接复用封存 `activate`，但 `release_queue` 缺 store 方法；建议单独一步，不和处置混在一次写里。
-- 两者完成前，仍然禁止在生产执行任何处置或排空。
+- **排空的 HTTP 入口与 census 采集**：见上。
+- **前端处置表单**：现在只有对账侧的只读展示，提交处置仍需直接调用接口。
+- 截止目前没有任何云端资源被写入；处置与排空都还没有在生产执行过。
 
 ## 对账侧已接（原安全前置已清除）
 

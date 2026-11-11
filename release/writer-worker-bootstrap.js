@@ -95,7 +95,7 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
       const {_id, ...record} = rows[0];assert.strictEqual(_id, 'rollout:adminGateway');return record;
     }});
     const dispatchStore = producer === 'adminGateway' ? require('./writer-dispatch-cloudbase').createStore({database}) : undefined;
-    let inspectJob;
+    let inspectJob, applyDisposition;
     if (producer === 'adminGateway') {
       // Exact read-only reconciliation. Construction never reads a key, so the
       // whole admin entry keeps working before the two completion keys exist.
@@ -113,6 +113,8 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
       const examine = require('./writer-completion-inspector').createInspector({database,
         readKey: async name => {assert(reconcileTargets.includes(name), 'undeclared reconciliation target');return seal()[name];}});
       inspectJob = async id => {seal();return examine(id);};
+      // The adapter owns the write order; the gateway only decides who and what.
+      applyDisposition = require('./writer-disposition-store').createDispositionStore({database}).apply;
     }
     const candidate = createInvocationWorker({sdk: configuredSdk, store, binding, key: currentKeys[0], target: plan.target,
       owner: 'new', producer, runtimeIdentity: runtime, loadMain, childRoutes, beforeAdmission, recordCompletion,
@@ -124,7 +126,7 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
       readToken: async () => {
         const rows = checkedRows(await database.collection('param_config').where({key: 'admin_token'}).limit(2).get());
         return rows.length === 1 && rows[0].value ? rows[0].value : null;
-      }, readDispatch: id => dispatchStore.read(id), inspectJob, loadReadMain: () => loadMain(candidate.sdk)}) : null;
+      }, readDispatch: id => dispatchStore.read(id), inspectJob, applyDisposition, loadReadMain: () => loadMain(candidate.sdk)}) : null;
     service = candidate;timerRoot = candidateRoot;httpRoot = candidateHttp;
     sealedKeys = currentKeys.map(key => Buffer.from(key));
   }

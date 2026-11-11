@@ -3,7 +3,6 @@
 // record first, then closes the slot through the sealed journal transition, and
 // never touches the dispatch job. No HTTP route, scheduler or retry lives here.
 const assert = require('assert');
-const {isDeepStrictEqual} = require('util');
 const plan = require('./writer-dispatch-plan');
 const dispatch = require('./writer-dispatch-cloudbase');
 const ledger = require('./writer-journal-cloudbase');
@@ -56,7 +55,10 @@ function createDispositionStore({database}) {
       let existing;
       try {existing = doc.decode(await row(doc.id(jobId)), jobId, binding);}
       catch (_) {return {ok: false, reason: 'DISPOSITION_RECORD_CORRUPT'};}
-      const planned = procedure.dispose({job, control, existing, decision, binding, now});
+      const planned = procedure.dispose({job, control, existing, binding, now,
+        // A direct caller may pin the revision it saw; the admin route omits it
+        // and the server binds the act to the control state it is changing.
+        decision: decision && decision.control_revision === undefined ? {...decision, control_revision: control.revision} : decision});
       if (!planned.ok && planned.reason !== 'ALREADY_DISPOSED') return {ok: false, reason: planned.reason};
       if (!planned.ok) {
         // Same decision already on file: converge instead of failing forever. A
@@ -72,7 +74,7 @@ function createDispositionStore({database}) {
         const raced = await row(document._id);
         const value = raced && doc.decode(raced, jobId, binding);
         if (!value) return {ok: false, reason: 'DISPOSITION_PERSIST_UNAVAILABLE'};
-        if (!isDeepStrictEqual(value, planned.record)) return {ok: false, reason: 'CONFLICTING_DISPOSITION'};
+        if (!doc.sameAct(value, planned.record)) return {ok: false, reason: 'CONFLICTING_DISPOSITION'};
         return close(store, binding, job, control, {...value, already: true});
       }
       // The record exists from here on. A failure below leaves a visible partial

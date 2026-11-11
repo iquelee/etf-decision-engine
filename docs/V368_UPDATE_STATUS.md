@@ -30,6 +30,8 @@
 
 11-11 处置适配器进展：`writer-disposition-store.js` 把处置计划落到真实存储（仍离线、无HTTP/Timer）。顺序固定先落记录（独立手动事务+确定ACK）再走封存`finish`关槽；同决策重放零新增写入并收敛`already:true`，不同决策为冲突，关槽失败留下"记录在、槽未关"的可见中间态且重试收敛。`applied`一律由槽是否仍被该身份占用观测。8组场景Node22/24通过。后台写路由与排空适配器仍未实现；路由需先定操作人身份来源（admin_token不带主体字段）。
 
+11-11 处置写入口/排空进展：新增`POST /api/admin/dispatch/disposition`（维护闸门→会话→严格三字段体→适配器，不经过原业务local路径）；操作人固定`admin:console`（共享口令无主体字段，多管理员须先给会话加主体），`decided_at`与`control_revision`均由服务端绑定，客户端传`operator_reference`直接400。同一决策重放忽略时间戳与版本仍收敛，换结论即409。新增`writer-drain-store.js`：**先放队列、最后激活**（激活不可回退，反序失败会永不收敛）；`writer-dispatch-queue`只加`release`一个方法，held cycle回执保持HOLD。排空暂无HTTP入口——census无法自证完备，不硬造接口。118/118、Node22/24、Stage E与冻结23项通过。
+
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 
 11-03 当前线上补充：完整配置复核发现Gen1于11:02:41已有本聊天以外的代码变化，仍为Node16/SDK2.11；已下载1632文件，记录物理指纹和部分F3源码对应，四个common差异及无嵌入源码身份的限制单独保留，见[实际基线观察](V368_GEN1_RUNTIME_BASELINE_OBSERVATION.md)。本轮未写云资源，新隔离申请采用重新读取的当前17函数基线，不能把D-026旧快照称为当前代码。旧5/282/6条fixture逐文档保持。

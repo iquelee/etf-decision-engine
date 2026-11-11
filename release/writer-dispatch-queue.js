@@ -78,6 +78,21 @@ function createQueue({database}) {
         await update(col, controlId, encode(next));await update(col, rid, cycle(p.cycle_id, hold?'HOLD':'COMPLETE'));
         return {changed:true, value:{state:next.state}};
       });
+    },
+    // Manual recovery only: a held cycle keeps `active` set, so no reserve can
+    // ever succeed until this explicit release. The cycle receipt stays HOLD —
+    // that cycle really was unknown and must not be rewritten as complete.
+    async release({revision, cursor}) {
+      assert(Number.isSafeInteger(revision) && revision >= 0);
+      assert(jobId(cursor), 'explicit resume cursor required');
+      return tx(async col => {
+        const c = decode(await row(col, controlId));
+        if (c.revision !== revision) return {changed:false, value:{released:false, reason:'STALE_REVISION'}};
+        if (c.state !== 'HOLD') return {changed:false, value:{released:false, reason:'NOT_HELD'}};
+        const next = {...clone(c), state:'OPEN', active:null, revision:c.revision+1, after:cursor};
+        await update(col, controlId, encode(next));
+        return {changed:true, value:{released:true, state:next.state, revision:next.revision, after:next.after}};
+      });
     }
   };
 }

@@ -62,9 +62,9 @@ async function main(){let cases=0;
   const drained=disposition.drain({control:closed.next,queueControl,census:{jobs:[job],complete:true,reference:'census:fixture'},
     dispositions:[result.record],cursor:null,proof,owner:'new',binding});
   assert.strictEqual(drained.ok,true);
-  assert.deepStrictEqual(drained.steps.map(s=>s.type),['activate_child','release_queue']);
+  assert.deepStrictEqual(drained.steps.map(s=>s.type),['release_queue','activate_child'],'activation is emitted last, after everything that can fail');
   assert.strictEqual(drained.next.ok,true);assert.strictEqual(drained.next.next.epoch,control.epoch+1);
-  const released=drained.steps[1].document;
+  const released=drained.steps.find(step=>step.type==='release_queue').document;
   assert.deepStrictEqual(queue.validate(released),released);
   assert.strictEqual(released.state,'OPEN');assert.strictEqual(released.active,null);
   // A released queue accepts the next cycle; a held one cannot be reserved at all.
@@ -159,8 +159,8 @@ async function main(){let cases=0;
   assert.strictEqual(JSON.stringify({job,control,queueControl}),before,'planning never mutates its inputs');cases++;
 
   console.log(JSON.stringify({status:'PASS_MANUAL_HOLD_DISPOSITION_PROCEDURE',cases,
-    scope:'PROCEDURE_ONLY_NO_ADAPTER',job_rewritten:false,resend_step:'IMPOSSIBLE',
+    scope:'PLAN_ONLY_ADAPTERS_SEPARATE',job_rewritten:false,resend_step:'IMPOSSIBLE',
     identity_after_disposition:'PERMANENTLY_CLOSED',drain_requires:'TERMINAL_CENSUS_AND_OPERATOR_PROOF',
-    queue_hold_release:'PLANNED_NOT_WIRED',cloud_calls:0,network_attempts:0,sealed_module_change:false}));
+    queue_hold_release:'WIRED_BY_DRAIN_STORE',cloud_calls:0,network_attempts:0,sealed_module_change:'QUEUE_RELEASE_ADDED_OTHERS_UNTOUCHED'}));
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});

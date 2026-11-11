@@ -4,7 +4,6 @@
 // produces an ordered intent plan; it writes nothing, calls nothing and does not
 // change the sealed admission or queue protocols.
 const assert = require('assert');
-const {isDeepStrictEqual} = require('util');
 const v1 = require('./writer-admission');
 const plan = require('./writer-dispatch-plan');
 const queue = require('./writer-dispatch-queue');
@@ -58,7 +57,7 @@ function dispose({job, control, existing, decision, binding, now = () => Date.no
   const value = doc.record(decision, job, binding);
   if (existing !== null && existing !== undefined) {
     if (existing.job_id !== job.spec.id) return deny('CONFLICTING_DISPOSITION');
-    return isDeepStrictEqual(existing, value) ? deny('ALREADY_DISPOSED') : deny('CONFLICTING_DISPOSITION');
+    return doc.sameAct(existing, value) ? deny('ALREADY_DISPOSED') : deny('CONFLICTING_DISPOSITION');
   }
   if (control.revision !== decision.control_revision) return deny('STALE_CONTROL_REVISION');
   if (control.owner !== job.wire.owner || control.epoch !== job.wire.epoch) return deny('WRONG_OWNER_EPOCH');
@@ -90,7 +89,7 @@ function drain({control, queueControl, census, dispositions, cursor, proof, owne
   // The sealed transition decides whether the supplied proof is sufficient.
   const next = v1.transition(control, {type: 'activate', owner, revision: control.revision, proof}, binding);
   if (!next.ok) return deny(next.reason === 'DRAIN_PROOF_REQUIRED' ? 'DRAIN_PROOF_REQUIRED' : next.reason);
-  const steps = [{type: 'activate_child', action: {type: 'activate', owner, revision: control.revision, proof: clone(proof)}}];
+  const steps = [];
   if (queueControl !== null && queueControl !== undefined) {
     try {queue.validate(queueControl);} catch (_) {return deny('QUEUE_RECORD_INVALID');}
     if (queueControl.state === 'HOLD') {
@@ -103,6 +102,9 @@ function drain({control, queueControl, census, dispositions, cursor, proof, owne
         revision: queueControl.revision + 1, after: cursor}});
     } else if (queueControl.state === 'BUSY') return deny('QUEUE_BUSY');
   }
+  // Activation is the point of no return, so it is emitted last: a failure
+  // anywhere earlier leaves a retryable state, a failure after it does not.
+  steps.push({type: 'activate_child', action: {type: 'activate', owner, revision: control.revision, proof: clone(proof)}});
   assert(!steps.some(step => forbidden.includes(step.type)), 'a drain never sends or retries');
   return {ok: true, steps, next};
 }
