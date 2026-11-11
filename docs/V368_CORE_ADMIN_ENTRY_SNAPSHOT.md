@@ -37,6 +37,19 @@
 - 长任务投递仍未解决：15000ms/最多 135000ms 的同步传输承接不了 540/180 秒。缺口不在业务预算，而在"发送后如何得知终态"——当前设计里超过传输预算的执行只能落到 HOLD，由人工处置结案。
 - `callFunction` 的异步调用能力、回调/事件投递是否可用，尚未在平台侧确认。这是第三项的前置问题，不是代码问题。
 
+## 本地闭包构建（不构成候选）
+
+在仓外 scratch 目录用现行构建器，从同一干净 SHA 跑了后台三包的真实打包：
+
+- 三个包都构建成功并生成了离线回执（`cloud_mutations: 0`，`status: OFFLINE_ONLY_NOT_DEPLOYED_OR_QUALIFIED`）；
+- `adminGatewayNode24` 由 1813 个文件增至 **1822**（新增 9 个模块，其余生成物不变）；
+- **构建产出可被 Node 24 真实加载**：`index.js` 正常导出 `main` 与 `getBusinessSdk`，说明导入期 require 全部可解析；
+- 声明的 26 个模块与 HEAD **逐字节一致**，无缺失、无漂移；四个生成文件（`index.js`/`writer-sdk.js`/`business.js`/`SOURCE_IDENTITY.json`）齐备。
+
+这一步证明的是"闭包能被打进包并加载"，**不是候选**：没有审批、没有部署、没有平台资格，回执与 ZIP 只留在仓外 scratch，不写入任何收据。
+
+注意：四个数据生产者（日线/实时/新闻/抽取）同样携带 `writer-admin-http` 与 `writer-worker-bootstrap`，字节也变了，但本轮只用后台三包的输入做了构建；它们必须各自用原始输入重封。
+
 ## 重封时必须一起处理的
 
 - `adminGateway` 的模块闭包现在是 `modules`（12 个）＋ `dispatchFiles`（14 个，含 `.json`），闭包护栏已钉住；三包共用同一 `writer-worker-bootstrap` 字节，必须从同一干净 40 位 SHA 一并重封。
