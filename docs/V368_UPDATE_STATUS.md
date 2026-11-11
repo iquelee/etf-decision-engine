@@ -46,6 +46,8 @@
 
 11-11 部署申请：把"要批准什么"写成可校验的清单`release/runtime24-writer-core-deployment-scope.json`——七个函数的包摘要/字节/文件数/超时/密钥名/保留触发器，外加一个新建`writerDispatchNode24`，授权位全`false`、云端计数全`0`；`scripts/verify-deployment-scope.js`用封存收据、包内`config.json`、构建器plans/children、`writer-timer-identity`策略、两份线上清单与dispatch routes六处独立来源重算73项。核出一个此前没写过的耦合：**旧后台`triggerFetch`把5个任务名直接打到4个数据函数且是fire-and-forget，被拒仍回"已触发"，失败只落`fetch_log`**；新后台又把这4个改成入队、只有host能执行，而host被异步通道挡住。结论是**没有一个单元能在不引入已知回归的前提下单独上线**：先换数据函数→旧后台动作被拒但界面显示已触发；先换后台→刷新永久QUEUED。另登记两条硬前置：包内`config.json`是`triggers: []`（按配置部署会删掉现有定时器）、`writer-admin-maintenance`把登录当变更（缺`rollout:adminGateway`即503）。给三个选项，建议O1先解决异步通道。见[部署申请](V368_CORE_DEPLOYMENT_APPLICATION.md)。
 
+11-11 异步通道核验：只用官方文档、封存SDK源码、既有只读元数据与仓库代码。平台侧确有异步调用（`Invoke`+`invokeType=Event`，调用类型在调用时决定、与函数配置无关；事件函数超时上限900秒，异步队列保留6小时），但**我们发不出**——封存`node-sdk@2.11.0`无该参数，MCP与`manager-node`的`invokeFunction`也没有；走SCF API要CAM凭据，当前身份已被拒。**也收不回**——`recordCompletion`只覆盖新闻/抽取，其余五个生产者没有完成摘要，父无法settle。另更正一条旧表述：先前把`AsyncRunEnable=FALSE`写成"第二道锁、缺一不可"属过度解读，该开关描述的是12小时长跑、且只在创建时有效，它与"能否发起异步调用"的关系两份文档没有对齐，已登记冲突。给四条路径（升级SDK/配CAM凭据/补完成摘要/改拉模型），其中拉模型完全绕开异步调用。见[异步通道核验](V368_CORE_ASYNC_CHANNEL_VERIFICATION.md)。
+
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 
 11-03 当前线上补充：完整配置复核发现Gen1于11:02:41已有本聊天以外的代码变化，仍为Node16/SDK2.11；已下载1632文件，记录物理指纹和部分F3源码对应，四个common差异及无嵌入源码身份的限制单独保留，见[实际基线观察](V368_GEN1_RUNTIME_BASELINE_OBSERVATION.md)。本轮未写云资源，新隔离申请采用重新读取的当前17函数基线，不能把D-026旧快照称为当前代码。旧5/282/6条fixture逐文档保持。

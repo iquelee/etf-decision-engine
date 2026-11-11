@@ -131,6 +131,20 @@ function main() {
   assert(codes(result).includes('SCOPE_ESCAPE'), 'hiding the fire-and-forget trigger must be rejected');
   cases += 1;
 
+  // The channel block must describe the code as it is.
+  result = mutate((copy) => { copy.channel.durable_completion_producers.pop(); });
+  assert(codes(result).includes('SCOPE_ESCAPE'), 'a shrunken completion set must be rejected');
+  cases += 1;
+  result = mutate((copy) => { copy.channel.settle_gap = ''; });
+  assert(codes(result).includes('SCOPE_ESCAPE'), 'hiding the settle gap must be rejected');
+  cases += 1;
+  result = mutate((copy) => { copy.channel.reachable_from_sealed_sdk = true; });
+  assert(codes(result).includes('SCOPE_ESCAPE'), 'claiming the sealed SDK can request async must be rejected');
+  cases += 1;
+  result = mutate((copy) => { copy.channel.paths.pop(); });
+  assert(codes(result).includes('SCOPE_SCHEMA_INVALID'), 'a missing channel path must be rejected');
+  cases += 1;
+
   // The host may never look deployable while the async channel is missing.
   result = mutate((copy) => { copy.creates[0].blocked_by = []; });
   assert(codes(result).includes('SCOPE_SCHEMA_INVALID'), 'a host without blockers must be rejected');

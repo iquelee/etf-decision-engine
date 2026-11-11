@@ -52,7 +52,7 @@
 | P3 | 触发器 Message 改为 `writer-root-timer-v1` | `writer-timer-identity` 断言 `Type=Timer`、固定 Message、逐字 cron | 定时器触发被拒，等同停摆 |
 | P4 | `rollout:adminGateway` 记录为 `OPEN` | `writer-admin-maintenance` 把 `POST /api/admin/login` 与所有 `POST /api/admin/*` 当作变更 | **登录直接 503** |
 | P5 | 重新供两个密钥值 | 配置更新整表替换，捕获值全程脱敏 | 抓取与抽取在运行时缺 key |
-| P6 | 异步投递通道 | SDK 2.11.0 的 `async` 参数被注释掉；线上 22 个函数 `AsyncRunEnable` 全为 `FALSE` | host 只能在 15s 内等回包，长任务必然落 HOLD |
+| P6 | 能发得出、也收得回的异步投递 | 平台有异步调用（`Invoke` + `invokeType=Event`），但封存 SDK 发不出、管理面也没有该参数；且五个生产者没有完成摘要，父无法收口。见[异步通道核验](V368_CORE_ASYNC_CHANNEL_VERIFICATION.md) | host 只能在 15s 内等回包；即便异步发出，父仍只能落 HOLD |
 | P7 | 迁移期间旧后台的调用路径 | 旧后台 4 个数据函数 + `runDecisionEngine` 全是直接调用，且触发是 fire-and-forget | 见"结论"：回归会伪装成成功 |
 
 P3 有一个未证明项：**线上触发器的 Message 从未被记录过**。如果它本来就是 `writer-root-timer-v1`，就不需要改；如果不是，改 Message 本身也是一次配置写。执行前必须先只读读一次。
@@ -87,6 +87,8 @@ P3 有一个未证明项：**线上触发器的 Message 从未被记录过**。�
 - 120 秒的子任务能否装进 15 秒传输预算——现在只有"装不进"的下界证据。
 - 定时器在传输超时后的原生重试语义。
 - 旧后台把"子调用被拒"当硬失败还是软失败（`triggerFetch` 是软失败，RDE 那三处未确认）。
+- `AsyncRunEnable=FALSE` 到底是"拒绝异步调用"，还是只关闭 12 小时长跑模式——两份官方文档没有对齐，已登记冲突。
+- 客户端传输超时之后，子函数是否继续跑完。
 
 ## 八、三个选项
 

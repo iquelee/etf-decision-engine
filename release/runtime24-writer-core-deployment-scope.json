@@ -500,8 +500,8 @@
     {
       "id": "P6",
       "blocking": true,
-      "title": "async delivery channel",
-      "evidence": "node-sdk 2.11.0 comments out the async parameter and AsyncRunEnable is FALSE on all 22 live functions",
+      "title": "async delivery that is both reachable and enough to settle",
+      "evidence": "platform supports async invocation (Invoke with invokeType=Event), but the sealed node-sdk 2.11.0 cannot request it, the management surface exposes no async parameter, and five of seven producers record no durable completion, so a fire-and-forget call could not be settled even if it were sent",
       "affects": [
         "host"
       ]
@@ -580,7 +580,7 @@
   "options": [
     {
       "id": "O1",
-      "name": "stop and resolve the async channel first",
+      "name": "settle the channel question first, then close A+B+host in one window",
       "effect": "nothing is deployed; the coherent state stays reachable",
       "preferred": true
     },
@@ -627,11 +627,50 @@
     "gateway authentication forwarding, CORS and cache policy for the new admin routes",
     "whether a 120 second child fits the 15 second transport budget in production",
     "native timer retry semantics after a transport timeout",
-    "whether the old admin treats a denied child as a hard failure or a soft one"
+    "whether the old admin treats a denied child as a hard failure or a soft one",
+    "whether AsyncRunEnable=FALSE rejects an async invocation, or only gates the twelve hour mode",
+    "whether a child keeps running after the caller transport times out"
   ],
   "counters": {
     "cloud_mutations": 0,
     "cloud_invocations": 0,
     "network_calls": 0
+  },
+  "channel": {
+    "platform_capability": "DOCUMENTED_SYNC_AND_ASYNC",
+    "async_entry": "Invoke with invokeType=Event; the caller receives only a RequestId",
+    "invocation_type_is_decided_at_call_time": true,
+    "async_queue_retention_hours": 6,
+    "event_function_timeout_ceiling_seconds": 900,
+    "async_run_enable": "FUNCTION_LEVEL_LONG_RUNNING_FLAG_CREATION_TIME_ONLY_12H",
+    "reachable_from_sealed_sdk": false,
+    "reachable_from_management_surface": false,
+    "durable_completion_producers": [
+      "fetchFundamentalNews",
+      "extractFundamental"
+    ],
+    "settle_gap": "the other five producers write no completion record, so a parent cannot settle them from evidence",
+    "paths": [
+      {
+        "id": "P-A",
+        "name": "upgrade the SDK for an async parameter",
+        "cost": "reseal all eight packages and prove the new parameter exists"
+      },
+      {
+        "id": "P-B",
+        "name": "give the host CAM credentials for SCF Invoke",
+        "cost": "IAM plus credential supply; the current identity is denied"
+      },
+      {
+        "id": "P-C",
+        "name": "add durable completion for the other five producers",
+        "cost": "code change, reseal, wider semantics"
+      },
+      {
+        "id": "P-D",
+        "name": "pull model: each writer drains its own target queue on its timer",
+        "cost": "needs a queryable target field, reseal, latency up to one tick"
+      }
+    ]
   }
 }

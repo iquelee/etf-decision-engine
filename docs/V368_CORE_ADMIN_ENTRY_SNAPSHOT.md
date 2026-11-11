@@ -80,3 +80,4 @@
 - **签名密钥不是一个，是七个。** 每个生产者都有自己的 `WRITER_*_SIGNING_KEY_HEX`；`adminGateway` 另需新闻、抽取两个密钥，但那两个只影响 `/reconcile`，缺则 503。
 - **迁移期没有兼容调用方。** 旧后台直接调四个数据函数且是 fire-and-forget，被拒仍回"已触发"；新后台把四个都改成入队，只有宿主能执行。所以任何单元单独上线都会带来已登记的回归。
 - **包内 `config.json` 的 `triggers` 是空数组。** 按该配置部署会删掉现有定时器；保留调度必须显式重建触发器并把 Message 设为 `writer-root-timer-v1`。
+- **异步通道不是"平台没有"，而是"我们发不出、也收不回"。** 平台支持 `Invoke` + `invokeType=Event`，但封存 SDK 无该参数、管理面也无，且五个生产者没有完成摘要。见[异步通道核验](V368_CORE_ASYNC_CHANNEL_VERIFICATION.md)。

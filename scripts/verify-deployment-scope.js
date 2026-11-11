@@ -227,7 +227,25 @@ function verify(options = {}) {
   const preferred = scope.options.filter((o) => o.preferred === true);
   if (preferred.length !== 1) add('SCOPE_SCHEMA_INVALID', 'exactly one option must be marked preferred');
 
-  // 8. 前置与单元：不允许空的前置，也不允许单元漏掉函数。
+  // 8. The channel block must describe the code as it is, not as we hope.
+  if (!scope.channel || typeof scope.channel !== 'object') add('SCOPE_SCHEMA_INVALID', 'channel block missing');
+  else {
+    const completionLine = /const recordCompletion = \[([^\]]*)\]\.includes\(producer\)/.exec(bootstrapSource);
+    const durable = completionLine ? [...completionLine[1].matchAll(/'(\w+)'/g)].map((m) => m[1]) : null;
+    if (!durable) add('SCOPE_ESCAPE', 'the durable completion producers cannot be read from the bootstrap');
+    else {
+      if (!sameSet(scope.channel.durable_completion_producers, durable)) add('SCOPE_ESCAPE', 'durable completion producers differ from the bootstrap');
+      const everyProducerCovered = durable.length === scope.functions.length;
+      if (!everyProducerCovered && !scope.channel.settle_gap) add('SCOPE_ESCAPE', 'a settle gap must be recorded while some producers carry no completion');
+      if (everyProducerCovered && scope.channel.settle_gap) add('SCOPE_ESCAPE', 'the settle gap is stale: every producer now records completion');
+    }
+    const pathIds = (scope.channel.paths || []).map((p) => p.id);
+    if (!sameSet(pathIds, ['P-A', 'P-B', 'P-C', 'P-D'])) add('SCOPE_SCHEMA_INVALID', 'the channel paths must be P-A to P-D');
+    for (const path of scope.channel.paths || []) if (!path.cost) add('SCOPE_SCHEMA_INVALID', 'each channel path needs a cost');
+    if (scope.channel.reachable_from_sealed_sdk !== false) add('SCOPE_ESCAPE', 'the sealed SDK does not expose an async parameter; the block must say so');
+  }
+
+  // 9. 前置与单元：不允许空的前置，也不允许单元漏掉函数。
   for (const p of scope.prerequisites) {
     if (!p.id || p.blocking !== true || !p.evidence) add('SCOPE_SCHEMA_INVALID', 'prerequisite rows must carry id, blocking:true and evidence');
   }
@@ -238,7 +256,7 @@ function verify(options = {}) {
   else if (!Array.isArray(host.blocked_by) || !host.blocked_by.length) add('SCOPE_SCHEMA_INVALID', 'the dispatch host must carry its blockers');
   if (!scope.acceptance.manual_invocation || scope.acceptance.manual_invocation !== 'FORBIDDEN_AS_PROOF') add('SCOPE_SCHEMA_INVALID', 'manual invocation must not be accepted as proof');
 
-  // 8. 不得夹带密钥材料：所有 64 位十六进制只能是包摘要或收据摘要。
+  // 10. 不得夹带密钥材料：所有 64 位十六进制只能是包摘要或收据摘要。
   const walk = (value, at) => {
     if (typeof value === 'string') {
       if (isSha(value) && !allowedShas.has(value)) add('SECRET_MATERIAL_PRESENT', at + ' carries an unexplained 64-hex value');
