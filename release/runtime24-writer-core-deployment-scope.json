@@ -4,12 +4,13 @@
   "scope": "V3_CORE_ONLY",
   "environment": "tradingview-etf-d0fa42yy57cbc11b",
   "prepared_at": "2026-11-11",
-  "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+  "mode": "PULL_DISPATCH",
+  "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
   "receipt": {
-    "path": "release/runtime24-writer-core-entry-candidates.json",
-    "sha256": "cfa617c595908d4bb8078a84346b7eddfd34004dd55dc4d81d3852e277a80f75"
+    "path": "release/runtime24-writer-core-entry-candidates-pull.json",
+    "sha256": "845890aa5d6785014a813b74ca0979df646745e8402d017c5ce2fc6f68b8f4a9"
   },
-  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-entry-7a3f477-20261111",
+  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-entry-21aa05d-20261111",
   "authorization": {
     "code_upload": false,
     "runtime_change": false,
@@ -54,10 +55,10 @@
       "package": "fetchRealtimeDataNode24",
       "group": "data",
       "deploy_unit": "C",
-      "zip_sha256": "712fde86c13a560a06614e6e3a3fffab51ae0bcb17ca3f78bd5b35a58422e45f",
-      "zip_bytes": 3891927,
-      "file_count": 1806,
-      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "zip_sha256": "aed1772546b93f4bd3c61edae6ccb457765b7dae4765d8bc51c400140848db15",
+      "zip_bytes": 3904575,
+      "file_count": 1812,
+      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -92,17 +93,18 @@
           "message": "writer-root-timer-v1"
         }
       ],
-      "package_declared_triggers": 0
+      "package_declared_triggers": 0,
+      "pull_mode": true
     },
     {
       "function_name": "fetchDailyData",
       "package": "fetchDailyDataNode24",
       "group": "data",
       "deploy_unit": "A",
-      "zip_sha256": "0d35272c3e43b92c8d6e6a8bf69eaee5138dccb89861b4e248960d32376e646e",
-      "zip_bytes": 3818226,
-      "file_count": 1782,
-      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "zip_sha256": "df3247a63556721ccba4d57b70d321354f2380bd75dc3f96da2d935dc4cfde14",
+      "zip_bytes": 3830878,
+      "file_count": 1788,
+      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -145,17 +147,18 @@
           "message": "writer-root-timer-v1"
         }
       ],
-      "package_declared_triggers": 0
+      "package_declared_triggers": 0,
+      "pull_mode": true
     },
     {
       "function_name": "materializeIndicators",
       "package": "materializeIndicatorsNode24",
       "group": "admin",
       "deploy_unit": "A",
-      "zip_sha256": "a8aedd8ef7bd5475a3d3cd62711d22942eb8487cbc517339f4ec55cb150ea04b",
-      "zip_bytes": 3868373,
+      "zip_sha256": "3ca958f3bddd5768eb2b8ed3c162a8a0aa1f57b732c6582b6667c7556110cff5",
+      "zip_bytes": 3868822,
       "file_count": 1806,
-      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -196,17 +199,18 @@
           "message": "writer-root-timer-v1"
         }
       ],
-      "package_declared_triggers": 0
+      "package_declared_triggers": 0,
+      "pull_mode": false
     },
     {
       "function_name": "runDecisionEngine",
       "package": "runDecisionEngineNode24",
       "group": "admin",
       "deploy_unit": "A",
-      "zip_sha256": "87d7b34ccc52168692b3be96073cb495e1e3fc869622166ce4f727c3ab0f51de",
-      "zip_bytes": 3940719,
+      "zip_sha256": "539cd7b0d0155250d4fdd7cc71c93d10feb53f3ae0c20ccebacff93fe48a2e04",
+      "zip_bytes": 3941167,
       "file_count": 1814,
-      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -232,17 +236,18 @@
       "admin_queues_this": false,
       "triggers_before": [],
       "triggers_after": [],
-      "package_declared_triggers": 0
+      "package_declared_triggers": 0,
+      "pull_mode": false
     },
     {
       "function_name": "adminGateway",
       "package": "adminGatewayNode24",
       "group": "admin",
       "deploy_unit": "B",
-      "zip_sha256": "70383935d6bb355dedd45dde540a44a0bcc6b3c4a9d5b867d89d1b4ab462e512",
-      "zip_bytes": 3948429,
-      "file_count": 1822,
-      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "zip_sha256": "8cbb6c493fa343838e1e94fb0405a2443c9c9c526595c0486d3f4c70478e4ab0",
+      "zip_bytes": 3951082,
+      "file_count": 1823,
+      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -280,17 +285,18 @@
       "admin_queues_this": false,
       "triggers_before": [],
       "triggers_after": [],
-      "package_declared_triggers": 0
+      "package_declared_triggers": 0,
+      "pull_mode": false
     },
     {
       "function_name": "extractFundamental",
       "package": "extractFundamentalNode24",
       "group": "data",
       "deploy_unit": "D",
-      "zip_sha256": "1df0804a614a20aa3333c1ee497de06e420f5f41582cafa6bca2359d48969f79",
-      "zip_bytes": 3644495,
-      "file_count": 1741,
-      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "zip_sha256": "9c76a9fac379dd221c46a7756c04d7249bc92545484e23d0adced1102e1d05ac",
+      "zip_bytes": 3657144,
+      "file_count": 1747,
+      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -338,17 +344,18 @@
           "message": "writer-root-timer-v1"
         }
       ],
-      "package_declared_triggers": 0
+      "package_declared_triggers": 0,
+      "pull_mode": true
     },
     {
       "function_name": "fetchFundamentalNews",
       "package": "fetchFundamentalNewsNode24",
       "group": "data",
       "deploy_unit": "D",
-      "zip_sha256": "176c6522c7397af11c53efa79f948b2401a804a3ca43ed0361e84bfeefca6784",
-      "zip_bytes": 3643251,
-      "file_count": 1741,
-      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
+      "zip_sha256": "abe41abbfc27acc47dd3c0e16f295f184e674f9e2b2e5d7cb65c4506d01225e9",
+      "zip_bytes": 3655906,
+      "file_count": 1747,
+      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -392,30 +399,17 @@
           "message": "writer-root-timer-v1"
         }
       ],
-      "package_declared_triggers": 0
+      "package_declared_triggers": 0,
+      "pull_mode": true
     }
   ],
-  "creates": [
+  "creates": [],
+  "withdrawn": [
     {
       "function_name": "writerDispatchNode24",
-      "package": "writerDispatchNode24",
-      "group": "host",
-      "zip_sha256": "74c0fa55fd6b24a124575c46a152ed4bab015efe49c7d45ce0caaed26d84a841",
-      "zip_bytes": 3554214,
-      "file_count": 1719,
-      "source_commit": "7a3f477829bdcd67b42165b85dc9ac0cca1f34c3",
-      "runtime_after": "Nodejs24.11",
-      "handler": "index.main",
-      "timeout_seconds": 120,
-      "memory_mb": 256,
-      "package_declared_triggers": 0,
-      "transport_timeout_ms": 15000,
-      "batch_size": 2,
-      "blocked_by": [
-        "ASYNC_CHANNEL_MISSING",
-        "CHILD_BUDGET_EXCEEDS_TRANSPORT",
-        "QUEUE_CONTROL_NOT_PROVISIONED"
-      ]
+      "reason": "pull mode drains each target queue on its own timer, so the push host is no longer on the critical path",
+      "package_kept_in_seal": true,
+      "previous_application": "the 7a3f477 push-mode application listed it as a create"
     }
   ],
   "coupling": {
@@ -440,14 +434,21 @@
     "old_admin_into_new_writer": "ENTRY_AUTHENTICATION_FAILED",
     "new_admin_into_old_writer": "never happens: the new admin queues instead of calling",
     "new_admin_without_host": "every queued refresh stays QUEUED forever",
-    "consequence": "no data writer can move without a known admin-side regression, and the coherent end state needs the host"
+    "consequence": "no data writer can move without a known admin-side regression, and the coherent end state needs the host",
+    "pull_targets": [
+      "fetchDailyData",
+      "fetchRealtimeData",
+      "fetchFundamentalNews",
+      "extractFundamental"
+    ],
+    "pull_rule": "each writer reserves its own cycle on its timer, runs its own queued job in-process and skips the scheduled run when a job executed"
   },
   "prerequisites": [
     {
       "id": "P1",
       "blocking": true,
-      "title": "journal collection and seven control records",
-      "evidence": "writer-admission.validate requires schema/environment/scope/revision/epoch/owner/state/receipts/active; the local root refuses unless state is ACTIVE and owner is new",
+      "title": "journal collection, seven producer controls and four per-target queue controls",
+      "evidence": "writer-admission.validate and writer-local-root require the producer control to be ACTIVE with owner new and no active slot; the queue needs dispatch-queue:control:<target> or every pull tick returns QUEUE_UNAVAILABLE",
       "affects": [
         "A",
         "B",
@@ -498,24 +499,22 @@
       ]
     },
     {
-      "id": "P6",
-      "blocking": true,
-      "title": "async delivery that is both reachable and enough to settle",
-      "evidence": "platform supports async invocation (Invoke with invokeType=Event), but the sealed node-sdk 2.11.0 cannot request it, the management surface exposes no async parameter, and five of seven producers record no durable completion, so a fire-and-forget call could not be settled even if it were sent",
-      "affects": [
-        "host"
-      ]
-    },
-    {
       "id": "P7",
       "blocking": true,
       "title": "a caller path for the old admin during a partial migration",
-      "evidence": "the old admin calls fetchDailyData and runDecisionEngine with unsigned events, and the dispatch plan queues all four data writers, so a partial migration either denies the old admin or parks its refreshes",
+      "evidence": "the old admin calls all four data writers and runDecisionEngine directly and fire-and-forget, so a partial migration either denies it or parks its refreshes",
       "affects": [
         "A",
         "B",
         "D"
       ]
+    }
+  ],
+  "not_required": [
+    {
+      "id": "P6",
+      "title": "async delivery channel",
+      "reason": "pull mode never sends anything: the timer is the asynchronous edge, so the sealed SDK does not need an async parameter and no CAM credential is required"
     }
   ],
   "deploy_units": [
@@ -550,7 +549,7 @@
       "depends_on": [
         "A"
       ],
-      "residual_regression": "every admin refresh becomes QUEUED and needs the host; without P4 login answers 503"
+      "residual_regression": "every admin refresh is queued and runs on the target next tick; without P4 login answers 503"
     },
     {
       "id": "D",
@@ -563,79 +562,28 @@
         "C"
       ],
       "residual_regression": "the admin news and extract refreshes are denied; their own timers keep running"
-    },
-    {
-      "id": "host",
-      "name": "dispatch host",
-      "functions": [
-        "writerDispatchNode24"
-      ],
-      "depends_on": [
-        "A",
-        "B"
-      ],
-      "residual_regression": "without it every queued job stays QUEUED"
     }
   ],
   "options": [
     {
       "id": "O1",
-      "name": "settle the channel question first, then close A+B+host in one window",
-      "effect": "nothing is deployed; the coherent state stays reachable",
+      "name": "canary unit C, then close A and B in one window",
+      "effect": "smallest first step with one documented regression",
       "preferred": true
     },
     {
       "id": "O2",
-      "name": "canary unit C only",
-      "effect": "one documented regression, the realtime button stops working while its timer keeps running",
+      "name": "close A, B and D together in one window",
+      "effect": "fewer windows, larger blast radius",
       "preferred": false
     },
     {
       "id": "O3",
-      "name": "reseal with a compatibility entry for the old admin",
-      "effect": "requires a new package set and a new seal; outside this application",
+      "name": "wait for a fully compatible caller for the old admin",
+      "effect": "nothing is deployed; the regression disappears but the work stalls",
       "preferred": false
     }
   ],
-  "acceptance": {
-    "manual_invocation": "FORBIDDEN_AS_PROOF",
-    "reason": "the timer path requires TRIGGER_SRC=timer and the exact reviewed trigger, so a console invocation is rejected by design",
-    "code_size_rule": "post-upload CodeSize must equal zip_bytes",
-    "code_size_evidence": "six of six captured 16.13 packages match their sealed zip byte for byte",
-    "control_rule": "a control stays HOLD on any unknown and is never auto-released",
-    "first_observation": "the next scheduled occurrence of each kept timer",
-    "windows": {
-      "fetchRealtimeData": "every five minutes between 09:00 and 15:00 on weekdays",
-      "fetchDailyData": "22:00 on weekdays",
-      "materializeIndicators": "08:00 on weekdays",
-      "fetchFundamentalNews": "16:30 and every half hour from 08:00 to 22:00",
-      "extractFundamental": "16:40 and at :05/:35 from 08:00 to 22:00"
-    },
-    "failure_signal": "WRITER_CONTROL_UNAVAILABLE, WRITER_IDENTITY_UNAVAILABLE, ENTRY_AUTHENTICATION_FAILED or WRITER_EXECUTION_UNKNOWN"
-  },
-  "rollback": {
-    "code": "restore the captured 16.13 zip for the same function name",
-    "runtime": "restore Nodejs16.13 together with the code, never the code alone",
-    "timer": "restore the previous trigger message and cron",
-    "keys": "remove only the WRITER_* variables added by this application",
-    "data": "no journal record is deleted; a control left in HOLD needs the frozen disposition procedure",
-    "retain_both": "keep the previous zip until one natural occurrence passes"
-  },
-  "not_proven": [
-    "platform acceptance of a Nodejs24.11 update on these seven names",
-    "the live trigger Message value, never captured",
-    "gateway authentication forwarding, CORS and cache policy for the new admin routes",
-    "whether a 120 second child fits the 15 second transport budget in production",
-    "native timer retry semantics after a transport timeout",
-    "whether the old admin treats a denied child as a hard failure or a soft one",
-    "whether AsyncRunEnable=FALSE rejects an async invocation, or only gates the twelve hour mode",
-    "whether a child keeps running after the caller transport times out"
-  ],
-  "counters": {
-    "cloud_mutations": 0,
-    "cloud_invocations": 0,
-    "network_calls": 0
-  },
   "channel": {
     "platform_capability": "DOCUMENTED_SYNC_AND_ASYNC",
     "async_entry": "Invoke with invokeType=Event; the caller receives only a RequestId",
@@ -676,7 +624,10 @@
         "removes_host": true,
         "latency": "up to one timer tick: five minutes for realtime, next 08:00 or 22:00 for the daily chain"
       }
-    ]
+    ],
+    "pull_mode": "IMPLEMENTED_OFFLINE",
+    "async_delivery_required": false,
+    "long_task_handling": "the queued job runs in-process on the timer tick, so a 540 second job stays inside its own function budget"
   },
   "indexes": [
     {
@@ -697,5 +648,46 @@
       "blocking": true,
       "note": "the legacy host query omits target; it is retired with the push host and needs no second index"
     }
-  ]
+  ],
+  "acceptance": {
+    "manual_invocation": "FORBIDDEN_AS_PROOF",
+    "reason": "the timer path requires TRIGGER_SRC=timer and the exact reviewed trigger, so a console invocation is rejected by design",
+    "drain_before_schedule": "a tick drains its target queue first and skips its own run when a job executed",
+    "queue_unavailable": "returns QUEUE_UNAVAILABLE and still runs the schedule; queued jobs stay PREPARED",
+    "code_size_rule": "post-upload CodeSize must equal zip_bytes",
+    "code_size_evidence": "six of six captured 16.13 packages match their sealed zip byte for byte",
+    "control_rule": "a control stays HOLD on any unknown and is never auto-released",
+    "first_observation": "the next scheduled occurrence of each kept timer",
+    "windows": {
+      "fetchRealtimeData": "every five minutes between 09:00 and 15:00 on weekdays",
+      "fetchDailyData": "22:00 on weekdays",
+      "materializeIndicators": "08:00 on weekdays",
+      "fetchFundamentalNews": "16:30 and every half hour from 08:00 to 22:00",
+      "extractFundamental": "16:40 and at :05/:35 from 08:00 to 22:00"
+    },
+    "failure_signal": "WRITER_CONTROL_UNAVAILABLE, WRITER_IDENTITY_UNAVAILABLE, ENTRY_AUTHENTICATION_FAILED or WRITER_EXECUTION_UNKNOWN"
+  },
+  "rollback": {
+    "code": "restore the captured 16.13 zip for the same function name",
+    "runtime": "restore Nodejs16.13 together with the code, never the code alone",
+    "timer": "restore the previous trigger message and cron",
+    "keys": "remove only the WRITER_* variables added by this application",
+    "data": "no journal record is deleted; a control left in HOLD needs the frozen disposition procedure",
+    "retain_both": "keep the previous zip until one natural occurrence passes",
+    "queue": "restore the previous trigger and delete only the four dispatch-queue:control:<target> records; never delete jobs"
+  },
+  "not_proven": [
+    "platform acceptance of a Nodejs24.11 update on these seven names",
+    "the live trigger Message value, never captured",
+    "gateway authentication forwarding, CORS and cache policy for the new admin routes",
+    "the real SDK transport and real database transactions for the pull path",
+    "two instances of the same target ticking concurrently",
+    "native timer retry semantics after a transport timeout",
+    "whether the old admin treats a denied child as a hard failure or a soft one"
+  ],
+  "counters": {
+    "cloud_mutations": 0,
+    "cloud_invocations": 0,
+    "network_calls": 0
+  }
 }

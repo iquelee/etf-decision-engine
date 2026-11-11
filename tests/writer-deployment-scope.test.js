@@ -39,8 +39,9 @@ function main() {
   assert.deepStrictEqual(scope.functions.map((row) => row.function_name).sort(),
     ['adminGateway', 'extractFundamental', 'fetchDailyData', 'fetchFundamentalNews', 'fetchRealtimeData',
       'materializeIndicators', 'runDecisionEngine']);
-  assert.strictEqual(scope.creates.length, 1);
-  assert.strictEqual(scope.creates[0].function_name, 'writerDispatchNode24');
+  assert.strictEqual(scope.mode, 'PULL_DISPATCH');
+  assert.strictEqual(scope.creates.length, 0, 'pull mode creates no host');
+  assert.strictEqual(scope.withdrawn[0].function_name, 'writerDispatchNode24');
   cases += 1;
 
   // Every claim of authority is a failure, including a receipt that claims it.
@@ -154,8 +155,8 @@ function main() {
   cases += 1;
 
   // The host may never look deployable while the async channel is missing.
-  result = mutate((copy) => { copy.creates[0].blocked_by = []; });
-  assert(codes(result).includes('SCOPE_SCHEMA_INVALID'), 'a host without blockers must be rejected');
+  result = mutate((copy) => { copy.withdrawn = []; });
+  assert(codes(result).includes('SCOPE_SCHEMA_INVALID'), 'a vanished host must be explained, not dropped');
   cases += 1;
   result = mutate((copy) => { copy.acceptance.manual_invocation = 'ALLOWED'; });
   assert(codes(result).includes('SCOPE_SCHEMA_INVALID'), 'manual invocation must not become proof');
@@ -168,7 +169,7 @@ function main() {
   cases += 1;
 
   console.log(JSON.stringify({status: 'PASS_DEPLOYMENT_SCOPE_APPLICATION', cases,
-    functions: scope.functions.length, creates: scope.creates.length,
+    functions: scope.functions.length, creates: scope.creates.length, withdrawn: scope.withdrawn.length,
     prerequisites: scope.prerequisites.length, deploy_units: scope.deploy_units.length,
     evidence: baseline.evidence, authorization: 'ALL_FALSE', cloud_calls: 0, network_attempts: 0}));
 }

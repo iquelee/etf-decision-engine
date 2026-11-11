@@ -28,7 +28,7 @@ const crypto = require('crypto');
 
 const REPO = path.join(__dirname, '..');
 const SCOPE = path.join(REPO, 'release/runtime24-writer-core-deployment-scope.json');
-const RECEIPT = path.join(REPO, 'release/runtime24-writer-core-entry-candidates.json');
+const RECEIPT_PATTERN = /^release\/runtime24-writer-core-entry-candidates(-pull)?\.json$/;
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 // The receipt hash must survive a Windows checkout, so it is taken over the
 // LF-normalised bytes, the same convention the V365 manifest verifier uses.
@@ -74,10 +74,12 @@ function verify(options = {}) {
   // 1. 收据身份：申请只能引用那份已封存收据，且内容未变。
   if (!isCommit(scope.source_commit)) add('RECEIPT_MISMATCH', 'source_commit is not a 40-hex commit');
   let receipt;
-  try { receipt = readJson(RECEIPT); } catch (error) { add('RECEIPT_MISMATCH', 'sealed receipt unreadable'); return { ok: false, errors, notes, checked: 0 }; }
-  const receiptBytes = fs.readFileSync(RECEIPT);
+  if (!RECEIPT_PATTERN.test(scope.receipt.path || '')) { add('RECEIPT_MISMATCH', 'receipt path outside the sealed receipts'); return { ok: false, errors, notes, checked: 0 }; }
+  const receiptFile = path.join(REPO, scope.receipt.path);
+  try { receipt = readJson(receiptFile); } catch (error) { add('RECEIPT_MISMATCH', 'sealed receipt unreadable'); return { ok: false, errors, notes, checked: 0 }; }
+  const receiptBytes = fs.readFileSync(receiptFile);
   if (!isSha(scope.receipt.sha256) || scope.receipt.sha256 !== sha256Lf(receiptBytes)) add('RECEIPT_MISMATCH', 'receipt sha256 does not match the file on disk');
-  if (scope.receipt.path !== 'release/runtime24-writer-core-entry-candidates.json') add('RECEIPT_MISMATCH', 'receipt path changed');
+  if (receipt.mode !== undefined && scope.mode !== undefined && receipt.mode !== scope.mode) add('RECEIPT_MISMATCH', 'receipt mode differs from the application mode');
   if (receipt.source_commit !== scope.source_commit) add('RECEIPT_MISMATCH', 'source_commit differs from the sealed receipt');
   if (receipt.cloud_mutations !== 0 || receipt.cloud_invocations !== 0) add('RECEIPT_MISMATCH', 'sealed receipt is not clean');
   if (receipt.deployment_authorized !== false) add('AUTHORIZATION_CLAIMED', 'sealed receipt claims deployment authorization');
@@ -274,9 +276,22 @@ function verify(options = {}) {
   }
   const unitIds = scope.deploy_units.map((u) => u.id);
   for (const row of scope.functions) if (!unitIds.includes(row.deploy_unit)) add('SCOPE_SCHEMA_INVALID', row.function_name + ' names an undeclared deploy unit');
-  const host = scope.creates.find((c) => c.function_name === 'writerDispatchNode24');
-  if (!host) add('SCOPE_SCHEMA_INVALID', 'the dispatch host must be listed as a create');
-  else if (!Array.isArray(host.blocked_by) || !host.blocked_by.length) add('SCOPE_SCHEMA_INVALID', 'the dispatch host must carry its blockers');
+  // A create list is optional, but a removed function must be explained rather
+  // than silently dropped from an earlier application.
+  const withdrawn = (scope.withdrawn || []).find((w) => w.function_name === 'writerDispatchNode24');
+  if (!scope.creates.length) {
+    if (!withdrawn || !withdrawn.reason) add('SCOPE_SCHEMA_INVALID', 'a withdrawn host must carry its reason');
+    if (scope.mode !== 'PULL_DISPATCH') add('SCOPE_SCHEMA_INVALID', 'a host-less application must declare pull dispatch');
+  } else {
+    const host = scope.creates.find((c) => c.function_name === 'writerDispatchNode24');
+    if (!host) add('SCOPE_SCHEMA_INVALID', 'the dispatch host must be listed as a create or withdrawn');
+    else if (!Array.isArray(host.blocked_by) || !host.blocked_by.length) add('SCOPE_SCHEMA_INVALID', 'the dispatch host must carry its blockers');
+  }
+  const notRequired = (scope.not_required || []).map((row) => row.id);
+  if (notRequired.includes('P6')) {
+    if (scope.prerequisites.some((row) => row.id === 'P6')) add('SCOPE_SCHEMA_INVALID', 'P6 cannot be both required and not required');
+    if (!(scope.not_required.find((row) => row.id === 'P6') || {}).reason) add('SCOPE_SCHEMA_INVALID', 'a waived prerequisite needs a reason');
+  }
   if (!scope.acceptance.manual_invocation || scope.acceptance.manual_invocation !== 'FORBIDDEN_AS_PROOF') add('SCOPE_SCHEMA_INVALID', 'manual invocation must not be accepted as proof');
 
   // 11. 不得夹带密钥材料：所有 64 位十六进制只能是包摘要或收据摘要。
