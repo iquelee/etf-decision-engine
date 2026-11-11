@@ -81,6 +81,14 @@ function verify(options = {}) {
   if (receipt.source_commit !== scope.source_commit) add('RECEIPT_MISMATCH', 'source_commit differs from the sealed receipt');
   if (receipt.cloud_mutations !== 0 || receipt.cloud_invocations !== 0) add('RECEIPT_MISMATCH', 'sealed receipt is not clean');
   if (receipt.deployment_authorized !== false) add('AUTHORIZATION_CLAIMED', 'sealed receipt claims deployment authorization');
+  // A seal only describes the code it was built from. Once a sealed module
+  // moves, the application must be re-sealed before anyone treats it as current.
+  try {
+    const changed = require('child_process').execFileSync('git',
+      ['diff', '--name-only', scope.source_commit, 'HEAD', '--', 'release/*.js'],
+      {cwd: REPO, encoding: 'utf8'}).trim();
+    if (changed) notes.push({code: 'SEAL_PREDATES_HEAD', detail: changed.split('\n').join(', ')});
+  } catch (_) {notes.push({code: 'SEAL_DIFF_UNAVAILABLE', detail: 'git history cannot compare the sealed commit'});}
 
   // 2. 范围边界：七个 Core writer，Gen-1/Gen-2 与 reader 不得进入变更面。
   const coreScope = readJson(path.join(REPO, 'release/runtime24-v3-core-scope.json'));
