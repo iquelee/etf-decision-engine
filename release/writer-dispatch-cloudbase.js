@@ -14,7 +14,7 @@ const validId = id => assert(typeof id === 'string' && /^dispatch:[a-f0-9]{64}$/
 function encode(job) {
   plan.validate(job);
   return {schema: 1, kind: 'dispatch', environment: plan.environment, scope: plan.parentBinding.scope,
-    job_id: job.spec.id, revision: job.revision, state: job.state, payload_json: canonical(job)};
+    target: job.spec.target, job_id: job.spec.id, revision: job.revision, state: job.state, payload_json: canonical(job)};
 }
 function decode(row, id) {
   if (row === null) return null;
@@ -22,8 +22,12 @@ function decode(row, id) {
   assert.strictEqual(job.spec.id, id);assert.deepStrictEqual(row, {_id: id, ...encode(job)}, 'corrupt dispatch envelope');return job;
 }
 function createStore(options) {
-  assert(options && typeof options === 'object');assert.deepStrictEqual(Object.keys(options), ['database']);
-  const {database} = options;
+  assert(options && typeof options === 'object');
+  const keys = Object.keys(options).sort();
+  assert(isDeepStrictEqual(keys, ['database']) || isDeepStrictEqual(keys, ['database', 'target']), 'fixed store options required');
+  const {database} = options, target = options.target === undefined ? null : options.target;
+  assert(target === null || Object.prototype.hasOwnProperty.call(plan.routes, target), 'declared dispatch target required');
+  const queueControlId = require('./writer-dispatch-queue').controlIdFor(target);
   assert(database && typeof database.startTransaction === 'function' && typeof database.collection === 'function');
   assert(database.config && database.config.envName === plan.environment);
   assert(database.config.retries === 0 && database.config.keepalive === false, 'no SDK retries or reused-socket resend');
@@ -96,7 +100,7 @@ function createStore(options) {
         let queueFence;
         if (reservation !== undefined) {
           const queue = require('./writer-dispatch-queue');
-          queueFence = queue.fence(queue.decode(await row(col, queue.controlId, true)), reservation);
+          queueFence = queue.fence(queue.decode(await row(col, queueControlId, true), queueControlId), reservation);
         }
         const childBinding = {environment: plan.environment, scope: 'production/' + current.spec.target};
         const parentControl = await loadControl(col, plan.parentBinding), childControl = await loadControl(col, childBinding);
@@ -111,7 +115,7 @@ function createStore(options) {
         await update(col, journal.id(childBinding, 'control'), journal.encodeControl(change.childFence, childBinding));
         await update(col, 'rollout:adminGateway', change.rolloutFence);
         await update(col, id, encode(change.next));
-        if (queueFence) {const queue = require('./writer-dispatch-queue');await update(col, queue.controlId, queue.encode(queueFence));}
+        if (queueFence) {const queue = require('./writer-dispatch-queue');await update(col, queueControlId, queue.encode(queueFence));}
         return {changed: true, value: {claimed: true, job: clone(change.next),
           ...(queueFence ? {reservation: require('./writer-dispatch-queue').permit(queueFence)} : {})}};
       });

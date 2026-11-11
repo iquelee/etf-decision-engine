@@ -31,6 +31,9 @@ const denied = () => ({protocol: 'writer-result-v1', executed: false, admission:
 // sealed completion protocol rejects every other scope. These keys are read
 // lazily so a missing supply never blocks login or ordinary admin writes.
 const reconcileTargets = Object.freeze(['fetchFundamentalNews', 'extractFundamental']);
+// Producers that own a timer and a dispatch route drain their own queue on the
+// tick they already have. Nothing is pushed, so no async channel is required.
+const pullTargets = Object.freeze(['fetchDailyData', 'fetchRealtimeData', 'fetchFundamentalNews', 'extractFundamental']);
 function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
   readEnvironment = name => process.env[name], nodeMajor = () => Number(process.versions.node.split('.')[0])}) {
   assert(Object.hasOwn(plans, producer), 'package producer not declared');
@@ -39,7 +42,7 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
   assert(typeof loadMain === 'function');
   const plan = plans[producer], environment = productionNamespace.environment;
   const binding = Object.freeze({environment, scope: 'production/' + producer});
-  let service, timerRoot, httpRoot, sealedKeys, sealedReconcileKeys;
+  let service, timerRoot, httpRoot, sealedKeys, sealedReconcileKeys, pull;
   function keys() {
     const names = [plan.key];
     if (Object.hasOwn(children, producer)) names.push(plans[children[producer].producer].key);
@@ -95,6 +98,14 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
       const {_id, ...record} = rows[0];assert.strictEqual(_id, 'rollout:adminGateway');return record;
     }});
     const dispatchStore = producer === 'adminGateway' ? require('./writer-dispatch-cloudbase').createStore({database}) : undefined;
+    // Lazy for the same reason as the admin entry: only the four data writers
+    // carry these modules, and no producer may grow them at import time.
+    if (pullTargets.includes(producer)) {
+      pull = require('./writer-dispatch-pull').createPull({
+        store: require('./writer-dispatch-cloudbase').createStore({database, target: producer}),
+        queue: require('./writer-dispatch-queue').createQueue({database, target: producer}),
+        key: currentKeys[0], limit: 2});
+    }
     let inspectJob, applyDisposition, applyDrain;
     if (producer === 'adminGateway') {
       // Exact read-only reconciliation. Construction never reads a key, so the
@@ -133,7 +144,7 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
   }
   return {
     async main(event, context) {
-      let mode = producer === 'adminGateway' && !(event && event.protocol === 'writer-entry-v1') ? 'http' : 'signed';
+      let mode = producer === 'adminGateway' && !(event && event.protocol === 'writer-entry-v1') ? 'http' : 'signed', cycle = null;
       try {
         runtime(context);
         const currentKeys = keys();
@@ -143,10 +154,17 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
           try {inspectAdmin(event);} catch (_) {return {code: 400, data: null, message: '请求或操作标识无效'};}
         } else {
           assert(timerIdentity, 'no native timer declared');
-          await timerIdentity(event, context);mode = 'timer';
+          const identity = await timerIdentity(event, context);cycle = identity.request_id;mode = 'timer';
         }
         prepare(currentKeys);
       } catch (_) { return mode === 'http' ? {code: 503, data: null, message: '写入入口不可用'} : denied(); }
+      if (mode === 'timer' && pull) {
+        const drained = await pull({cycle, context, execute: (wire, ctx) => service.main(wire, ctx)});
+        // A job that ran IS this tick's run, with the operator's force intent.
+        // Zero drained jobs means nothing was queued: keep the scheduled path.
+        if (drained.executed > 0) return {ok: true, protocol: 'writer-pull-v1',
+          executed: drained.executed, held: drained.held, cycle_state: drained.cycle_state};
+      }
       return mode === 'timer' ? timerRoot(event, context) : mode === 'http' ? httpRoot(event, context) : service.main(event, context);
     },
     getBusinessSdk() { assert(service, 'authenticated invocation required before SDK import');return service.sdk; }

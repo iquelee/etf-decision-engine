@@ -11,7 +11,10 @@ const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const git = (...args) => execFileSync('git', args, {cwd: repo, maxBuffer: 16 * 1024 * 1024});
 const modules = ['writer-admission', 'writer-admission-cloudbase', 'writer-admission-journal', 'writer-journal-cloudbase',
   'writer-entry', 'writer-direct-caller', 'writer-invocation-worker', 'writer-worker-bootstrap', 'writer-local-root',
-  'writer-timer-identity', 'writer-admin-http', 'writer-admin-maintenance'];
+  'writer-timer-identity', 'writer-admin-http', 'writer-admin-maintenance',
+  // Pull mode: a data writer drains its own queue on its timer tick.
+  'writer-dispatch-plan', 'writer-dispatch-cloudbase', 'writer-dispatch-queue', 'writer-dispatch-pull',
+  'runtime24-v3-core-scope'];
 const names = ['fetchDailyData', 'fetchRealtimeData', 'fetchFundamentalNews', 'extractFundamental', 'runGen1ShadowEod', 'runGen2ShadowEod'];
 const coreProducers = Object.freeze(names.filter(name => coreWriters.includes(name)));
 function build({source, inventoryRoot, out, producers = names}) {
@@ -28,6 +31,8 @@ function build({source, inventoryRoot, out, producers = names}) {
   const inventory = JSON.parse(git('show', source + ':release/runtime24-writer-six-inventory.json'));
   assert.deepStrictEqual(inventory.functions.map(f => f.FunctionName), names);
   const sourceModules = Object.fromEntries(modules.map(name => [name + '.js', git('show', source + ':release/' + name + '.js')]));
+  // The scope contract is read at require time, so it ships with the module.
+  sourceModules['runtime24-v3-core-scope.json'] = git('show', source + ':release/runtime24-v3-core-scope.json');
   const helper = git('show', source + ':release/writer-preserve-zip.py').toString('utf8');
   const inputs = inventory.functions.filter(f => producers.includes(f.FunctionName)).map(f => {
     const name = f.FunctionName, root = fs.realpathSync(path.join(inventoryRoot, name + '-download'));

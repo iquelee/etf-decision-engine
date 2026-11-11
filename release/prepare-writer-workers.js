@@ -13,7 +13,7 @@ const modules = ['writer-admission', 'writer-admission-cloudbase', 'writer-admis
 const dispatchFiles = ['writer-dispatch-plan.js', 'writer-dispatch-cloudbase.js', 'writer-dispatch-status.js',
   'writer-dispatch-reconcile.js', 'writer-disposition-record.js', 'writer-disposition-store.js',
   'writer-hold-disposition.js', 'writer-drain-record.js', 'writer-drain-store.js', 'writer-dispatch-queue.js',
-  'writer-completion.js', 'writer-completion-inspector.js',
+  'writer-dispatch-pull.js', 'writer-completion.js', 'writer-completion-inspector.js',
   'runtime24-v3-core-scope.js', 'runtime24-v3-core-scope.json'];
 function fileMap(root) {
   const files = {};
