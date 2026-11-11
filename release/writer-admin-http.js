@@ -7,6 +7,21 @@ const {potentialMutation} = require('./writer-admin-maintenance');
 const {createLocalRoot} = require('./writer-local-root');
 const operationHeader = 'x-writer-operation-id';
 const operationPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+// Exact read-only Core queries. They never consume an operation ID, never enter
+// admission and never depend on the maintenance OPEN record. Both paths stay
+// literal here so no dispatch module enters every producer's load-time closure;
+// the projection itself is required lazily and pinned by the route test.
+const statusRoute = '/api/admin/dispatch/status', reconcileRoute = '/api/admin/dispatch/reconcile';
+const readOnlyRoutes = new Set([statusRoute, reconcileRoute]);
+const jobPattern = /^dispatch:[a-f0-9]{64}$/;
+function exactJobQuery(business) {
+  const query = business.queryStringParameters || business.query || {}, body = business.body;
+  const emptyBody = body === undefined || body === null || body === '' ||
+    (typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 0);
+  if (!query || typeof query !== 'object' || Array.isArray(query) || Object.keys(query).join(',') !== 'job_id' ||
+      typeof query.job_id !== 'string' || !jobPattern.test(query.job_id) || !emptyBody) return null;
+  return query.job_id;
+}
 function inspect(event) {
   assert(event && typeof event === 'object' && !Array.isArray(event));
   const business = JSON.parse(JSON.stringify(event));assert(isDeepStrictEqual(event, business), 'plain JSON request required');
@@ -19,7 +34,7 @@ function inspect(event) {
     assert(typeof value === 'string');const lower = name.toLowerCase();
     assert(!Object.hasOwn(headers, lower), 'duplicate header spelling');headers[lower] = value;
   }
-  const mutation = route === '/api/admin/dispatch/status' ? false : potentialMutation(business), operationId = headers[operationHeader] && headers[operationHeader].toLowerCase();
+  const mutation = readOnlyRoutes.has(route) ? false : potentialMutation(business), operationId = headers[operationHeader] && headers[operationHeader].toLowerCase();
   if (mutation) assert(typeof operationId === 'string' && operationPattern.test(operationId), 'stable UUIDv4 operation ID required');
   // The gateway ordinarily lowercases HTTP headers; normalize the SDK path too.
   business.headers = headers;
@@ -28,8 +43,9 @@ function inspect(event) {
 const failure = (code, message, extra = {}) => ({code, data: null, message, ...extra});
 const acknowledge = (result, request, outcome) => ({...result, operation_id: request.operationId, writer_outcome: outcome});
 function createAdminHttpRoot({binding, target, owner, key, store, runtimeIdentity, beforeAdmission, readToken,
-  worker, loadReadMain, readDispatch, now = () => Date.now()}) {
+  worker, loadReadMain, readDispatch, inspectJob, now = () => Date.now()}) {
   assert([runtimeIdentity, beforeAdmission, readToken, worker, loadReadMain, now].every(fn => typeof fn === 'function'));
+  assert(inspectJob === undefined || typeof inspectJob === 'function', 'exact reconciliation reader must be a function');
   const local = createLocalRoot({store, binding, target, owner, key, runtimeIdentity, worker,
     identify: request => ({request_id: manualRequest({environment: binding.environment, producer: 'adminGateway',
       action: request.method + ':' + request.route,
@@ -57,20 +73,29 @@ function createAdminHttpRoot({binding, target, owner, key, store, runtimeIdentit
       assert(r.environment === binding.environment && r.function_name === target && r.node_major === (owner === 'new' ? 24 : 16));
       request = inspect(event);
     } catch (_) {return failure(400, '请求或操作标识无效');}
-    if (request.route === '/api/admin/dispatch/status') {
+    if (request.route === statusRoute) {
       if (request.method !== 'GET') return failure(405,'任务状态查询仅支持 GET');
       if (!(await authorized(request))) return failure(401,'未登录或登录已过期');
-      const query = request.business.queryStringParameters || request.business.query || {};
-      const body = request.business.body;
-      const emptyBody = body === undefined || body === null || body === '' || (typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 0);
-      if (!query || typeof query !== 'object' || Array.isArray(query) || Object.keys(query).join(',') !== 'job_id' ||
-          typeof query.job_id !== 'string' || !/^dispatch:[a-f0-9]{64}$/.test(query.job_id) ||
-          !emptyBody) return failure(400,'任务标识无效');
+      const jobId = exactJobQuery(request.business);
+      if (!jobId) return failure(400,'任务标识无效');
       try {
-        assert.strictEqual(typeof readDispatch,'function');const job=await readDispatch(query.job_id);
+        assert.strictEqual(typeof readDispatch,'function');const job=await readDispatch(jobId);
         if (!job) return failure(404,'未找到该任务');
         return {code:0,data:require('./writer-dispatch-status').publicStatus(job),message:'ok'};
       } catch (_) {return failure(503,'任务状态暂不可核验');}
+    }
+    if (request.route === reconcileRoute) {
+      if (request.method !== 'GET') return failure(405,'任务核验仅支持 GET');
+      if (!(await authorized(request))) return failure(401,'未登录或登录已过期');
+      const jobId = exactJobQuery(request.business);
+      if (!jobId) return failure(400,'任务标识无效');
+      if (typeof inspectJob !== 'function') return failure(503,'任务核验暂不可用');
+      try {
+        // One read-only snapshot. The inspector rolls back; a missing or
+        // ambiguous acknowledgement never becomes a confirmation.
+        const report = await inspectJob(jobId);
+        return {code:0,data:require('./writer-dispatch-reconcile').publicReconciliation(report,jobId),message:'ok'};
+      } catch (_) {return failure(503,'任务核验暂不可用');}
     }
     let allowed = false;try {allowed = await beforeAdmission(request.business, context) === true;} catch (_) { /* closed */ }
     if (!allowed) return request.mutation ? acknowledge(failure(503, '写入维护中，请稍后重试'), request, 'DENIED') : failure(503, '写入维护中，请稍后重试');

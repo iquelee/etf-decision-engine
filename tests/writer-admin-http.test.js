@@ -16,7 +16,7 @@ const post = (route, body = {}, id = 1) => ({httpMethod: 'POST', path: '/api/adm
 const copy = x => JSON.parse(JSON.stringify(x));
 let roots = Object.fromEntries(['adminGateway', 'runDecisionEngine'].map(name => [name,
   {root: path.join(repo, 'cloudfunctions', name), common}]));
-async function setup(guarded = true) {
+async function setup(guarded = true, options = {}) {
   const state = {loads: 0, inits: 0, tokenReads: 0, rolloutReads: 0, calls: 0,
     rollout: {schema: 1, environment, scope: 'production/writer-rollout', revision: 1, state: 'OPEN'}};
   const b = backend(JSON, a.productionNamespace.collection), database = fakeDatabase(b, environment, a.productionNamespace.collection);
@@ -52,7 +52,7 @@ async function setup(guarded = true) {
       }};
   }};
   const bootstrap = createBootstrap({producer: 'adminGateway', sdk, sdkVersion: '2.11.0', databaseVersion: '1.4.1',
-    nodeMajor: () => 24, readEnvironment: () => key.toString('hex'),
+    nodeMajor: () => 24, readEnvironment: options.readEnvironment || (() => key.toString('hex')),
     loadMain: async wrapped => {state.loads++;businessSdk = wrapped;return h.entry.main;}});
   return {state, h, b, store, bootstrap, context: {function_name: 'adminGatewayNode24'}};
 }

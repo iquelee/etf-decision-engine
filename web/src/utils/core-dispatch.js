@@ -35,25 +35,101 @@ export function validateDispatchStatus(value, expected) {
     value.attempt!==(value.state==='PREPARED'?0:1) || value.reconciliation_required!==['CLAIMED','HOLD'].includes(value.state)) throw Error('任务状态确认不匹配，请保持待核对');
   return JSON.parse(JSON.stringify(value));
 }
+export const targetLabels = {fetchDailyData:'日线',fetchRealtimeData:'实时行情',fetchFundamentalNews:'新闻搜集',extractFundamental:'情报抽取'};
+// Only these two producers carry durable completion evidence. The sealed
+// protocol rejects every other scope, so a task outside this set can never be
+// "reconciled" and keeps the original call-level confirmation.
+export const completionTargets = new Set(['fetchFundamentalNews','extractFundamental']);
+const reconcileFields='business_status,can_release,can_retry,controls_held,counters,execution_status,generation_matches,job_id,job_state,reconciliation_required,reported_issue_count,schema,target';
+const reconcileStatuses=new Set(['NOT_DISPATCHED','NOT_OBSERVED','IN_FLIGHT','UNKNOWN','LEGACY_COMPLETE_NO_SUMMARY','DURABLE_COMPLETE','UNVERIFIABLE']);
+const reconcileJobStates=new Set(['PREPARED','CLAIMED','COMPLETE','HOLD']);
+const reconcileBusiness=new Set(['NOT_OBSERVED','REPORTED_OK','REPORTED_FAILURE','UNCLASSIFIED']);
+const counterName=/^[a-z][a-z0-9_]{0,31}$/;
+const malformed=()=>Error('任务核验格式异常，请保持待核对');
+export function validateReconciliation(value, expected) {
+  if (!value || Object.keys(value).sort().join(',')!==reconcileFields || value.schema!==1 ||
+      value.job_id!==expected.job_id || !/^dispatch:[a-f0-9]{64}$/.test(value.job_id) ||
+      value.can_release!==false || value.can_retry!==false || value.reconciliation_required!==true ||
+      !reconcileStatuses.has(value.execution_status)) throw malformed();
+  if (value.execution_status==='UNVERIFIABLE') {
+    for (const key of ['target','job_state','business_status','reported_issue_count','counters','generation_matches','controls_held'])
+      if (value[key]!==null) throw malformed();
+    return JSON.parse(JSON.stringify(value));
+  }
+  const durable=value.execution_status==='DURABLE_COMPLETE';
+  if (value.target!==expected.target || !reconcileJobStates.has(value.job_state) || !reconcileBusiness.has(value.business_status) ||
+      (value.job_state==='PREPARED')!==(value.execution_status==='NOT_DISPATCHED') ||
+      (value.business_status!=='NOT_OBSERVED')!==durable ||
+      (value.execution_status==='NOT_DISPATCHED' ? value.generation_matches!==null || value.controls_held!==null :
+        typeof value.generation_matches!=='boolean' || typeof value.controls_held!=='boolean')) throw malformed();
+  if (durable) {if (!Number.isSafeInteger(value.reported_issue_count) || value.reported_issue_count<0) throw malformed();}
+  else if (value.reported_issue_count!==null) throw malformed();
+  if (!value.counters || typeof value.counters!=='object' || Array.isArray(value.counters) || Object.keys(value.counters).length>16 ||
+      Object.entries(value.counters).some(([key,count])=>!counterName.test(key) || !Number.isSafeInteger(count) || count<0) ||
+      (!durable && Object.keys(value.counters).length)) throw malformed();
+  return JSON.parse(JSON.stringify(value));
+}
+export function reconciliationConfirmable(status, value) {
+  return !!status && !!value && completionTargets.has(status.target) && status.state==='COMPLETE' &&
+    value.job_id===status.job_id && value.target===status.target && value.job_state==='COMPLETE' &&
+    value.execution_status==='DURABLE_COMPLETE' && value.generation_matches===true && value.controls_held===false &&
+    value.can_release===false && value.can_retry===false && value.reconciliation_required===true;
+}
+export function summarizeReview(jobs, statuses, reports) {
+  if (!Array.isArray(jobs) || !Array.isArray(statuses) || jobs.length !== statuses.length || !Array.isArray(reports))
+    throw Error('核验记录不匹配，请重新核验');
+  const guarded=jobs.map((job,index)=>({job,index})).filter(({job})=>completionTargets.has(job.target));
+  if (reports.length !== guarded.length) throw Error('核验记录不匹配，请重新核验');
+  const notes=new Map(guarded.map(({index},position)=>[index,reports[position]]));
+  return {notes,
+    confirmed:guarded.every(({index})=>reconciliationConfirmable(statuses[index],notes.get(index))),
+    text:jobs.map((job,index)=>notes.has(index)?reconciliationMessage(notes.get(index),job.target):
+      dispatchStatusMessage(statuses[index])).join('；')};
+}
+export function reconciliationMessage(value, target) {
+  const label=targetLabels[target||value?.target]||'任务';
+  const business={REPORTED_OK:'业务报告ok:true（声明值，仍需核对日志）',REPORTED_FAILURE:'业务报告失败',
+    UNCLASSIFIED:'业务结果未分类',NOT_OBSERVED:'无持久摘要'};
+  let text;
+  switch(value?.execution_status) {
+    case 'NOT_DISPATCHED': text='尚未开始派发';break;
+    case 'NOT_OBSERVED': text='已占用执行许可但无回执，结果不明';break;
+    case 'IN_FLIGHT': text='调用执行中，尚无终态';break;
+    case 'UNKNOWN': text='执行结果不明';break;
+    case 'LEGACY_COMPLETE_NO_SUMMARY': text='旧版完成且无持久摘要，业务结果无法确认';break;
+    case 'DURABLE_COMPLETE': text='调用与持久摘要已完成，'+business[value.business_status]+
+      (value.reported_issue_count?'，报告'+value.reported_issue_count+'项问题':'');break;
+    default: text='暂不可确认，可能仍在收尾或记录不一致';
+  }
+  if (value?.generation_matches===false) text+='；代次已变化，不代表当前代次';
+  if (value?.controls_held===true) text+='；控制仍处暂停(HOLD)，需人工处置';
+  return label+'：'+text;
+}
 export async function readDispatchStatuses(jobs, {fetchImpl=globalThis.fetch, storage=globalThis.localStorage, base=(import.meta.env||{}).VITE_ADMIN_BASE||''}={}) {
   validateDispatch({schema:1,state:'QUEUED',jobs});
-  const token=storage.getItem('admin_token');if(!token) throw Error('请先登录后核验任务状态');
   const results=[];
-  for(const job of jobs) {
-    // The target comes from build configuration, never the stored operation URL.
-    const controller=typeof AbortController!=='undefined'?new AbortController():null;
-    const timeout=controller?setTimeout(()=>controller.abort(),20000):null;
-    try {
-      const response=await fetchImpl(base+'/api/admin/dispatch/status?job_id='+encodeURIComponent(job.job_id),
-        {method:'GET',headers:{'X-Admin-Token':token},cache:'no-store',...(controller?{signal:controller.signal}:{})});
-      const json=await response.json();if(!response.ok || json?.code!==0) throw Error(json?.message||'任务状态暂不可核验');
-      results.push(validateDispatchStatus(json.data,job));
-    } finally {if(timeout)clearTimeout(timeout);}
-  }
+  for(const job of jobs) results.push(validateDispatchStatus(await readExact('/api/admin/dispatch/status',job,{fetchImpl,storage,base},'任务状态暂不可核验'),job));
   return results;
 }
+export async function readReconciliations(jobs, {fetchImpl=globalThis.fetch, storage=globalThis.localStorage, base=(import.meta.env||{}).VITE_ADMIN_BASE||''}={}) {
+  validateDispatch({schema:1,state:'QUEUED',jobs});
+  const results=[];
+  for(const job of jobs) results.push(validateReconciliation(await readExact('/api/admin/dispatch/reconcile',job,{fetchImpl,storage,base},'任务核验暂不可用'),job));
+  return results;
+}
+async function readExact(path, job, {fetchImpl,storage,base}, fallback) {
+  const token=storage.getItem('admin_token');if(!token) throw Error('请先登录后核验任务状态');
+  // The target comes from build configuration, never the stored operation URL.
+  const controller=typeof AbortController!=='undefined'?new AbortController():null;
+  const timeout=controller?setTimeout(()=>controller.abort(),20000):null;
+  try {
+    const response=await fetchImpl(base+path+'?job_id='+encodeURIComponent(job.job_id),
+      {method:'GET',headers:{'X-Admin-Token':token},cache:'no-store',...(controller?{signal:controller.signal}:{})});
+    const json=await response.json();if(!response.ok || json?.code!==0) throw Error(json?.message||fallback);
+    return json.data;
+  } finally {if(timeout)clearTimeout(timeout);}
+}
 export function dispatchStatusMessage(status) {
-  const labels={fetchDailyData:'日线',fetchRealtimeData:'实时行情',fetchFundamentalNews:'新闻搜集',extractFundamental:'情报抽取'};
   const states={PREPARED:'尚未开始',CLAIMED:'执行结果未确认',COMPLETE:'调用已完成，业务结果仍需核对日志',HOLD:'结果不明，需要核验'};
-  return labels[status.target]+'：'+states[status.state];
+  return targetLabels[status.target]+'：'+states[status.state];
 }

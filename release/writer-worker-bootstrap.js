@@ -27,6 +27,10 @@ const children = Object.freeze({
   adminGateway: Object.freeze({producer: 'runDecisionEngine', action: 'decision'})
 });
 const denied = () => ({protocol: 'writer-result-v1', executed: false, admission: 'ENTRY_AUTHENTICATION_FAILED'});
+// Only the two completion-enabled Core producers carry durable evidence; the
+// sealed completion protocol rejects every other scope. These keys are read
+// lazily so a missing supply never blocks login or ordinary admin writes.
+const reconcileTargets = Object.freeze(['fetchFundamentalNews', 'extractFundamental']);
 function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
   readEnvironment = name => process.env[name], nodeMajor = () => Number(process.versions.node.split('.')[0])}) {
   assert(Object.hasOwn(plans, producer), 'package producer not declared');
@@ -35,7 +39,7 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
   assert(typeof loadMain === 'function');
   const plan = plans[producer], environment = productionNamespace.environment;
   const binding = Object.freeze({environment, scope: 'production/' + producer});
-  let service, timerRoot, httpRoot, sealedKeys;
+  let service, timerRoot, httpRoot, sealedKeys, sealedReconcileKeys;
   function keys() {
     const names = [plan.key];
     if (Object.hasOwn(children, producer)) names.push(plans[children[producer].producer].key);
@@ -91,6 +95,25 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
       const {_id, ...record} = rows[0];assert.strictEqual(_id, 'rollout:adminGateway');return record;
     }});
     const dispatchStore = producer === 'adminGateway' ? require('./writer-dispatch-cloudbase').createStore({database}) : undefined;
+    let inspectJob;
+    if (producer === 'adminGateway') {
+      // Exact read-only reconciliation. Construction never reads a key, so the
+      // whole admin entry keeps working before the two completion keys exist.
+      const seal = () => {
+        const read = () => Object.fromEntries(reconcileTargets.map(name => {
+          const raw = readEnvironment(plans[name].key);
+          assert(typeof raw === 'string' && /^[0-9a-fA-F]{64}$/.test(raw), 'explicit 32-byte completion signing key required');
+          return [name, Buffer.from(raw, 'hex')];
+        }));
+        if (!sealedReconcileKeys) return (sealedReconcileKeys = read());
+        const current = read();
+        assert(reconcileTargets.every(name => current[name].equals(sealedReconcileKeys[name])), 'reconcile key rotation requires restart');
+        return sealedReconcileKeys;
+      };
+      const examine = require('./writer-completion-inspector').createInspector({database,
+        readKey: async name => {assert(reconcileTargets.includes(name), 'undeclared reconciliation target');return seal()[name];}});
+      inspectJob = async id => {seal();return examine(id);};
+    }
     const candidate = createInvocationWorker({sdk: configuredSdk, store, binding, key: currentKeys[0], target: plan.target,
       owner: 'new', producer, runtimeIdentity: runtime, loadMain, childRoutes, beforeAdmission, recordCompletion,
       ...(dispatchStore ? {dispatchStore} : {})});
@@ -101,7 +124,7 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
       readToken: async () => {
         const rows = checkedRows(await database.collection('param_config').where({key: 'admin_token'}).limit(2).get());
         return rows.length === 1 && rows[0].value ? rows[0].value : null;
-      }, readDispatch: id => dispatchStore.read(id), loadReadMain: () => loadMain(candidate.sdk)}) : null;
+      }, readDispatch: id => dispatchStore.read(id), inspectJob, loadReadMain: () => loadMain(candidate.sdk)}) : null;
     service = candidate;timerRoot = candidateRoot;httpRoot = candidateHttp;
     sealedKeys = currentKeys.map(key => Buffer.from(key));
   }

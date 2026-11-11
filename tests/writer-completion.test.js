@@ -112,3 +112,4 @@ if(require.main===module){const args=process.argv.slice(2);
     if(r.stdout)process.stdout.write(r.stdout);if(r.stderr)process.stderr.write(r.stderr);assert.strictEqual(r.status,0);
   }else{if(args.length){sdkRoot=path.resolve(args[1]);fixtures.initSdk(sdkRoot);}main().catch(e=>{console.error(e);process.exitCode=1;});}
 }
+module.exports={setup};

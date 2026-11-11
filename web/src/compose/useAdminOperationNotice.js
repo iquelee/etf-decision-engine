@@ -1,6 +1,7 @@
 import {ref, shallowRef, onMounted, onUnmounted} from 'vue';
 import {adminOperations, reviewDestination} from '../utils/admin-operations.js';
-import {readDispatchStatuses, dispatchStatusMessage} from '../utils/core-dispatch.js';
+import {readDispatchStatuses, readReconciliations, dispatchStatusMessage, summarizeReview,
+  completionTargets} from '../utils/core-dispatch.js';
 export function useAdminOperationNotice() {
   const state = shallowRef(adminOperations.state()), reviewed = ref(false), feedback = ref(''), queueVerified = ref(false);let unsubscribe, reviewGeneration=0;
   const update = () => {
@@ -16,11 +17,23 @@ export function useAdminOperationNotice() {
     try {
       if(state.value.record.state==='QUEUED') {
         reviewed.value=false;queueVerified.value=false;
-        const id=state.value.record.id, receipt=JSON.stringify(state.value.record.dispatch), statuses=await readDispatchStatuses(state.value.record.dispatch.jobs);
+        const id=state.value.record.id, receipt=JSON.stringify(state.value.record.dispatch), jobs=state.value.record.dispatch.jobs;
+        const statuses=await readDispatchStatuses(jobs);
+        // Only completion-enabled targets carry durable evidence; the rest keep
+        // the call-level confirmation and are never asked for a reconciliation.
+        const guarded=jobs.map((job,index)=>({job,index})).filter(({job})=>completionTargets.has(job.target));
+        let reports=[];
+        try {if(guarded.length) reports=await readReconciliations(guarded.map(({job})=>job));}
+        catch(error) {
+          if(generation!==reviewGeneration) return;
+          feedback.value=statuses.map(dispatchStatusMessage).join('；')+'；'+error.message+'（任务核验未完成，请保持待核对）';
+          return;
+        }
         if(generation!==reviewGeneration) return;
         if(state.value.record?.id!==id || JSON.stringify(state.value.record.dispatch)!==receipt) throw Error('操作记录已变化，请重新核验');
-        feedback.value=statuses.map(dispatchStatusMessage).join('；');
-        if(statuses.every(s=>s.state==='COMPLETE')) {await adminOperations.requestReview(id);
+        const outcome=summarizeReview(jobs,statuses,reports);
+        feedback.value=outcome.text;
+        if(statuses.every(s=>s.state==='COMPLETE') && outcome.confirmed) {await adminOperations.requestReview(id);
           if(generation!==reviewGeneration) return;
           if(state.value.record?.id!==id || JSON.stringify(state.value.record.dispatch)!==receipt) throw Error('操作记录已变化，请重新核验');queueVerified.value=true;}
         return;
