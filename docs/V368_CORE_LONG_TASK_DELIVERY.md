@@ -11,7 +11,9 @@
 - 全库检索 `InvocationType` / `invocation_type` / `Event` 无任何命中；
 - `types/index.d.ts` 的 `ICallFunctionOptions` 只有 `{name, data}`。
 
-也就是说：**该 SDK 没有异步调用能力，`callFunction` 必然是"同步等结果"。** 这不是配置问题，是这一版 SDK 的接口面。
+2026-11-11 的只读线上核验补上另一半：**22 个函数的 `AsyncRunEnable` 全部为 `FALSE`**。平台侧确实存在"异步执行"这个函数级开关，但每个函数都是关闭的；而 SDK 连这个参数都传不过去。两道锁彼此独立——打开开关不解决 SDK，改 SDK 也不解决开关。
+
+也就是说：**该 SDK 没有异步调用能力，`callFunction` 必然是"同步等结果"**，且线上当前也没有任何函数允许异步执行。这不是配置问题，是接口面 + 平台配置的双重现状。
 
 ## 后果
 
