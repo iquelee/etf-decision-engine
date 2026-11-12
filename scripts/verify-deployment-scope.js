@@ -121,6 +121,15 @@ function verify(options = {}) {
     if (scope.receipt.path.endsWith('-pull-timer.json') && !scope.prerequisites.some(p => p.id === 'P8' && p.blocking === true))
       add('SCOPE_SCHEMA_INVALID', 'the unresolved entry name mismatch must carry blocking P8');
   }
+  const runtimeChanges = scope.functions.filter(row => row.runtime_before !== row.runtime_after);
+  if (runtimeChanges.length) {
+    notes.push({code: 'RUNTIME_IMMUTABLE_REQUIRES_MIGRATION', detail: 'NOT EXECUTABLE as configuration updates: CloudBase documents Runtime as creation-only; a separately approved migration plan is required'});
+    if (inPlace && (!scope.runtime_migration || scope.runtime_migration.direct_update_allowed !== false ||
+      scope.runtime_migration.production_delete_authorized !== false ||
+      scope.runtime_migration.state !== 'BLOCKED_DOCUMENTED_RUNTIME_IMMUTABLE' ||
+      !scope.prerequisites.some(p => p.id === 'P9' && p.blocking === true)))
+      add('SCOPE_SCHEMA_INVALID', 'the documented runtime immutability must retain blocking P9 and forbid direct update/deletion');
+  }
   const { policies } = require(path.join(REPO, 'release/writer-timer-identity'));
   const liveSix = readJson(path.join(REPO, 'release/runtime24-writer-six-inventory.json'));
   const liveCore = readJson(path.join(REPO, 'release/runtime24-writer-inventory.json'));
@@ -354,7 +363,8 @@ function verify(options = {}) {
   walk(scope, 'scope');
 
   const checked = rows.length * 7 + Object.keys(scope.authorization).length + scope.prerequisites.length;
-  return { ok: errors.length === 0, errors, notes, checked, evidence: evidencePresent ? 'VERIFIED' : 'ABSENT_SKIPPED' };
+  return { ok: errors.length === 0, errors, notes, checked, evidence: evidencePresent ? 'VERIFIED' : 'ABSENT_SKIPPED',
+    deployment_ready: false, readiness: runtimeChanges.length ? 'BLOCKED_RUNTIME_IMMUTABLE' : 'NOT_AUTHORIZED' };
 }
 
 if (require.main === module) {

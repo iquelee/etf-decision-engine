@@ -563,6 +563,18 @@
         "D"
       ],
       "observed_status": "RESOLVED_OFFLINE_REQUIRES_PLATFORM_QUALIFICATION"
+    },
+    {
+      "id": "P9",
+      "blocking": true,
+      "title": "redesign creation-only runtime migration; direct Node16-to-24 configuration updates are unsupported",
+      "evidence": "CloudBase official UpdateFunctionConfiguration documentation updated 2026-11-10 explicitly says Runtime is set at creation and currently cannot be modified; a runtime field in the SDK type is not update support.",
+      "affects": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ]
     }
   ],
   "not_required": [
@@ -732,7 +744,7 @@
     "queue": "no automatic deletion; inspect actual use and request a scoped rollback separately"
   },
   "not_proven": [
-    "platform acceptance of a Nodejs24.11 update on these seven names",
+    "P9: replacement migration design, old-instance quiescence, caller/Timer/gateway cutover and rollback; direct runtime update is documented unsupported",
     "the exact event key set delivered by the platform timer (the Message default is documented as empty, the trigger records carry no additional argument)",
     "gateway authentication forwarding, CORS and cache policy for the new admin routes",
     "the real SDK transport and real database transactions for the pull path",
@@ -793,11 +805,19 @@
     "profile": "cloudbase-core-v1"
   },
   "timer_profile": "cloudbase-core-v1",
-  "current_blocker": "PLATFORM_RUNTIME_UPDATE_AND_NATIVE_ENTRY_QUALIFICATION_NOT_PROVEN",
+  "current_blocker": "P9_RUNTIME_IMMUTABLE_DIRECT_UPGRADE_APPLICATION_NOT_EXECUTABLE",
   "deployment_profile": "core-in-place-v1",
   "preflight": {
     "path": "release/runtime24-writer-core-preflight-20261112.json",
     "sha256": "65f6e7da07cd23dec67d00071928fdf72dbf7b62540e254005bb04d30c00fdf0"
   },
-  "online_code_identity": "CURRENT_INPUT_IDENTITY_VERIFIED_SEVEN_FUNCTIONS"
+  "online_code_identity": "CURRENT_INPUT_IDENTITY_VERIFIED_SEVEN_FUNCTIONS",
+  "runtime_migration": {
+    "state": "BLOCKED_DOCUMENTED_RUNTIME_IMMUTABLE",
+    "checked_at": "2026-11-12",
+    "reference": "https://cloud.tencent.com/document/api/876/137946",
+    "direct_update_allowed": false,
+    "production_delete_authorized": false,
+    "alternate_route": "NOT_SELECTED_REQUIRES_NEW_MIGRATION_APPLICATION"
+  }
 }

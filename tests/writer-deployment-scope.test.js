@@ -43,6 +43,9 @@ function main() {
   assert.strictEqual(scope.timer_profile, 'cloudbase-core-v1');
   assert.strictEqual(scope.deployment_profile, 'core-in-place-v1');
   assert(!baseline.notes.some(n => n.code === 'ENTRY_FUNCTION_NAME_MISMATCH'), 'the new seal binds existing function names');
+  assert.strictEqual(baseline.deployment_ready, false);
+  assert.strictEqual(baseline.readiness, 'BLOCKED_RUNTIME_IMMUTABLE');
+  assert(baseline.notes.some(n => n.code === 'RUNTIME_IMMUTABLE_REQUIRES_MIGRATION'));
   assert.strictEqual(scope.creates.length, 0, 'pull mode creates no host');
   assert.strictEqual(scope.withdrawn[0].function_name, 'writerDispatchNode24');
   cases += 1;
@@ -100,6 +103,10 @@ function main() {
   cases += 1;
 
   // Keys and triggers are derived, never invented.
+  result = mutate(copy => { copy.runtime_migration.direct_update_allowed = true; });
+  assert(codes(result).includes('SCOPE_SCHEMA_INVALID'));cases += 1;
+  result = mutate(copy => { copy.prerequisites = copy.prerequisites.filter(p => p.id !== 'P9'); });
+  assert(codes(result).includes('SCOPE_SCHEMA_INVALID'));cases += 1;
   result = mutate(copy => { copy.timer_profile = 'marked-v1'; });
   assert(codes(result).includes('TRIGGER_SET_MISMATCH'));cases += 1;
   result = mutate(copy => { copy.deployment_profile = 'candidate-node24-v1'; });
