@@ -19,6 +19,21 @@ const plans = Object.freeze({
   runGen1ShadowEod: Object.freeze({target: 'runGen1ShadowEodNode24', key: 'WRITER_GEN1_SIGNING_KEY_HEX'}),
   runGen2ShadowEod: Object.freeze({target: 'runGen2ShadowEodNode24', key: 'WRITER_GEN2_SIGNING_KEY_HEX'})
 });
+// Package name / signed target remains Node24; only the explicit Core in-place
+// profile binds that logical identity to the existing physical function name.
+// No event, environment value or caller-supplied alias can select this mapping.
+const coreDeploymentBindings = Object.freeze(Object.fromEntries(
+  ['runDecisionEngine', 'adminGateway', ...coreTimerProducers].map(producer =>
+    [producer, Object.freeze({function_name: producer, target: plans[producer].target})])));
+function deploymentBinding(producer, profile = 'candidate-node24-v1') {
+  assert(Object.hasOwn(plans, producer), 'package producer not declared');
+  assert(['candidate-node24-v1', 'core-in-place-v1'].includes(profile), 'unknown deployment profile');
+  if (profile === 'core-in-place-v1') {
+    assert(Object.hasOwn(coreDeploymentBindings, producer), 'V3_CORE_ONLY deployment profile');
+    return coreDeploymentBindings[producer];
+  }
+  return Object.freeze({function_name: plans[producer].target, target: plans[producer].target});
+}
 // Only awaited business edges are declared here. Detached refresh work still
 // requires a durable enqueue design before the production candidates can run.
 const children = Object.freeze({
@@ -34,13 +49,14 @@ const reconcileTargets = Object.freeze(['fetchFundamentalNews', 'extractFundamen
 // Producers that own a timer and a dispatch route drain their own queue on the
 // tick they already have. Nothing is pushed, so no async channel is required.
 const pullTargets = Object.freeze(['fetchDailyData', 'fetchRealtimeData', 'fetchFundamentalNews', 'extractFundamental']);
-function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
+function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain, deployment = 'candidate-node24-v1',
   readEnvironment = name => process.env[name], nodeMajor = () => Number(process.versions.node.split('.')[0])}) {
   assert(Object.hasOwn(plans, producer), 'package producer not declared');
   assert(sdkVersion === '2.11.0' && databaseVersion === '1.4.1', 'captured SDK versions required');
   assert(sdk && typeof sdk.init === 'function' && typeof sdk.getCloudbaseContext === 'function');
   assert(typeof loadMain === 'function');
   const plan = plans[producer], environment = productionNamespace.environment;
+  const physical = deploymentBinding(producer, deployment);
   const binding = Object.freeze({environment, scope: 'production/' + producer});
   let service, timerRoot, httpRoot, sealedKeys, sealedReconcileKeys, pull;
   function keys() {
@@ -56,8 +72,8 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
     // Qualified SDK API takes NO event argument. Never read identity from input.
     const observed = sdk.getCloudbaseContext();
     assert(observed && (observed.TCB_ENV || observed.SCF_NAMESPACE) === environment);
-    assert(context && context.function_name === plan.target && nodeMajor() === 24);
-    return {environment, function_name: context.function_name, node_major: 24, trigger_source: observed.TRIGGER_SRC};
+    assert(context && context.function_name === physical.function_name && nodeMajor() === 24);
+    return {environment, function_name: plan.target, node_major: 24, trigger_source: observed.TRIGGER_SRC};
   }
   const timerIdentity = Object.hasOwn(timerPolicies, producer) ?
     createTimerIdentity({environment, producer, target: plan.target, runtimeIdentity: runtime,
@@ -70,7 +86,25 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
         (original.SYMBOL_CURRENT_ENV !== undefined && config.env === original.SYMBOL_CURRENT_ENV), 'SDK environment mismatch');
       assert(config.retries === undefined || config.retries === 0, 'SDK retry forbidden');
       assert(config.keepalive === undefined || config.keepalive === false, 'socket resend forbidden');
-      return original.init({...config, env: environment, retries: 0, keepalive: false});
+      const app = original.init({...config, env: environment, retries: 0, keepalive: false});
+      if (deployment !== 'core-in-place-v1' || !Object.hasOwn(children, producer)) return app;
+      const child = children[producer].producer, destination = deploymentBinding(child, deployment);
+      const methods = new Map();
+      return new Proxy(app, {get(native, name) {
+        if (name === 'callFunction') return (request, options) => {
+          assert(request && request.name === destination.target && request.data &&
+            request.data.protocol === 'writer-entry-v1' && request.data.target === destination.target &&
+            request.data.environment === environment && request.data.scope === 'production/' + child &&
+            request.data.owner === 'new', 'only the declared signed Core child may use in-place transport');
+          // Change only the transport address. The signed wire and business
+          // payload keep their original target, token, epoch and request ID.
+          return native.callFunction({...request, name: destination.function_name}, options);
+        };
+        const value = Reflect.get(native, name, native);
+        if (typeof value !== 'function') return value;
+        if (!methods.has(name)) methods.set(name, value.bind(native));
+        return methods.get(name);
+      }});
     };
   }});
   function prepare(currentKeys) {
@@ -171,4 +205,4 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
     getBusinessSdk() { assert(service, 'authenticated invocation required before SDK import');return service.sdk; }
   };
 }
-module.exports = {createBootstrap, plans};
+module.exports = {createBootstrap, plans, deploymentBinding, coreDeploymentBindings};

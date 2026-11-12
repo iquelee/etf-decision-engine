@@ -7,7 +7,7 @@ const {createBootstrap, plans} = require('../release/writer-worker-bootstrap');
 const {backend, fakeDatabase} = require('./writer-journal-cloudbase.test');
 const ns = adapter.productionNamespace, key = Buffer.alloc(32, 11);
 const proof = {reference: 'fixture:terminal', entries_closed: true, executions_terminal: true, retries_accounted_for: true};
-async function fixture(producer = 'runDecisionEngine', seed = true) {
+async function fixture(producer = 'runDecisionEngine', seed = true, deployment = 'candidate-node24-v1') {
   const binding = {environment: ns.environment, scope: 'production/' + producer};
   const b = backend(JSON, ns.collection), database = fakeDatabase(b, ns.environment, ns.collection);
   const store = adapter.createProductionStore({database, binding});
@@ -21,13 +21,13 @@ async function fixture(producer = 'runDecisionEngine', seed = true) {
     state.contextArguments.push(args);return {TCB_ENV: state.cloudEnvironment, TRIGGER_SRC: state.triggerSource};
   }, init(config) {state.inits.push(config);return {config, database: () => database,
     callFunction: async (request, options) => {assert(state.call, 'NO_NETWORK');return state.call(request, options);}};}};
-  const bootstrap = createBootstrap({producer, sdk, sdkVersion: '2.11.0', databaseVersion: '1.4.1',
+  const bootstrap = createBootstrap({producer, deployment, sdk, sdkVersion: '2.11.0', databaseVersion: '1.4.1',
     readEnvironment: name => Object.hasOwn(state.secrets, name) ? state.secrets[name] : state.secret, nodeMajor: () => state.node,
     loadMain: async wrapped => {state.loads++;assert(wrapped !== sdk);return async data => state.handler ?
       state.handler(wrapped, data) : {ok: false, echoed: data};}});
-  const context = {function_name: plans[producer].target};
+  const context = {function_name: deployment === 'core-in-place-v1' ? producer : plans[producer].target};
   const wire = async id => entry.seal({binding, control: seed ? await store.read(binding) :
-    {...journal.initial(binding), owner: 'new'}, target: context.function_name, request_id: id, business: {force: true}, key});
+    {...journal.initial(binding), owner: 'new'}, target: plans[producer].target, request_id: id, business: {force: true}, key});
   return {b, database, store, binding, sdk, bootstrap, state, context, wire};
 }
 async function main() {

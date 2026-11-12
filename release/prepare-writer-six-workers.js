@@ -76,7 +76,7 @@ function build({source, inventoryRoot, out, producers = names}) {
       fs.writeFileSync(path.join(candidate, 'writer-completion.js'), git('show', source + ':release/writer-completion.js'));
     }
     fs.writeFileSync(path.join(candidate, 'index.js'), "'use strict';\nconst sdk = require('@cloudbase/node-sdk');\n" +
-      "const bootstrap = require('./writer-worker-bootstrap').createBootstrap({producer: '" + name + "', sdk,\n" +
+      "const bootstrap = require('./writer-worker-bootstrap').createBootstrap({producer: '" + name + "', deployment: 'core-in-place-v1', sdk,\n" +
       "  sdkVersion: require('@cloudbase/node-sdk/package.json').version, databaseVersion: require('@cloudbase/database/package.json').version,\n" +
       "  loadMain: async () => require('./business').main});\nexports.main = bootstrap.main;\nexports.getBusinessSdk = bootstrap.getBusinessSdk;\n");
     fs.writeFileSync(path.join(candidate, 'writer-sdk.js'), "'use strict';\nmodule.exports = require('./index').getBusinessSdk();\n");
@@ -88,7 +88,8 @@ function build({source, inventoryRoot, out, producers = names}) {
     fs.writeFileSync(path.join(candidate, 'config.json'), JSON.stringify({...config, timeout: f.Timeout,
       envVariables: publicEnvironment, triggers: []}, null, 2) + '\n');
     json(path.join(candidate, 'SOURCE_IDENTITY.json'), {status: 'OFFLINE_WORKER_CANDIDATE_NOT_QUALIFIED', source_commit: source,
-      producer: name, target, release_scope: 'V3_CORE_ONLY', runtime: 'Nodejs24.11', timeout_seconds: f.Timeout, memory_mb: f.MemorySize,
+      producer: name, target, deployment_profile: 'core-in-place-v1', physical_function_name: name,
+      signed_target: target, release_scope: 'V3_CORE_ONLY', runtime: 'Nodejs24.11', timeout_seconds: f.Timeout, memory_mb: f.MemorySize,
       input_archive_sha256: f.download.archive_sha256, input_map_sha256: f.download.raw_file_map_sha256,
       original_entry_sha256: files['index.js'], sdk_import_replacements: sdkImports,
       wrapper_source_sha256: {...Object.fromEntries(Object.entries(sourceModules).map(([file, bytes]) => [file, sha(bytes)])),
@@ -98,7 +99,7 @@ function build({source, inventoryRoot, out, producers = names}) {
       archive_environment_names: Object.keys(config.envVariables || {}).sort(),
       live_environment_names: f.live_environment_names,
       signing_keys: 'ABSENT_REQUIRES_SEPARATE_SUPPLY', accepted_entries: ['signed-rpc', 'native-timer-local'],
-      timer_message: name === 'runGen2ShadowEod' ? '{"mode":"REPLAY"}' : 'writer-root-timer-v1',
+      timer_profile: 'cloudbase-core-v1', timer_messages_accepted: ['', 'writer-root-timer-v1'],
       triggers: 'NONE', cloud_source_retry_and_whole_business_qualification: 'NOT_PROVEN',
       archive_symlinks: f.download.archive_symlinks,
       evidence_directory: 'LINK_TARGET_BYTES_ARE_REGULAR_EVIDENCE_FILES_USE_ZIP_TO_PRESERVE_TYPES'});

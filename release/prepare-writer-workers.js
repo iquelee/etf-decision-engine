@@ -79,7 +79,7 @@ function build({source, inventoryRoot, out}) {
     }
     for (const file of ['writer-sdk.js', 'SOURCE_IDENTITY.json']) assert(!Object.hasOwn(files, file), 'generated file collision');
     fs.writeFileSync(path.join(candidate, 'index.js'), "'use strict';\nconst sdk = require('@cloudbase/node-sdk');\n" +
-      "const bootstrap = require('./writer-worker-bootstrap').createBootstrap({producer: '" + producer + "', sdk,\n" +
+      "const bootstrap = require('./writer-worker-bootstrap').createBootstrap({producer: '" + producer + "', deployment: 'core-in-place-v1', sdk,\n" +
       "  sdkVersion: require('@cloudbase/node-sdk/package.json').version, databaseVersion: require('@cloudbase/database/package.json').version,\n" +
       "  loadMain: async () => require('./business').main});\nexports.main = bootstrap.main;\nexports.getBusinessSdk = bootstrap.getBusinessSdk;\n");
     fs.writeFileSync(path.join(candidate, 'writer-sdk.js'), "'use strict';\nmodule.exports = require('./index').getBusinessSdk();\n");
@@ -88,7 +88,8 @@ function build({source, inventoryRoot, out}) {
     assert.strictEqual(config.timeout, timeout);assert.deepStrictEqual(config.envVariables, {DECISION_ENV: 'prod'});
     config.triggers = [];json(path.join(candidate, 'config.json'), config);
     json(path.join(candidate, 'SOURCE_IDENTITY.json'), {status: 'OFFLINE_WORKER_CANDIDATE_NOT_QUALIFIED', source_commit: source,
-      producer, target, release_scope: 'V3_CORE_ONLY', runtime: 'Nodejs24.11', timeout_seconds: timeout, memory_mb: 256, source_files_sha256: {...sourceHashes, ...dispatchHashes},
+      producer, target, deployment_profile: 'core-in-place-v1', physical_function_name: producer,
+      signed_target: target, release_scope: 'V3_CORE_ONLY', runtime: 'Nodejs24.11', timeout_seconds: timeout, memory_mb: 256, source_files_sha256: {...sourceHashes, ...dispatchHashes},
       accepted_entries: ['signed-rpc', ...(producer === 'materializeIndicators' ? ['native-timer-local'] :
         producer === 'adminGateway' ? ['admin-http-local'] : [])],
       native_timer_source_and_retry_qualification: 'NOT_PROVEN',

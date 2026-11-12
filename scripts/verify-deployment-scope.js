@@ -28,7 +28,7 @@ const crypto = require('crypto');
 
 const REPO = path.join(__dirname, '..');
 const SCOPE = path.join(REPO, 'release/runtime24-writer-core-deployment-scope.json');
-const RECEIPT_PATTERN = /^release\/runtime24-writer-core-entry-candidates(-pull|-pull-timer)?\.json$/;
+const RECEIPT_PATTERN = /^release\/runtime24-writer-core-entry-candidates(-pull|-pull-timer|-pull-in-place)?\.json$/;
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 // The receipt hash must survive a Windows checkout, so it is taken over the
 // LF-normalised bytes, the same convention the V365 manifest verifier uses.
@@ -109,8 +109,12 @@ function verify(options = {}) {
   // 3. 逐包身份与配置。
   const byTarget = new Map(receipt.packages.map((p) => [p.target, p]));
   const boot = require(path.join(REPO, 'release/writer-worker-bootstrap'));
-  const nameMismatches = scope.functions.filter(row => boot.plans[row.function_name] &&
-    boot.plans[row.function_name].target !== row.function_name);
+  const inPlace = scope.receipt.path.endsWith('-pull-in-place.json');
+  const deploymentProfile = inPlace ? 'core-in-place-v1' : 'candidate-node24-v1';
+  if (inPlace && (scope.deployment_profile !== deploymentProfile || receipt.deployment_profile !== deploymentProfile))
+    add('PACKAGE_MISMATCH', 'in-place deployment profile must match the new seal');
+  const nameMismatches = scope.functions.filter(row => coreWriters.includes(row.function_name) &&
+    boot.deploymentBinding(row.function_name, deploymentProfile).function_name !== row.function_name);
   if (nameMismatches.length) {
     notes.push({code: 'ENTRY_FUNCTION_NAME_MISMATCH', detail: 'NOT DEPLOYABLE in place: ' + nameMismatches.map(row =>
       row.function_name + ' requires ' + boot.plans[row.function_name].target).join(', ')});
@@ -142,6 +146,9 @@ function verify(options = {}) {
     if (row.handler !== 'index.main') add('PACKAGE_MISMATCH', row.function_name + ' handler must be index.main');
     if (row.memory_mb !== 256) add('PACKAGE_MISMATCH', row.function_name + ' memory must stay 256');
     if (row.group !== sealed.group) add('PACKAGE_MISMATCH', row.function_name + ' group differs from the seal');
+    if (inPlace && (row.physical_function_name !== row.function_name || sealed.physical_function_name !== row.function_name ||
+      row.signed_target !== boot.plans[row.function_name]?.target || sealed.signed_target !== row.signed_target))
+      add('PACKAGE_MISMATCH', row.function_name + ' physical name or signed target differs from the reviewed binding');
 
     if (evidencePresent) {
       const dir = ['admin', 'data', 'host'].map((g) => path.join(evidence, g, row.package)).find((d) => fs.existsSync(d));
@@ -152,6 +159,15 @@ function verify(options = {}) {
         const config = readJson(path.join(dir, 'config.json'));
         if (config.timeout !== row.timeout_seconds) add('TIMEOUT_MISMATCH', row.function_name + ' timeout differs from the package config');
         if (row.package_declared_triggers !== (config.triggers || []).length) add('TRIGGER_SET_MISMATCH', row.function_name + ' declared trigger count differs from the package');
+        if (inPlace) {
+          const identity = readJson(path.join(dir, 'SOURCE_IDENTITY.json'));
+          if (identity.deployment_profile !== deploymentProfile || identity.physical_function_name !== row.function_name ||
+            identity.signed_target !== row.signed_target || identity.source_commit !== receipt.source_commit)
+            add('EVIDENCE_MISMATCH', row.function_name + ' package identity is not the reviewed in-place binding');
+          const index = fs.readFileSync(path.join(dir, 'index.js'), 'utf8');
+          if (!index.includes("deployment: 'core-in-place-v1'"))
+            add('EVIDENCE_MISMATCH', row.function_name + ' package entry does not select the in-place profile');
+        }
       }
     }
   }
@@ -179,7 +195,7 @@ function verify(options = {}) {
   // 5. 触发器：保留集合必须与固定策略逐字相同。
   for (const row of scope.functions) {
     const policy = policies[row.function_name];
-    const compatible = scope.receipt.path.endsWith('-pull-timer.json');
+    const compatible = scope.receipt.path.endsWith('-pull-timer.json') || inPlace;
     if (compatible && (scope.timer_profile !== 'cloudbase-core-v1' || receipt.timer_profile !== scope.timer_profile))
       add('TRIGGER_SET_MISMATCH', 'Core timer profile must match the new seal');
     const requiredMessage = compatible ? '' : 'writer-root-timer-v1';
