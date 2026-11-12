@@ -29,3 +29,15 @@ P8 的根因是把包名/签名目标误当作线上物理函数名。旧入口�
 新构建的每个 `index.js` 必须显式选择原位 profile，`SOURCE_IDENTITY.json` 必须声明 profile、物理名和签名目标。部署申请必须重新绑定新包，校验器从映射和包内入口独立核对；旧的 Timer 七包和两份历史八包收据不改。
 
 本地修复后仍需重封、只读核验用户已做的初始化，并取得绑定精确源码与包 SHA 的单独云端操作批准。实际平台 context/Timer 来源、Node24 原位升级及自然运行尚未证明。代理不读取密钥，不部署、不调用、不改 Timer/IAM，也不 push。
+
+## 本轮结果
+
+修复源码 `a24470c5a8f688a48fbccc3228592ee4d887e094` 已从干净树重封，收据 `release/runtime24-writer-core-entry-candidates-pull-in-place.json`：七个 Core 包、12,537 文件。逐 ZIP/map 及 Git 源码闭包核验通过；七个实际生成入口和包内 bootstrap 的离线回放覆盖签名调用、全部七个 Timer、三条物理子边与永久去重。回放替换了业务、SDK、数据库及 runtime，不能冒充云端执行。
+
+Stage A 125/125；新增原位测试在 Node24/22 均通过。旧 Timer 七包及两个历史八包收据保持原样。
+
+用户重新登录后，代理在原环境完成只读核验：七个 Core 函数全部 Active、仍为 Nodejs16.13，原 timeout/memory 不变；完整变量键名集合匹配，值未读取。12 条初始化记录逐字段等于生成器输出，rollout OPEN，索引六字段顺序及非唯一/非稀疏属性匹配，集合 ACL 为 ADMINONLY。触发器名称和 cron 均匹配；配置保存后时间戳已变化，不声称触发器元数据完全未变。
+
+线上代码身份也已核对：四个数据函数的当前平台 ZIP 摘要与捕获输入 ZIP 相同；RDE/物化/后台重新下载原始 ZIP，仅计算整包及逐文件哈希，与构建输入 map 全部一致，未解析或输出配置值。新只读快照为 `release/runtime24-writer-core-preflight-20261112.json`，申请按归一化 SHA 绑定它；旧 inventory 不改。
+
+**P8 本地已闭合，当前未上线。** 下一步准备隔离平台资格验证，先确认 runtime 更新方式、真实 context/Timer 来源与事件结构，再形成 O1 金丝雀申请。文档/API 中的 runtime 字段不能代替本环境实际支持的证明；不能直接把旧函数删掉重建，也不能因静态 PASS 就部署。签名密钥的长度、值和父子复制一致性仍未独立读取验证。

@@ -5,12 +5,12 @@
   "environment": "tradingview-etf-d0fa42yy57cbc11b",
   "prepared_at": "2026-11-12",
   "mode": "PULL_DISPATCH",
-  "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
+  "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
   "receipt": {
-    "path": "release/runtime24-writer-core-entry-candidates-pull-timer.json",
-    "sha256": "fc4e9ecc6e12240bce6d17e53c665acc6154a4b2b291448209add290f6c86d2e"
+    "path": "release/runtime24-writer-core-entry-candidates-pull-in-place.json",
+    "sha256": "3aa0b944da8d1285287ed6ce8af19979361f9e8adc00aa0438aca9e532b96afe"
   },
-  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-entry-3ea0d89-20261112",
+  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-entry-a24470c-20261112",
   "authorization": {
     "code_upload": false,
     "runtime_change": false,
@@ -55,10 +55,10 @@
       "package": "fetchRealtimeDataNode24",
       "group": "data",
       "deploy_unit": "C",
-      "zip_sha256": "7128e511ae7931e89e20ea1dee3d4e2dbd1aabd928c4dfab14c692550d5c67bd",
-      "zip_bytes": 3904883,
+      "zip_sha256": "b53a5707f277baf231582b05eafca9c574224a31b9a58ec6f28eec98eebdb599",
+      "zip_bytes": 3905607,
       "file_count": 1812,
-      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -66,7 +66,8 @@
       "memory_mb": 256,
       "package_declared_env": {},
       "env_names_before": [
-        "DECISION_ENV"
+        "DECISION_ENV",
+        "WRITER_REALTIME_SIGNING_KEY_HEX"
       ],
       "env_names_before_source": "FUNCTION_METADATA",
       "env_names_after": [
@@ -94,17 +95,20 @@
         }
       ],
       "package_declared_triggers": 0,
-      "pull_mode": true
+      "pull_mode": true,
+      "physical_function_name": "fetchRealtimeData",
+      "signed_target": "fetchRealtimeDataNode24",
+      "code_size_before": 4387988
     },
     {
       "function_name": "fetchDailyData",
       "package": "fetchDailyDataNode24",
       "group": "data",
       "deploy_unit": "A",
-      "zip_sha256": "b9db99edba43bee71513e57433fed389918a715bb9a0497fe35494a0c7b02a07",
-      "zip_bytes": 3831186,
+      "zip_sha256": "f1fa9b2c576fccd9cf90a1e13d61fe8f995bd8ffde1a07610cef221928d70821",
+      "zip_bytes": 3831908,
       "file_count": 1788,
-      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -113,7 +117,9 @@
       "package_declared_env": {},
       "env_names_before": [
         "DECISION_ENV",
-        "FRED_API_KEY"
+        "FRED_API_KEY",
+        "WRITER_DAILY_SIGNING_KEY_HEX",
+        "WRITER_MATERIALIZER_SIGNING_KEY_HEX"
       ],
       "env_names_before_source": "FUNCTION_METADATA",
       "env_names_after": [
@@ -148,17 +154,20 @@
         }
       ],
       "package_declared_triggers": 0,
-      "pull_mode": true
+      "pull_mode": true,
+      "physical_function_name": "fetchDailyData",
+      "signed_target": "fetchDailyDataNode24",
+      "code_size_before": 3936596
     },
     {
       "function_name": "materializeIndicators",
       "package": "materializeIndicatorsNode24",
       "group": "admin",
       "deploy_unit": "A",
-      "zip_sha256": "e3270ca0643509a86dd276f72c007a391b7c3046d2b392f058be869e0999e0f4",
-      "zip_bytes": 3869129,
+      "zip_sha256": "7faf825e0ebdb2bcc1abb3f908060d3c32f4e47485beea0b29aeff7b099872bf",
+      "zip_bytes": 3869838,
       "file_count": 1806,
-      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -168,9 +177,11 @@
         "DECISION_ENV": "prod"
       },
       "env_names_before": [
-        "DECISION_ENV"
+        "DECISION_ENV",
+        "WRITER_MATERIALIZER_SIGNING_KEY_HEX",
+        "WRITER_RDE_SIGNING_KEY_HEX"
       ],
-      "env_names_before_source": "PACKAGE_CONFIG_ONLY",
+      "env_names_before_source": "FUNCTION_METADATA",
       "env_names_after": [
         "DECISION_ENV",
         "WRITER_MATERIALIZER_SIGNING_KEY_HEX",
@@ -200,17 +211,20 @@
         }
       ],
       "package_declared_triggers": 0,
-      "pull_mode": false
+      "pull_mode": false,
+      "physical_function_name": "materializeIndicators",
+      "signed_target": "materializeIndicatorsNode24",
+      "code_size_before": 4391387
     },
     {
       "function_name": "runDecisionEngine",
       "package": "runDecisionEngineNode24",
       "group": "admin",
       "deploy_unit": "A",
-      "zip_sha256": "96596eebeedef2b740ad5c135fc2279cf97a72f14f731b80289c0324a2ab2e48",
-      "zip_bytes": 3941474,
+      "zip_sha256": "5b139fc6286532c7a94a20d4c640614372bb37daa32b28f0d03da31f6183c451",
+      "zip_bytes": 3942182,
       "file_count": 1814,
-      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -220,9 +234,10 @@
         "DECISION_ENV": "prod"
       },
       "env_names_before": [
-        "DECISION_ENV"
+        "DECISION_ENV",
+        "WRITER_RDE_SIGNING_KEY_HEX"
       ],
-      "env_names_before_source": "PACKAGE_CONFIG_ONLY",
+      "env_names_before_source": "FUNCTION_METADATA",
       "env_names_after": [
         "DECISION_ENV",
         "WRITER_RDE_SIGNING_KEY_HEX"
@@ -237,17 +252,20 @@
       "triggers_before": [],
       "triggers_after": [],
       "package_declared_triggers": 0,
-      "pull_mode": false
+      "pull_mode": false,
+      "physical_function_name": "runDecisionEngine",
+      "signed_target": "runDecisionEngineNode24",
+      "code_size_before": 4475917
     },
     {
       "function_name": "adminGateway",
       "package": "adminGatewayNode24",
       "group": "admin",
       "deploy_unit": "B",
-      "zip_sha256": "110996ec389813638cf57d50ea336cb1aee005d263f9293132eda61facac0290",
-      "zip_bytes": 3951389,
+      "zip_sha256": "234a83395bdf1672ee92705734ff779078b0945d2aaf4d5a47ba5529475f7cfb",
+      "zip_bytes": 3952101,
       "file_count": 1823,
-      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -257,9 +275,13 @@
         "DECISION_ENV": "prod"
       },
       "env_names_before": [
-        "DECISION_ENV"
+        "DECISION_ENV",
+        "WRITER_ADMIN_SIGNING_KEY_HEX",
+        "WRITER_EXTRACT_SIGNING_KEY_HEX",
+        "WRITER_NEWS_SIGNING_KEY_HEX",
+        "WRITER_RDE_SIGNING_KEY_HEX"
       ],
-      "env_names_before_source": "DRIFT_RECORD_20261111",
+      "env_names_before_source": "FUNCTION_METADATA",
       "env_names_after": [
         "DECISION_ENV",
         "WRITER_ADMIN_SIGNING_KEY_HEX",
@@ -286,17 +308,20 @@
       "triggers_before": [],
       "triggers_after": [],
       "package_declared_triggers": 0,
-      "pull_mode": false
+      "pull_mode": false,
+      "physical_function_name": "adminGateway",
+      "signed_target": "adminGatewayNode24",
+      "code_size_before": 4453461
     },
     {
       "function_name": "extractFundamental",
       "package": "extractFundamentalNode24",
       "group": "data",
       "deploy_unit": "D",
-      "zip_sha256": "82a35931aae89d2f095766921aead3c2a89bd07b2ac35a6d5025f8a985669aae",
-      "zip_bytes": 3657452,
+      "zip_sha256": "62e93cd06d054052e9437db3f833cc8b724e5341221032f75a2c88c49e43457f",
+      "zip_bytes": 3658174,
       "file_count": 1747,
-      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -305,7 +330,8 @@
       "package_declared_env": {},
       "env_names_before": [
         "DECISION_ENV",
-        "DEEPSEEK_API_KEY"
+        "DEEPSEEK_API_KEY",
+        "WRITER_EXTRACT_SIGNING_KEY_HEX"
       ],
       "env_names_before_source": "FUNCTION_METADATA",
       "env_names_after": [
@@ -345,17 +371,20 @@
         }
       ],
       "package_declared_triggers": 0,
-      "pull_mode": true
+      "pull_mode": true,
+      "physical_function_name": "extractFundamental",
+      "signed_target": "extractFundamentalNode24",
+      "code_size_before": 4108933
     },
     {
       "function_name": "fetchFundamentalNews",
       "package": "fetchFundamentalNewsNode24",
       "group": "data",
       "deploy_unit": "D",
-      "zip_sha256": "a8be03275d584220cc9aae5c9f70b869b6ee9a82d82c0a3283ca911e8e79b495",
-      "zip_bytes": 3656212,
+      "zip_sha256": "3b5cc2b794d79dfe590613310a1433fd89723c3f17778461d262f56fe128c161",
+      "zip_bytes": 3656935,
       "file_count": 1747,
-      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -363,7 +392,8 @@
       "memory_mb": 256,
       "package_declared_env": {},
       "env_names_before": [
-        "DECISION_ENV"
+        "DECISION_ENV",
+        "WRITER_NEWS_SIGNING_KEY_HEX"
       ],
       "env_names_before_source": "FUNCTION_METADATA",
       "env_names_after": [
@@ -400,7 +430,10 @@
         }
       ],
       "package_declared_triggers": 0,
-      "pull_mode": true
+      "pull_mode": true,
+      "physical_function_name": "fetchFundamentalNews",
+      "signed_target": "fetchFundamentalNewsNode24",
+      "code_size_before": 4107877
     }
   ],
   "creates": [],
@@ -454,7 +487,9 @@
         "B",
         "C",
         "D"
-      ]
+      ],
+      "observed_status": "READONLY_VERIFIED_20261112",
+      "observed_evidence": "12 exact generated records and ADMINONLY ACL independently read; rollout OPEN and queue controls match; no data writes"
     },
     {
       "id": "P2",
@@ -466,7 +501,9 @@
         "B",
         "C",
         "D"
-      ]
+      ],
+      "observed_status": "KEY_NAMES_VERIFIED_VALUES_NOT_READ",
+      "observed_evidence": "Seven function environment key sets match expected; key length/value/copy equality not read or proven"
     },
     {
       "id": "P3",
@@ -487,7 +524,9 @@
       "evidence": "writer-admin-maintenance treats POST /api/admin/login and every POST /api/admin/* as a mutation; a missing rollout record answers 503",
       "affects": [
         "B"
-      ]
+      ],
+      "observed_status": "READONLY_VERIFIED_20261112",
+      "observed_evidence": "12 exact generated records and ADMINONLY ACL independently read; rollout OPEN and queue controls match; no data writes"
     },
     {
       "id": "P5",
@@ -497,7 +536,9 @@
       "affects": [
         "A",
         "D"
-      ]
+      ],
+      "observed_status": "BUSINESS_KEY_NAMES_VERIFIED_VALUES_NOT_READ",
+      "observed_evidence": "FRED_API_KEY and DEEPSEEK_API_KEY names remain; no values read"
     },
     {
       "id": "P7",
@@ -513,14 +554,15 @@
     {
       "id": "P8",
       "blocking": true,
-      "title": "resolve existing function names versus Node24 entry targets",
-      "evidence": "Offline actual-name contexts reject all seven entries before storage. Bootstrap and child RPC targets use Node24 names, while the application updates existing producer names. See EXISTING_NAME_CHECK.json.",
+      "title": "explicit Core in-place physical/logical identity binding",
+      "evidence": "Seven sealed entries select core-in-place-v1; exact physical names and three child transport edges pass sealed-entry model replay with signed targets unchanged. Actual platform behavior remains to be qualified.",
       "affects": [
         "A",
         "B",
         "C",
         "D"
-      ]
+      ],
+      "observed_status": "RESOLVED_OFFLINE_REQUIRES_PLATFORM_QUALIFICATION"
     }
   ],
   "not_required": [
@@ -690,14 +732,15 @@
     "queue": "no automatic deletion; inspect actual use and request a scoped rollback separately"
   },
   "not_proven": [
-    "BLOCKER: existing function names differ from sealed Node24 runtime identities and child RPC targets; do not deploy these packages in place",
     "platform acceptance of a Nodejs24.11 update on these seven names",
     "the exact event key set delivered by the platform timer (the Message default is documented as empty, the trigger records carry no additional argument)",
     "gateway authentication forwarding, CORS and cache policy for the new admin routes",
     "the real SDK transport and real database transactions for the pull path",
     "two instances of the same target ticking concurrently",
     "native timer retry semantics after a transport timeout",
-    "whether the old admin treats a denied child as a hard failure or a soft one"
+    "whether the old admin treats a denied child as a hard failure or a soft one",
+    "actual platform context and child routing under the explicit core-in-place-v1 profile",
+    "signing key length, distinctness and parent/child copy equality; values intentionally unread"
   ],
   "counters": {
     "cloud_mutations": 0,
@@ -706,24 +749,55 @@
   },
   "timer_confirmation": {
     "checked_at": "2026-11-12",
-    "method": "operator screenshots and CloudBase official historical logger example; no actual Node24 event proof",
+    "method": "fresh seven-function trigger census plus CloudBase documented empty Message; event/runtime semantics remain NOT_PROVEN",
     "message_default": "EMPTY",
     "console_required": false,
     "mcp_can_set_message": false,
     "trigger_census": [
       {
-        "function": "fetchRealtimeData",
+        "function_name": "materializeIndicators",
+        "trigger": "dailyPipeline-0800",
+        "cron": "0 0 8 * * 1-5 *"
+      },
+      {
+        "function_name": "fetchDailyData",
+        "trigger": "dailyFetch-2200",
+        "cron": "0 0 22 * * 1-5 *"
+      },
+      {
+        "function_name": "fetchRealtimeData",
         "trigger": "realtime-5min",
         "cron": "0 */5 9-15 * * 1-5 *"
       },
       {
-        "function": "fetchDailyData",
-        "trigger": "dailyFetch-2200",
-        "cron": "0 0 22 * * 1-5 *"
+        "function_name": "fetchFundamentalNews",
+        "trigger": "newsFetch-1630",
+        "cron": "0 30 16 * * 1-5 *"
+      },
+      {
+        "function_name": "fetchFundamentalNews",
+        "trigger": "intelFetch-30min",
+        "cron": "0 0,30 8-22 * * * *"
+      },
+      {
+        "function_name": "extractFundamental",
+        "trigger": "newsExtract-1640",
+        "cron": "0 40 16 * * 1-5 *"
+      },
+      {
+        "function_name": "extractFundamental",
+        "trigger": "intelExtract-30min",
+        "cron": "0 5,35 8-22 * * * *"
       }
     ],
     "profile": "cloudbase-core-v1"
   },
   "timer_profile": "cloudbase-core-v1",
-  "current_blocker": "P8_EXISTING_NAME_MISMATCH_NOT_DEPLOYABLE"
+  "current_blocker": "PLATFORM_RUNTIME_UPDATE_AND_NATIVE_ENTRY_QUALIFICATION_NOT_PROVEN",
+  "deployment_profile": "core-in-place-v1",
+  "preflight": {
+    "path": "release/runtime24-writer-core-preflight-20261112.json",
+    "sha256": "65f6e7da07cd23dec67d00071928fdf72dbf7b62540e254005bb04d30c00fdf0"
+  },
+  "online_code_identity": "CURRENT_INPUT_IDENTITY_VERIFIED_SEVEN_FUNCTIONS"
 }

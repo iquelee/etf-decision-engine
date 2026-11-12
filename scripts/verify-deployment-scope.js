@@ -128,12 +128,25 @@ function verify(options = {}) {
   // not. Load the core one first so the richer record wins for the same name.
   const liveRows = new Map();
   for (const row of [...liveCore.functions, ...liveSix.functions]) liveRows.set(row.FunctionName, row);
+  if (inPlace) {
+    const preflight = scope.preflight;
+    if (!preflight || preflight.path !== 'release/runtime24-writer-core-preflight-20261112.json')
+      add('EVIDENCE_MISMATCH', 'in-place application must bind the fresh masked read-only preflight');
+    else try {
+      const bytes = fs.readFileSync(path.join(REPO, preflight.path)), snapshot = JSON.parse(bytes);
+      if (sha256Lf(bytes) !== preflight.sha256 || snapshot.scope !== 'V3_CORE_ONLY' || snapshot.environment !== scope.environment ||
+        snapshot.secret_values_read !== false || snapshot.cloud_mutations !== 0 || snapshot.cloud_invocations !== 0 ||
+        !sameSet(snapshot.functions.map(f => f.FunctionName), coreWriters))
+        add('EVIDENCE_MISMATCH', 'fresh preflight identity, scope or read-only boundary differs');
+      else for (const row of snapshot.functions) liveRows.set(row.FunctionName, row);
+    } catch (_) {add('EVIDENCE_MISMATCH', 'fresh preflight cannot be read');}
+  }
 
   const evidence = scope.evidence_dir;
   const evidencePresent = typeof evidence === 'string' && fs.existsSync(evidence) && options.ignoreEvidence !== true;
   if (!evidencePresent) notes.push({ code: 'EVIDENCE_ABSENT_SKIPPED', detail: 'package bytes and in-package config were not re-read' });
 
-  const allowedShas = new Set([scope.receipt.sha256]);
+  const allowedShas = new Set([scope.receipt.sha256, ...(inPlace && scope.preflight ? [scope.preflight.sha256] : [])]);
   const rows = [...scope.functions, ...scope.creates];
   for (const row of rows) {
     const sealed = byTarget.get(row.package);
@@ -214,6 +227,8 @@ function verify(options = {}) {
     if (!live) { add('LIVE_STATE_MISMATCH', row.function_name + ' is absent from every inventory'); continue; }
     if (row.runtime_before !== live.Runtime) add('LIVE_STATE_MISMATCH', row.function_name + ' recorded runtime differs from the inventory');
     if (row.timeout_seconds !== live.Timeout) add('LIVE_STATE_MISMATCH', row.function_name + ' timeout differs from the inventory');
+    if (inPlace && (row.code_size_before !== live.CodeSize || row.memory_mb !== live.MemorySize || live.Status !== 'Active' ||
+      row.handler !== live.Handler)) add('LIVE_STATE_MISMATCH', row.function_name + ' fresh function configuration differs');
     const liveTriggers = (live.triggers || []).map((t) => {
       const parsed = typeof t.description === 'string' ? JSON.parse(t.description) : t.description || {};
       return { name: t.name, cron: parsed.cron };
@@ -223,7 +238,8 @@ function verify(options = {}) {
     const liveEnv = live.live_environment_names;
     if (row.env_names_before_source === 'FUNCTION_METADATA') {
       if (!Array.isArray(liveEnv)) add('LIVE_STATE_MISMATCH', row.function_name + ' claims observed env names but the inventory has none');
-      else if (!row.env_names_before.every((n) => liveEnv.includes(n))) add('LIVE_STATE_MISMATCH', row.function_name + ' recorded env names are not a subset of the inventory');
+      else if (inPlace ? !sameSet(row.env_names_before, liveEnv) : !row.env_names_before.every((n) => liveEnv.includes(n)))
+        add('LIVE_STATE_MISMATCH', row.function_name + ' recorded env names differ from the inventory');
     } else if (row.env_names_before_source === 'DRIFT_RECORD_20261111') {
       const drift = fs.readFileSync(path.join(REPO, 'docs/V368_CORE_ONLINE_DRIFT_20261111.md'), 'utf8');
       for (const name of row.env_names_before) {

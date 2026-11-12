@@ -1,6 +1,6 @@
 # V3 core：部署申请（拉模型，精确范围）
 
-> 2026-11-12 状态：下文保留历史申请说明，不能用于批准执行。当前机器申请已绑定新七包收据 `runtime24-writer-core-entry-candidates-pull-timer.json`（源码 `3ea0d89`，12,537 文件），授权位全 false。Core Timer 空消息兼容已重封，但新增 P8：入口要求 Node24 名称，与现有同名更新目标不匹配；当前不可部署。旧版“去 SCF 配 Message / 删除重建 Timer”指引撤回；保留现有触发器。见 [当前说明](V368_CORE_TIMER_COMPATIBILITY_20261112.md)。
+> 2026-11-12 当前状态：P8 已用显式 Core 原位身份/子调用绑定修复，从 a24470c5a8f688a48fbccc3228592ee4d887e094 重封七包（12,537 文件）。Stage A 125/125；实际封包入口回放通过；原环境 12 条记录、索引、ADMINONLY ACL、七函数配置键名和原 Timer 策略只读核验通过，线上代码输入身份一致。七个 Core 仍为 Node16，新候选未部署，密钥值未读取。当前申请绑定新原位收据及只读快照，授权全 false；下一步准备隔离平台资格验证，再谈 O1。下文旧申请细节作为历史保留，不能据此执行。见 [当前结果](V368_CORE_IN_PLACE_IDENTITY_20261112.md)。
 
 
 状态：**APPLICATION_ONLY_NOT_AUTHORIZED_NOT_APPLIED**。本文说明"要批准什么、批准前还缺什么"，不代表已获授权、已执行或已接入生产。授权位全为 `false`，云端写 / 调用 / 网络计数全为 `0`。

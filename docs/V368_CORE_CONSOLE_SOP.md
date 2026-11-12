@@ -2,7 +2,7 @@
 
 本文是**要动手做的清单**，不是设计说明。所有步骤都在部署**之前**完成；任何一步不成功就停，不要"先上了再补"。
 
-**2026-11-12 修正**：CloudBase 控制台只展示 `name/type/config`，没有已确认可用的 Message 编辑项。不要去 SCF default 命名空间找同名函数，也不要删除重建 Timer。旧封存包仍要求标记；当前源码增加 Core 专用空消息兼容，必须重新封包、核验并另行批准才可部署。详见[兼容说明](V368_CORE_TIMER_COMPATIBILITY_20261112.md)。
+**2026-11-12 当前进度**：操作人已初始化，代理已只读核验 12 条记录、索引、ACL、七函数变量键名和原触发器策略。不要重复执行创建/导入步骤。Core 空消息兼容与 P8 原位身份修复已重封，但仍待平台资格验证和单独批准。密钥值未读取。CloudBase 控制台没有已确认可用的 Message 编辑项，不去 SCF default 命名空间找同名函数，也不删除重建 Timer。详见[当前结果](V368_CORE_IN_PLACE_IDENTITY_20261112.md)。
 
 ## 顺序（不要调）
 
@@ -105,7 +105,7 @@ Core 新入口显式选用 `cloudbase-core-v1`，接受空串或旧标记。默�
 1. `listFunctions` / `getFunctionDetail`：环境变量**只看键名**（`***`），确认 7 个 `WRITER_*` 与 2 个业务 key 都在。
 2. `listFunctionTriggers`：确认 7 个触发器名字、cron 未变；不要求修改附加信息。
 3. 数据库：确认集合里有 12 条记录、索引字段顺序正确。
-4. 本机跑 `node scripts/verify-deployment-scope.js`。静态 PASS 不代表可部署；必须没有 `SEAL_PREDATES_HEAD` 和 `ENTRY_FUNCTION_NAME_MISMATCH`。当前 P8 名称不匹配阻塞尚未解决。
+4. 本机跑 `node scripts/verify-deployment-scope.js`。静态 PASS 不代表可部署；必须没有 `SEAL_PREDATES_HEAD` 和 `ENTRY_FUNCTION_NAME_MISMATCH`。新原位七包已消除这两个提示，平台资格仍未证明。
 5. **再确认一次**：事件结构必须恰好是 `Message / Time / TriggerName / Type` 四个键。文档说 Message 默认为空、触发器记录里没有附加信息，但真实事件样例还没在环境里验证过——此外还有 runtime 原位升级、来源元数据及自然重试稳定性等平台验收项。若平台会额外塞字段，候选仍会拒绝，届时需要先查清再动代码。
 
 ## 撤回初始化
