@@ -1,5 +1,7 @@
 # V3 core 平台资格验证与 runtime 路线更正（2026-11-12）
 
+> 执行后补记：本页原申请已获批并执行到创建工具失败，按规则 STOPPED；仅一个 ZIP 对象上传成功，新函数/Timer/函数调用均为 0。下文封存时“待批准/零写入”描述属于历史申请状态。当前只读诊断和补充方案见[创建通道补充申请](V368_CORE_PLATFORM_CREATE_REAPPLICATION_20261112.md)，未再次提交创建。
+
 ## 先更正生产路线
 
 [CloudBase UpdateFunctionConfiguration 官方接口](https://cloud.tencent.com/document/api/876/137946)（页面更新于 2026-11-10）明确说明 Runtime：“创建时指定，目前不支持修改”。[SCF 对应接口](https://cloud.tencent.com/document/product/583/18580)也给出相同限制。SDK 的公共 ICloudFunction 类型虽然含 runtime 字段，不能据此推断已有函数可以修改它。

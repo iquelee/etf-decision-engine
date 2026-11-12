@@ -27,3 +27,9 @@
 截至本文件生成，只做了本地代码和只读诊断，未提交新 CreateFunction。生产、旧探针与 Gen-1/Gen-2 未改；生产 runtime 直接更新仍受 P9 阻塞。
 
 原批准明定异常后停止，禁止重提。因此改通道后的第二次创建提交需要新的完整申请 SHA 及控制代码完整源码 SHA 单独批准，不能把“继续”解释为解除旧申请的次数限制。新控制代码与原封包源码分别绑定；封包的 SOURCE_IDENTITY 仍保持 eff3bf6，不能伪造为新控制代码提交。
+
+## 已封存的补充申请
+
+控制源码 `95aea86be734a5d87bd865b8c09132f917937d0f`；封包源码仍为 `eff3bf68632b89e22fc0f289758ca54e8b5dec04`，ZIP 不变。完整申请位于仓外 `core-platform-reapplication-95aea86-20261112/APPLICATION.json`，SHA256 `b2f383fa5628c832c876c4bf4a9ff0dca82139eadc82ee7d39e412e818f2fded`；定位收据为 `release/runtime24-core-platform-probe-reapplication-20261112.json`。
+
+Stage A 127/127、Stage E、Node24/22 新请求模型与离线申请校验通过。原停止账本的字节哈希绑定在新申请中；后续使用独立账本。新通道尚未云端执行，平台资格仍未证明。
