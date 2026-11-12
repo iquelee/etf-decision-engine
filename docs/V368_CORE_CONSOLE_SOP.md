@@ -105,7 +105,7 @@ Core 新入口显式选用 `cloudbase-core-v1`，接受空串或旧标记。默�
 1. `listFunctions` / `getFunctionDetail`：环境变量**只看键名**（`***`），确认 7 个 `WRITER_*` 与 2 个业务 key 都在。
 2. `listFunctionTriggers`：确认 7 个触发器名字、cron 未变；不要求修改附加信息。
 3. 数据库：确认集合里有 12 条记录、索引字段顺序正确。
-4. 本机跑 `node scripts/verify-deployment-scope.js`，应输出 `PASS` 且无 `SEAL_PREDATES_HEAD`。
+4. 本机跑 `node scripts/verify-deployment-scope.js`。静态 PASS 不代表可部署；必须没有 `SEAL_PREDATES_HEAD` 和 `ENTRY_FUNCTION_NAME_MISMATCH`。当前 P8 名称不匹配阻塞尚未解决。
 5. **再确认一次**：事件结构必须恰好是 `Message / Time / TriggerName / Type` 四个键。文档说 Message 默认为空、触发器记录里没有附加信息，但真实事件样例还没在环境里验证过——此外还有 runtime 原位升级、来源元数据及自然重试稳定性等平台验收项。若平台会额外塞字段，候选仍会拒绝，届时需要先查清再动代码。
 
 ## 撤回初始化

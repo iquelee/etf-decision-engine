@@ -40,6 +40,8 @@ function main() {
     ['adminGateway', 'extractFundamental', 'fetchDailyData', 'fetchFundamentalNews', 'fetchRealtimeData',
       'materializeIndicators', 'runDecisionEngine']);
   assert.strictEqual(scope.mode, 'PULL_DISPATCH');
+  assert.strictEqual(scope.timer_profile, 'cloudbase-core-v1');
+  assert(baseline.notes.some(n => n.code === 'ENTRY_FUNCTION_NAME_MISMATCH'), 'static PASS must expose the deployment blocker');
   assert.strictEqual(scope.creates.length, 0, 'pull mode creates no host');
   assert.strictEqual(scope.withdrawn[0].function_name, 'writerDispatchNode24');
   cases += 1;
@@ -97,6 +99,10 @@ function main() {
   cases += 1;
 
   // Keys and triggers are derived, never invented.
+  result = mutate(copy => { copy.timer_profile = 'marked-v1'; });
+  assert(codes(result).includes('TRIGGER_SET_MISMATCH'));cases += 1;
+  result = mutate(copy => { copy.prerequisites = copy.prerequisites.filter(p => p.id !== 'P8'); });
+  assert(codes(result).includes('SCOPE_SCHEMA_INVALID'));cases += 1;
   result = mutate((copy) => { copy.functions[1].keys_required.push('WRITER_EXTRA_KEY_HEX'); });
   assert(codes(result).includes('KEY_SET_MISMATCH'), 'an invented signing key must be rejected');
   cases += 1;

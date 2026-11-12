@@ -3,14 +3,14 @@
   "status": "APPLICATION_ONLY_NOT_AUTHORIZED_NOT_APPLIED",
   "scope": "V3_CORE_ONLY",
   "environment": "tradingview-etf-d0fa42yy57cbc11b",
-  "prepared_at": "2026-11-11",
+  "prepared_at": "2026-11-12",
   "mode": "PULL_DISPATCH",
-  "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
+  "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
   "receipt": {
-    "path": "release/runtime24-writer-core-entry-candidates-pull.json",
-    "sha256": "845890aa5d6785014a813b74ca0979df646745e8402d017c5ce2fc6f68b8f4a9"
+    "path": "release/runtime24-writer-core-entry-candidates-pull-timer.json",
+    "sha256": "fc4e9ecc6e12240bce6d17e53c665acc6154a4b2b291448209add290f6c86d2e"
   },
-  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-entry-21aa05d-20261111",
+  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-entry-3ea0d89-20261112",
   "authorization": {
     "code_upload": false,
     "runtime_change": false,
@@ -55,10 +55,10 @@
       "package": "fetchRealtimeDataNode24",
       "group": "data",
       "deploy_unit": "C",
-      "zip_sha256": "aed1772546b93f4bd3c61edae6ccb457765b7dae4765d8bc51c400140848db15",
-      "zip_bytes": 3904575,
+      "zip_sha256": "7128e511ae7931e89e20ea1dee3d4e2dbd1aabd928c4dfab14c692550d5c67bd",
+      "zip_bytes": 3904883,
       "file_count": 1812,
-      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
+      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -90,7 +90,7 @@
         {
           "name": "realtime-5min",
           "cron": "0 */5 9-15 * * 1-5 *",
-          "message": "writer-root-timer-v1"
+          "message": ""
         }
       ],
       "package_declared_triggers": 0,
@@ -101,10 +101,10 @@
       "package": "fetchDailyDataNode24",
       "group": "data",
       "deploy_unit": "A",
-      "zip_sha256": "df3247a63556721ccba4d57b70d321354f2380bd75dc3f96da2d935dc4cfde14",
-      "zip_bytes": 3830878,
+      "zip_sha256": "b9db99edba43bee71513e57433fed389918a715bb9a0497fe35494a0c7b02a07",
+      "zip_bytes": 3831186,
       "file_count": 1788,
-      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
+      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -144,7 +144,7 @@
         {
           "name": "dailyFetch-2200",
           "cron": "0 0 22 * * 1-5 *",
-          "message": "writer-root-timer-v1"
+          "message": ""
         }
       ],
       "package_declared_triggers": 0,
@@ -155,10 +155,10 @@
       "package": "materializeIndicatorsNode24",
       "group": "admin",
       "deploy_unit": "A",
-      "zip_sha256": "3ca958f3bddd5768eb2b8ed3c162a8a0aa1f57b732c6582b6667c7556110cff5",
-      "zip_bytes": 3868822,
+      "zip_sha256": "e3270ca0643509a86dd276f72c007a391b7c3046d2b392f058be869e0999e0f4",
+      "zip_bytes": 3869129,
       "file_count": 1806,
-      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
+      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -196,7 +196,7 @@
         {
           "name": "dailyPipeline-0800",
           "cron": "0 0 8 * * 1-5 *",
-          "message": "writer-root-timer-v1"
+          "message": ""
         }
       ],
       "package_declared_triggers": 0,
@@ -207,10 +207,10 @@
       "package": "runDecisionEngineNode24",
       "group": "admin",
       "deploy_unit": "A",
-      "zip_sha256": "539cd7b0d0155250d4fdd7cc71c93d10feb53f3ae0c20ccebacff93fe48a2e04",
-      "zip_bytes": 3941167,
+      "zip_sha256": "96596eebeedef2b740ad5c135fc2279cf97a72f14f731b80289c0324a2ab2e48",
+      "zip_bytes": 3941474,
       "file_count": 1814,
-      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
+      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -244,10 +244,10 @@
       "package": "adminGatewayNode24",
       "group": "admin",
       "deploy_unit": "B",
-      "zip_sha256": "8cbb6c493fa343838e1e94fb0405a2443c9c9c526595c0486d3f4c70478e4ab0",
-      "zip_bytes": 3951082,
+      "zip_sha256": "110996ec389813638cf57d50ea336cb1aee005d263f9293132eda61facac0290",
+      "zip_bytes": 3951389,
       "file_count": 1823,
-      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
+      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -293,10 +293,10 @@
       "package": "extractFundamentalNode24",
       "group": "data",
       "deploy_unit": "D",
-      "zip_sha256": "9c76a9fac379dd221c46a7756c04d7249bc92545484e23d0adced1102e1d05ac",
-      "zip_bytes": 3657144,
+      "zip_sha256": "82a35931aae89d2f095766921aead3c2a89bd07b2ac35a6d5025f8a985669aae",
+      "zip_bytes": 3657452,
       "file_count": 1747,
-      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
+      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -336,12 +336,12 @@
         {
           "name": "newsExtract-1640",
           "cron": "0 40 16 * * 1-5 *",
-          "message": "writer-root-timer-v1"
+          "message": ""
         },
         {
           "name": "intelExtract-30min",
           "cron": "0 5,35 8-22 * * * *",
-          "message": "writer-root-timer-v1"
+          "message": ""
         }
       ],
       "package_declared_triggers": 0,
@@ -352,10 +352,10 @@
       "package": "fetchFundamentalNewsNode24",
       "group": "data",
       "deploy_unit": "D",
-      "zip_sha256": "abe41abbfc27acc47dd3c0e16f295f184e674f9e2b2e5d7cb65c4506d01225e9",
-      "zip_bytes": 3655906,
+      "zip_sha256": "a8be03275d584220cc9aae5c9f70b869b6ee9a82d82c0a3283ca911e8e79b495",
+      "zip_bytes": 3656212,
       "file_count": 1747,
-      "source_commit": "21aa05db89fef1e95c49c823f76b3f6c69de6e8d",
+      "source_commit": "3ea0d892b3dcfc391d837cd2129f08a8468cf66e",
       "runtime_before": "Nodejs16.13",
       "runtime_after": "Nodejs24.11",
       "handler": "index.main",
@@ -391,12 +391,12 @@
         {
           "name": "newsFetch-1630",
           "cron": "0 30 16 * * 1-5 *",
-          "message": "writer-root-timer-v1"
+          "message": ""
         },
         {
           "name": "intelFetch-30min",
           "cron": "0 0,30 8-22 * * * *",
-          "message": "writer-root-timer-v1"
+          "message": ""
         }
       ],
       "package_declared_triggers": 0,
@@ -471,14 +471,14 @@
     {
       "id": "P3",
       "blocking": true,
-      "title": "timer additional message writer-root-timer-v1, set in the console",
-      "evidence": "SCF documents Message as an optional additional argument that defaults to empty, and the live trigger records carry no such argument; writer-timer-identity requires exactly that value and exactly four event keys, so deploying without it denies every tick silently",
+      "title": "preserve existing Core timers; qualify trusted CloudBase empty Message events",
+      "evidence": "CloudBase historical logger example has empty Message. Operator UI shows name/type/config only. Core profile accepts empty or reviewed marker; actual Node24 event/source/retry behavior remains NOT_PROVEN.",
       "affects": [
         "A",
         "C",
         "D"
       ],
-      "tooling": "the MCP createFunctionTrigger accepts only name/type/config and cannot set the message; this must be done in the console"
+      "tooling": "read-only census; no timer modification, deletion or recreation"
     },
     {
       "id": "P4",
@@ -507,6 +507,18 @@
       "affects": [
         "A",
         "B",
+        "D"
+      ]
+    },
+    {
+      "id": "P8",
+      "blocking": true,
+      "title": "resolve existing function names versus Node24 entry targets",
+      "evidence": "Offline actual-name contexts reject all seven entries before storage. Bootstrap and child RPC targets use Node24 names, while the application updates existing producer names. See EXISTING_NAME_CHECK.json.",
+      "affects": [
+        "A",
+        "B",
+        "C",
         "D"
       ]
     }
@@ -671,13 +683,14 @@
   "rollback": {
     "code": "restore the captured 16.13 zip for the same function name",
     "runtime": "restore Nodejs16.13 together with the code, never the code alone",
-    "timer": "restore the previous trigger message and cron",
+    "timer": "preserve existing timer names, cron and messages; no timer writes requested",
     "keys": "remove only the WRITER_* variables added by this application",
     "data": "no journal record is deleted; a control left in HOLD needs the frozen disposition procedure",
     "retain_both": "keep the previous zip until one natural occurrence passes",
-    "queue": "restore the previous trigger and delete only the four dispatch-queue:control:<target> records; never delete jobs"
+    "queue": "no automatic deletion; inspect actual use and request a scoped rollback separately"
   },
   "not_proven": [
+    "BLOCKER: existing function names differ from sealed Node24 runtime identities and child RPC targets; do not deploy these packages in place",
     "platform acceptance of a Nodejs24.11 update on these seven names",
     "the exact event key set delivered by the platform timer (the Message default is documented as empty, the trigger records carry no additional argument)",
     "gateway authentication forwarding, CORS and cache policy for the new admin routes",
@@ -692,10 +705,10 @@
     "network_calls": 0
   },
   "timer_confirmation": {
-    "checked_at": "2026-11-11",
-    "method": "listFunctionTriggers plus SCF timer event documentation",
+    "checked_at": "2026-11-12",
+    "method": "operator screenshots and CloudBase official historical logger example; no actual Node24 event proof",
     "message_default": "EMPTY",
-    "console_required": true,
+    "console_required": false,
     "mcp_can_set_message": false,
     "trigger_census": [
       {
@@ -708,6 +721,9 @@
         "trigger": "dailyFetch-2200",
         "cron": "0 0 22 * * 1-5 *"
       }
-    ]
-  }
+    ],
+    "profile": "cloudbase-core-v1"
+  },
+  "timer_profile": "cloudbase-core-v1",
+  "current_blocker": "P8_EXISTING_NAME_MISMATCH_NOT_DEPLOYABLE"
 }

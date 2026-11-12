@@ -109,6 +109,14 @@ function verify(options = {}) {
   // 3. 逐包身份与配置。
   const byTarget = new Map(receipt.packages.map((p) => [p.target, p]));
   const boot = require(path.join(REPO, 'release/writer-worker-bootstrap'));
+  const nameMismatches = scope.functions.filter(row => boot.plans[row.function_name] &&
+    boot.plans[row.function_name].target !== row.function_name);
+  if (nameMismatches.length) {
+    notes.push({code: 'ENTRY_FUNCTION_NAME_MISMATCH', detail: 'NOT DEPLOYABLE in place: ' + nameMismatches.map(row =>
+      row.function_name + ' requires ' + boot.plans[row.function_name].target).join(', ')});
+    if (scope.receipt.path.endsWith('-pull-timer.json') && !scope.prerequisites.some(p => p.id === 'P8' && p.blocking === true))
+      add('SCOPE_SCHEMA_INVALID', 'the unresolved entry name mismatch must carry blocking P8');
+  }
   const { policies } = require(path.join(REPO, 'release/writer-timer-identity'));
   const liveSix = readJson(path.join(REPO, 'release/runtime24-writer-six-inventory.json'));
   const liveCore = readJson(path.join(REPO, 'release/runtime24-writer-inventory.json'));
