@@ -13,6 +13,12 @@
 
 这一版改成**拉模型**：每个数据 writer 在自己的定时器上先取自己的队列。**宿主不再需要**，异步通道也不再是前置条件。代价只有一个：手动刷新从"立刻执行"变成"最迟下一个 tick"。
 
+## 结论先说：先补 P3，再谈上线
+
+只读确认已经做完了：**SCF 定时事件的 `Message` 默认是空串**，而候选入口强制要求它等于 `writer-root-timer-v1`，且事件必须恰好只有 `Message / Time / TriggerName / Type` 四个键。现有触发器都没配附加信息，所以**现在部署任何单元，结果都是每个 tick 静默拒绝，不报错、不执行**。详见[定时器 Message 确认](V368_CORE_TIMER_MESSAGE_20261111.md)。
+
+附加信息只能在控制台配——现有 MCP 的 `createFunctionTrigger` 没有 message 参数。这件事必须先做。
+
 ## 一、七个函数：改什么
 
 全部从 `Nodejs16.13` 换到 `Nodejs24.11`，`index.main`，内存 256MB，超时不变。
@@ -44,14 +50,14 @@
 | --- | --- | --- | --- |
 | P1 | 集合 `writer_admission_journal_v1`、7 条生产者控制记录、**4 条按目标的队列控制记录** | `writer-admission.validate` 要求完整字段；`writer-local-root` 只接受 `ACTIVE`/`owner=new`/无在途；缺队列控制时每次 tick 回 `QUEUE_UNAVAILABLE` | 定时器照常触发但业务不执行，或派发永远取不到任务 |
 | P2 | 7 个生产者签名密钥 | 每个生产者固定一个 `WRITER_*_SIGNING_KEY_HEX` | 在 SDK init 之前 fail-closed |
-| P3 | 触发器 Message 改为 `writer-root-timer-v1` | `writer-timer-identity` 断言 Type、Message、逐字 cron | 定时器触发被拒，等同停摆 |
+| P3 | **在控制台给 7 个定时器配"附加信息" `writer-root-timer-v1`**（MCP 无此参数） | SCF 文档：Message 默认为空；候选断言 `Message === 'writer-root-timer-v1'`，且事件必须恰好四个键 | 每个 tick 静默拒绝，**不报错也不执行** |
 | P4 | `rollout:adminGateway` 为 `OPEN` | 登录与所有 `POST /api/admin/*` 都算变更 | **登录直接 503** |
 | P5 | 重新供两个密钥值 | 配置更新整表替换，捕获值全程脱敏 | 抓取与抽取在运行时缺 key |
 | P7 | 迁移期间旧后台的调用路径 | 旧后台 4 个数据函数 + `runDecisionEngine` 全是直接调用，且触发是 fire-and-forget | 回归会伪装成成功 |
 
 **P6（异步通道）已列入"不需要"**：拉模型不发任何东西，定时器就是异步边。封存 SDK 不需要 async 参数，也不需要 CAM 凭据。
 
-P3 有一个未证明项：**线上触发器的 Message 从未被记录过**。若本来就对，就不需要改；若不对，改 Message 本身也是一次配置写。执行前必须先只读读一次。
+P3 已经只读核实：触发器记录里只有 cron、没有附加信息；SCF 文档说 Message 默认空。所以这不是"可能要改"，是**必须配**。
 
 ## 四、一条索引（新的硬前置）
 
@@ -96,7 +102,7 @@ job_id                                   →  范围与排序
 ## 八、没证明的
 
 - 平台是否接受在这七个名字上做 `Nodejs24.11` 的更新。
-- 线上触发器的实际 Message。
+- 线上触发器事件的真实字段集（文档说 Message 默认空，触发器记录里没有附加信息；事件是否恰好四键仍未在真实环境验证）。
 - 新后台路由的网关鉴权转发、CORS 与缓存策略。
 - 拉模型路径的真实 SDK 传输与真实数据库事务（本批全是内存模型）。
 - 同一目标两个实例同时 tick 的竞争（keyset 游标 + 控制记录栅栏应当挡住，未实测）。

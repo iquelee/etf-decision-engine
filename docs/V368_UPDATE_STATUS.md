@@ -52,6 +52,8 @@
 
 11-11 拉模型重封：从`21aa05db89fe`重封八包，收据`release/runtime24-writer-core-entry-candidates-pull.json`（RDE 1814/3,941,167、物化1806/3,868,822、后台1823/3,951,082、日线1788/3,830,878、实时1812/3,904,575、新闻1747/3,655,906、抽取1747/3,657,144、宿主1719/3,554,754，共14,256文件）；八个`index.js`真实加载，`cloud_mutations:0`，旧`7a3f477`推模型收据原样保留。部署申请整篇改写为拉模型：**宿主从新建项撤销**（包留作对照）、P6异步通道列入"不需要"、前置变成六条（新增4条按目标的队列控制记录）、新增硬前置**索引`dispatch_pull_discovery`**`{kind,environment,scope,state,target,job_id}`（字段由`discoverKeys`导出、校验器逐字比对、代码不自动建）、单元变四个（C/A/B/D）、选项改为"先C后A+B"。`verify-deployment-scope` 65项/32例全过且不再有`SEAL_PREDATES_HEAD`。
 
+11-11 定时器Message只读确认：`listFunctionTriggers`显示实时/日线各只有一个timer、无15:30，与既有口径冲突一致；SCF文档明确**`Message`是可选附加信息、默认为空**，而候选`writer-timer-identity`要求`Message==='writer-root-timer-v1'`且事件恰好四键。结论：**现在部署任何单元都是每个tick静默拒绝（不报错不执行）**，金丝雀不能上。出路只有控制台配"附加信息"——**MCP的`createFunctionTrigger`只有name/type/config，没有message参数，这件事我做不了**。已把P3升级为"控制台必配"并写进申请顶部警示。见[定时器Message确认](V368_CORE_TIMER_MESSAGE_20261111.md)。未部署、未调用、未改配置。
+
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 
 11-03 当前线上补充：完整配置复核发现Gen1于11:02:41已有本聊天以外的代码变化，仍为Node16/SDK2.11；已下载1632文件，记录物理指纹和部分F3源码对应，四个common差异及无嵌入源码身份的限制单独保留，见[实际基线观察](V368_GEN1_RUNTIME_BASELINE_OBSERVATION.md)。本轮未写云资源，新隔离申请采用重新读取的当前17函数基线，不能把D-026旧快照称为当前代码。旧5/282/6条fixture逐文档保持。

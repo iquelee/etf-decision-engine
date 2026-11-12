@@ -80,6 +80,7 @@
 - **签名密钥不是一个，是七个。** 每个生产者都有自己的 `WRITER_*_SIGNING_KEY_HEX`；`adminGateway` 另需新闻、抽取两个密钥，但那两个只影响 `/reconcile`，缺则 503。
 - **迁移期没有兼容调用方。** 旧后台直接调四个数据函数且是 fire-and-forget，被拒仍回"已触发"；新后台把四个都改成入队，由各 writer 在下一个 tick 自己取。任何单元单独上线都会带来已登记的回归。
 - **包内 `config.json` 的 `triggers` 是空数组。** 按该配置部署会删掉现有定时器；保留调度必须显式重建触发器并把 Message 设为 `writer-root-timer-v1`。
+- **附加信息只能在控制台配。** SCF 的 `Message` 默认空串，候选却要求 `writer-root-timer-v1` 且事件恰好四键；MCP 的 `createFunctionTrigger` 没有 message 参数。不配就部署 = 每个 tick 静默拒绝。见[定时器 Message 确认](V368_CORE_TIMER_MESSAGE_20261111.md)。
 - **拉模型已重封，宿主已撤销。** 收据 `runtime24-writer-core-entry-candidates-pull.json`（`21aa05db89fe`，八个包 14,256 文件）；`writerDispatchNode24` 不再作为新建项，只保留包做对照。见[拉模型派发](V368_CORE_PULL_DISPATCH.md)。
 - **异步通道不是"平台没有"，而是"我们发不出、也收不回"。** 平台支持 `Invoke` + `invokeType=Event`，但封存 SDK 无该参数、管理面也无，且五个生产者没有完成摘要。见[异步通道核验](V368_CORE_ASYNC_CHANNEL_VERIFICATION.md)。
 - **拉模型已经把宿主摘出关键路径。** 四个数据生产者在自己的定时器上先排空本目标队列，再决定是否跑当次定时执行；代码已落地、未重封。见[拉模型派发](V368_CORE_PULL_DISPATCH.md)。

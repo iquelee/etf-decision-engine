@@ -471,13 +471,14 @@
     {
       "id": "P3",
       "blocking": true,
-      "title": "timer message writer-root-timer-v1",
-      "evidence": "writer-timer-identity asserts Type Timer, Message writer-root-timer-v1 and the exact reviewed cron",
+      "title": "timer additional message writer-root-timer-v1, set in the console",
+      "evidence": "SCF documents Message as an optional additional argument that defaults to empty, and the live trigger records carry no such argument; writer-timer-identity requires exactly that value and exactly four event keys, so deploying without it denies every tick silently",
       "affects": [
         "A",
         "C",
         "D"
-      ]
+      ],
+      "tooling": "the MCP createFunctionTrigger accepts only name/type/config and cannot set the message; this must be done in the console"
     },
     {
       "id": "P4",
@@ -678,7 +679,7 @@
   },
   "not_proven": [
     "platform acceptance of a Nodejs24.11 update on these seven names",
-    "the live trigger Message value, never captured",
+    "the exact event key set delivered by the platform timer (the Message default is documented as empty, the trigger records carry no additional argument)",
     "gateway authentication forwarding, CORS and cache policy for the new admin routes",
     "the real SDK transport and real database transactions for the pull path",
     "two instances of the same target ticking concurrently",
@@ -689,5 +690,24 @@
     "cloud_mutations": 0,
     "cloud_invocations": 0,
     "network_calls": 0
+  },
+  "timer_confirmation": {
+    "checked_at": "2026-11-11",
+    "method": "listFunctionTriggers plus SCF timer event documentation",
+    "message_default": "EMPTY",
+    "console_required": true,
+    "mcp_can_set_message": false,
+    "trigger_census": [
+      {
+        "function": "fetchRealtimeData",
+        "trigger": "realtime-5min",
+        "cron": "0 */5 9-15 * * 1-5 *"
+      },
+      {
+        "function": "fetchDailyData",
+        "trigger": "dailyFetch-2200",
+        "cron": "0 0 22 * * 1-5 *"
+      }
+    ]
   }
 }
