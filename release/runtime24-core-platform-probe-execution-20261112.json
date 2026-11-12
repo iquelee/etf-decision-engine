@@ -1,0 +1,48 @@
+{
+  "status": "STOPPED_AFTER_CREATE_TOOL_REJECTION",
+  "application_sha256": "3d64c494fc03192f044d1fe2938d4da1d88411180fe0b05d998606733a0afcd0",
+  "payload_source_commit": "eff3bf68632b89e22fc0f289758ca54e8b5dec04",
+  "zip_sha256": "c8890a73682116556fa28a63dbf9c1d5f67ffa0c067302bc47ed32dd004cc017",
+  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-platform-probe-eff3bf6-20261112",
+  "approval_consumed_for_original_attempt": true,
+  "upload": {
+    "status": "UPLOADED",
+    "http_status": 200,
+    "zip_sha256": "c8890a73682116556fa28a63dbf9c1d5f67ffa0c067302bc47ed32dd004cc017",
+    "zip_bytes": 3530407,
+    "bucket": "7472-tradingview-etf-d0fa42yy57cbc11b",
+    "region": "ap-shanghai",
+    "key": "fnzip-upload/1794453175-55c671a765e3a99a/writerCorePlatformProbe20261112.zip"
+  },
+  "create_result": {
+    "success": false,
+    "message": "不支持的运行时环境: \"Nodejs24.11\"\n\n支持的运行时:\n  Nodejs: Nodejs22.21, Nodejs20.19, Nodejs18.15, Nodejs16.13, Nodejs14.18, Nodejs12.16, Nodejs10.15, Nodejs8.9\n  Python: Python3.10, Python3.9, Python3.7, Python3.6, Python2.7\n  Php: Php8.0, Php7.4, Php7.2\n  Java: Java8, Java11\n  Golang: Golang1\n\n📦 CloudBase MCP v2.37.6\n如果问题出在本仓库的 MCP、skill 或 CLI，请按贡献指南提 Pull Request：\nhttps://cnb.cool/tencent/cloud/cloudbase/CloudBase-AI-ToolKit/-/blob/main/CONTRIBUTING.md\n如果是云平台、权限或账号问题，请打开 issue 页面自行填写。不要把环境 ID 或密钥写进去：\nhttps://cnb.cool/tencent/cloud/cloudbase/community/-/issues/new",
+    "tool_reported_version": "2.37.6"
+  },
+  "outcome": {
+    "uploaded_objects": 1,
+    "new_functions": 0,
+    "new_timers": 0,
+    "function_invocations": 0,
+    "runtime_update_attempts": 0,
+    "async_configurations": 0,
+    "schedule_configurations": 0,
+    "cleanup": false,
+    "existing_function_metadata_unchanged": true,
+    "platform_qualification": "NOT_PROVEN"
+  },
+  "function_count_after": 22,
+  "function_absent": true,
+  "original_steps_consumed": [
+    "code_upload",
+    "create_function"
+  ],
+  "cloud_mutations_confirmed": {
+    "code_uploads": 1,
+    "created_functions": 0,
+    "created_timers": 0
+  },
+  "cloud_function_invocations": 0,
+  "retry_or_cleanup": false,
+  "production_and_old_probe_metadata_unchanged": true
+}

@@ -1,6 +1,6 @@
 # V3.6.8 工程候选更新记录
 
-> 2026-11-12 最新更正：P8 本地修复和七包封存/只读核验保持；现已从 CloudBase 官方更新接口确认 Runtime 创建后不支持修改，原“同名零新建直接升级 runtime”申请不可执行，P9 阻塞。当前准备新的隔离 Node24 元数据探针，不修改 runtime、不触及生产或旧探针；所有云端动作仍需精确范围单独批准。见 [当前平台路线](V368_CORE_PLATFORM_QUALIFICATION_20261112.md)。
+> 2026-11-12 最新状态：原隔离申请已获批执行，但创建工具以“不支持 Nodejs24.11”（MCP v2.37.6）返回失败；按原规则停止。仅上传一个 ZIP 对象成功，新函数/Timer/函数调用均为 0，22 个既有函数元数据未变。原 STOPPED 账本保留，生产直接 runtime 升级仍受 P9 阻塞。当前仅本地准备原生 CloudBase CreateFunction 补充申请，复用同一 ZIP/对象，不再上传；尚未提交第二次创建，需新的精确批准。见 [补充方案](V368_CORE_PLATFORM_CREATE_REAPPLICATION_20261112.md)。
 
 
 2026-11-10 当前范围：owner明确本次只升级V3 core，Gen1/Gen2代码和功能不调整。此前九writer/六包/Claude交接中的两个shadow目标退出当前升级，历史证据保留；已停止新启动的Gen2 SDK离线回放，当前打包入口只允许Core。详见[V3 core范围](V368_V3_CORE_SCOPE.md)。用户未转交Claude，仍由Codex继续；下文为此前历史状态。
