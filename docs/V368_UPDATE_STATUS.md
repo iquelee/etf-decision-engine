@@ -54,6 +54,8 @@
 
 11-11 定时器Message只读确认：`listFunctionTriggers`显示实时/日线各只有一个timer、无15:30，与既有口径冲突一致；SCF文档明确**`Message`是可选附加信息、默认为空**，而候选`writer-timer-identity`要求`Message==='writer-root-timer-v1'`且事件恰好四键。结论：**现在部署任何单元都是每个tick静默拒绝（不报错不执行）**，金丝雀不能上。出路只有控制台配"附加信息"——**MCP的`createFunctionTrigger`只有name/type/config，没有message参数，这件事我做不了**。已把P3升级为"控制台必配"并写进申请顶部警示。见[定时器Message确认](V368_CORE_TIMER_MESSAGE_20261111.md)。未部署、未调用、未改配置。
 
+11-12 控制台SOP：新增`scripts/render-console-bootstrap.js`（离线只读，用模块自己的`encode`算出7条生产者控制+4条队列控制+rollout+索引，主键与payload逐字可回读，`tests/writer-console-bootstrap.test.js` 16例验证）与`docs/V368_CORE_CONSOLE_SOP.md`（顺序：建集合→写12条记录→建索引→配7密钥→配7触发器附加信息→只读核验→才允许部署）。SOP明确：密钥由操作人本机生成、不进对话/仓库/日志；改配置是整表替换，`FRED_API_KEY`/`DEEPSEEK_API_KEY`必须同时重供；触发器只能删后同名同cron重建时须放非交易时段；事件恰好四键仍是唯一未验证项。不部署、不调用、不改配置。
+
 以下为2026-11-03及此前历史记录。保留主分支：`codex/v3-core-convergence`。
 
 11-03 当前线上补充：完整配置复核发现Gen1于11:02:41已有本聊天以外的代码变化，仍为Node16/SDK2.11；已下载1632文件，记录物理指纹和部分F3源码对应，四个common差异及无嵌入源码身份的限制单独保留，见[实际基线观察](V368_GEN1_RUNTIME_BASELINE_OBSERVATION.md)。本轮未写云资源，新隔离申请采用重新读取的当前17函数基线，不能把D-026旧快照称为当前代码。旧5/282/6条fixture逐文档保持。

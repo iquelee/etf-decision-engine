@@ -17,7 +17,7 @@
 
 只读确认已经做完了：**SCF 定时事件的 `Message` 默认是空串**，而候选入口强制要求它等于 `writer-root-timer-v1`，且事件必须恰好只有 `Message / Time / TriggerName / Type` 四个键。现有触发器都没配附加信息，所以**现在部署任何单元，结果都是每个 tick 静默拒绝，不报错、不执行**。详见[定时器 Message 确认](V368_CORE_TIMER_MESSAGE_20261111.md)。
 
-附加信息只能在控制台配——现有 MCP 的 `createFunctionTrigger` 没有 message 参数。这件事必须先做。
+附加信息只能在控制台配——现有 MCP 的 `createFunctionTrigger` 没有 message 参数。这件事必须先做，连同集合、控制记录、索引和密钥一起，按[控制台初始化 SOP](V368_CORE_CONSOLE_SOP.md) 的顺序执行。
 
 ## 一、七个函数：改什么
 
