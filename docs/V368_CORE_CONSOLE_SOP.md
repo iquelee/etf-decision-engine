@@ -2,12 +2,12 @@
 
 本文是**要动手做的清单**，不是设计说明。所有步骤都在部署**之前**完成；任何一步不成功就停，不要"先上了再补"。
 
-**先决事实**：SCF 定时事件的 `Message` 默认是空串，而候选入口要求它等于 `writer-root-timer-v1`。不配附加信息就部署，结果是每个 tick 静默拒绝、不报错不执行。详见[定时器 Message 确认](V368_CORE_TIMER_MESSAGE_20261111.md)。
+**2026-11-12 修正**：CloudBase 控制台只展示 `name/type/config`，没有已确认可用的 Message 编辑项。不要去 SCF default 命名空间找同名函数，也不要删除重建 Timer。旧封存包仍要求标记；当前源码增加 Core 专用空消息兼容，必须重新封包、核验并另行批准才可部署。详见[兼容说明](V368_CORE_TIMER_COMPATIBILITY_20261112.md)。
 
 ## 顺序（不要调）
 
 ```text
-生成清单 → 建集合 → 写 12 条记录 → 建索引 → 配 7 个密钥 → 配 7 个触发器附加信息 → 只读核验 → 才允许部署
+生成清单 → 建集合 → 写 12 条记录 → 建索引 → 配 7 个密钥 → 保留现有触发器 → 只读核验 → 新候选重封与平台验证 → 单独申请部署
 ```
 
 ## Step 0 · 生成清单
@@ -92,32 +92,26 @@ WRITER_EXTRACT_SIGNING_KEY_HEX
 - 改函数配置是**整张环境变量表替换**，所以原有两个值也要同时重新供：`FRED_API_KEY`（日线）、`DEEPSEEK_API_KEY`（抽取）。这两个值我们只有键名、没有值。
 - 不要开 `revealEnvValues` 去读旧值。
 
-## Step 5 · 配 7 个定时器的附加信息
+## Step 5 · 保留 7 个现有定时器
 
-SCF 控制台 → 函数服务 → 地域 `ap-shanghai` → 搜函数名 → 触发管理 → 定时触发器 → **附加信息**（不同版本界面可能叫"备注"或"自定义消息"）：
-
-```text
-writer-root-timer-v1
-```
+只读确认原有名称和 cron，与 `writer-timer-identity.policies` 一致。不要增添猜测的 `message` / `CustomArgument` 字段，不删除、不重建、不保存触发器编辑。
 
 七个：`dailyFetch-2200`、`realtime-5min`、`newsFetch-1630`、`intelFetch-30min`、`newsExtract-1640`、`intelExtract-30min`、`dailyPipeline-0800`。
 
-- 名称和 cron **一个字都不要改**（改动会破坏 `writer-timer-identity` 的固定策略）。
-- 如果控制台不支持编辑现有触发器，就删除后**用同名同 cron 重建**，并把这次操作放在非交易时段——中间会有一个短暂空窗。
-- 现有 MCP 的 `createFunctionTrigger` 只有 `name/type/config`，**没有 message 参数**，所以这一步只能走控制台或带该参数的 API。
+Core 新入口显式选用 `cloudbase-core-v1`，接受空串或旧标记。默认适配器和 Gen-1/Gen-2 契约不变。真实平台事件仍需独立验证；历史封存包不具备此兼容，不能直接上线。
 
 ## Step 6 · 只读核验（做完才能谈部署）
 
 1. `listFunctions` / `getFunctionDetail`：环境变量**只看键名**（`***`），确认 7 个 `WRITER_*` 与 2 个业务 key 都在。
-2. `listFunctionTriggers`：确认 7 个触发器名字、cron 未变，附加信息为 `writer-root-timer-v1`。
+2. `listFunctionTriggers`：确认 7 个触发器名字、cron 未变；不要求修改附加信息。
 3. 数据库：确认集合里有 12 条记录、索引字段顺序正确。
 4. 本机跑 `node scripts/verify-deployment-scope.js`，应输出 `PASS` 且无 `SEAL_PREDATES_HEAD`。
-5. **再确认一次**：事件结构必须恰好是 `Message / Time / TriggerName / Type` 四个键。文档说 Message 默认为空、触发器记录里没有附加信息，但真实事件样例还没在环境里验证过——这是唯一剩下的未知项。若平台会额外塞字段，候选仍会拒绝，届时需要先查清再动代码。
+5. **再确认一次**：事件结构必须恰好是 `Message / Time / TriggerName / Type` 四个键。文档说 Message 默认为空、触发器记录里没有附加信息，但真实事件样例还没在环境里验证过——此外还有 runtime 原位升级、来源元数据及自然重试稳定性等平台验收项。若平台会额外塞字段，候选仍会拒绝，届时需要先查清再动代码。
 
-## 回滚（只针对本 SOP）
+## 撤回初始化
 
-删掉 12 条记录、`dispatch_pull_discovery` 索引、本次新增的 `WRITER_*` 变量，把 7 个触发器的附加信息清空；**集合本身和其他函数不动**。密钥值不需要"回滚"——只要重新部署不再带它们，旧函数不会读。
+不自动清理已导入记录、索引或密钥。先只读检查是否出现真实使用或新回执，再为具体撤回范围单独申请；不要按旧版 SOP 批量删除。Timer 本次未修改，无需“清空附加信息”。
 
 ## 明确不做的事
 
-本 SOP **不部署任何代码包、不切换 runtime、不调用任何函数、不改 IAM、不动 Gen-1/Gen-2**。这些都留在部署申请里，等 P1/P2/P3 全部就位、且你单独点头之后才做。
+本 SOP **不部署任何代码包、不切换 runtime、不调用任何函数、不改 IAM、不动 Gen-1/Gen-2**。这些都留在部署申请里，等初始化只读核验、新候选重封与平台验证完成、且你单独批准之后才做。

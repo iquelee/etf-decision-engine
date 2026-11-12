@@ -12,6 +12,10 @@ const policies = Object.freeze({
   extractFundamental: Object.freeze({'newsExtract-1640': '0 40 16 * * 1-5 *', 'intelExtract-30min': '0 5,35 8-22 * * * *'})
 });
 const message = 'writer-root-timer-v1';
+// Explicit opt-in: CloudBase documents empty Message events. Never apply this
+// profile to the historical Gen adapters or infer trust from event fields.
+const coreProducers = Object.freeze(['fetchDailyData', 'materializeIndicators', 'fetchRealtimeData',
+  'fetchFundamentalNews', 'extractFundamental']);
 // Observed SCF ListTriggers on 2026-11-03: Gen2 runs in explicit REPLAY mode.
 // Its actual entry parses Message as JSON. Preserve that business contract;
 // never replace it with a generic marker or silently change REPLAY to LIVE.
@@ -32,10 +36,15 @@ function matches(cron, time) {
     assert(/^\d+$/.test(part), 'unreviewed cron syntax');return values[i] === Number(part);
   }));
 }
-function createTimerIdentity({environment, producer, target, owner = 'new', runtimeIdentity}) {
+function createTimerIdentity({environment, producer, target, owner = 'new', runtimeIdentity, profile = 'marked-v1'}) {
   assert(typeof environment === 'string' && environment.length && Object.hasOwn(policies, producer));
   assert(typeof target === 'string' && target.length && ['old', 'new'].includes(owner));
   assert.strictEqual(typeof runtimeIdentity, 'function');
+  assert(['marked-v1', 'cloudbase-core-v1'].includes(profile), 'unknown timer profile');
+  if (profile === 'cloudbase-core-v1') {
+    assert(coreProducers.includes(producer) && owner === 'new' &&
+      environment === require('./writer-journal-cloudbase').productionNamespace.environment, 'Core timer profile scope required');
+  }
   return async (event, context) => {
     const runtime = await runtimeIdentity(context);
     assert(runtime && runtime.environment === environment && runtime.function_name === target &&
@@ -43,7 +52,8 @@ function createTimerIdentity({environment, producer, target, owner = 'new', runt
     assert(event && typeof event === 'object' && !Array.isArray(event));const e = {...event};
     for (const key of ['tcbContext', 'userInfo']) if (Object.hasOwn(e, key)) {assert.deepStrictEqual(e[key], {});delete e[key];}
     assert.deepStrictEqual(Object.keys(e).sort(), ['Message', 'Time', 'TriggerName', 'Type']);
-    assert(e.Type === 'Timer' && e.Message === messageFor(producer) && Object.hasOwn(policies[producer], e.TriggerName));
+    const acceptedMessage = e.Message === messageFor(producer) || (profile === 'cloudbase-core-v1' && e.Message === '');
+    assert(e.Type === 'Timer' && acceptedMessage && Object.hasOwn(policies[producer], e.TriggerName));
     assert(typeof e.Time === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.000)?Z$/.test(e.Time));
     const time = new Date(e.Time), scheduled = time.toISOString();
     assert.strictEqual(scheduled.replace('.000Z', 'Z'), e.Time.replace('.000Z', 'Z'), 'invalid timer date');
@@ -51,4 +61,4 @@ function createTimerIdentity({environment, producer, target, owner = 'new', runt
     return {request_id: scheduledRequest({environment, producer, trigger_name: e.TriggerName, scheduled_for: scheduled}), business: e};
   };
 }
-module.exports = {createTimerIdentity, policies, message, messageFor};
+module.exports = {createTimerIdentity, policies, message, messageFor, coreProducers};

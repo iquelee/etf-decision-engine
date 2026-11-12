@@ -1,5 +1,8 @@
 # V3.6.8 工程候选更新记录
 
+> 2026-11-12 状态：下文为历史封存/申请事实。Core Timer 空消息兼容已修改源码，旧包不能代表当前源码，必须重新封存后才能进入部署申请。旧版“去 SCF 配 Message / 删除重建 Timer”指引撤回；保留现有触发器。见 [当前说明](V368_CORE_TIMER_COMPATIBILITY_20261112.md)。
+
+
 2026-11-10 当前范围：owner明确本次只升级V3 core，Gen1/Gen2代码和功能不调整。此前九writer/六包/Claude交接中的两个shadow目标退出当前升级，历史证据保留；已停止新启动的Gen2 SDK离线回放，当前打包入口只允许Core。详见[V3 core范围](V368_V3_CORE_SCOPE.md)。用户未转交Claude，仍由Codex继续；下文为此前历史状态。
 
 11-10 Core进展：已从b91e791完整源码离线生成四个Core候选并独立核验ZIP边界；实时行情候选的真实入口/SDK/common/db/datasource六组业务对照全部返回、23写与集合一致，另两组准入/完成commit丢ACK均HOLD且重投零业务。证据仍为实际SDK内存wire，未改线上；见[Core实时SDK回放](V368_CORE_REALTIME_SDK_REPLAY.md)。Gen1/Gen2排除，其他Core闭包/持久派发/平台和自然验收仍待完成。

@@ -56,7 +56,7 @@ async function main() {
   assert.strictEqual(f.b.calls.length, before);assert.strictEqual(f.state.inits.length, 0);
   f.state.triggerSource = 'timer';
   f.state.node = 22;assert.strictEqual((await f.bootstrap.main(native, f.context)).executed, false);f.state.node = 24;
-  for (const bad of [{...native, force: true}, {...native, request_id: 'forged'}, {...native, Message: ''},
+  for (const bad of [{...native, force: true}, {...native, request_id: 'forged'}, {...native, Message: 'unexpected'},
     {...native, Time: '2026-10-31T00:00:00Z'}, {...native, Time: '2026-10-29T00:01:00Z'}])
     assert.strictEqual((await f.bootstrap.main(bad, f.context)).executed, false);
   assert.strictEqual(f.b.calls.length, before);

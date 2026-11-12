@@ -1,5 +1,8 @@
 # V3 core：定时器 Message 只读确认（2026-11-11）
 
+> 2026-11-12 状态：下文为历史封存/申请事实。Core Timer 空消息兼容已修改源码，旧包不能代表当前源码，必须重新封存后才能进入部署申请。旧版“去 SCF 配 Message / 删除重建 Timer”指引撤回；保留现有触发器。见 [当前说明](V368_CORE_TIMER_COMPATIBILITY_20261112.md)。
+
+
 边界：只读。只调用了 `listFunctionTriggers`（fetchRealtimeData、fetchDailyData）与官方文档；没有部署、调用或改配置。
 
 ## 发现一：触发器清单

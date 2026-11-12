@@ -4,7 +4,7 @@ const assert = require('assert');
 const entry = require('./writer-entry');
 const {createInvocationWorker} = require('./writer-invocation-worker');
 const {createLocalRoot} = require('./writer-local-root');
-const {createTimerIdentity, policies: timerPolicies} = require('./writer-timer-identity');
+const {createTimerIdentity, policies: timerPolicies, coreProducers: coreTimerProducers} = require('./writer-timer-identity');
 const {createAdminHttpRoot, inspect: inspectAdmin} = require('./writer-admin-http');
 const {createAdminMaintenanceCheck} = require('./writer-admin-maintenance');
 const {createProductionStore, productionNamespace} = require('./writer-journal-cloudbase');
@@ -60,7 +60,8 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain,
     return {environment, function_name: context.function_name, node_major: 24, trigger_source: observed.TRIGGER_SRC};
   }
   const timerIdentity = Object.hasOwn(timerPolicies, producer) ?
-    createTimerIdentity({environment, producer, target: plan.target, runtimeIdentity: runtime}) : null;
+    createTimerIdentity({environment, producer, target: plan.target, runtimeIdentity: runtime,
+      profile: coreTimerProducers.includes(producer) ? 'cloudbase-core-v1' : 'marked-v1'}) : null;
   const configuredSdk = new Proxy(sdk, {get(original, property) {
     if (property !== 'init') return Reflect.get(original, property, original);
     return (config = {}) => {

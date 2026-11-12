@@ -28,7 +28,7 @@ const crypto = require('crypto');
 
 const REPO = path.join(__dirname, '..');
 const SCOPE = path.join(REPO, 'release/runtime24-writer-core-deployment-scope.json');
-const RECEIPT_PATTERN = /^release\/runtime24-writer-core-entry-candidates(-pull)?\.json$/;
+const RECEIPT_PATTERN = /^release\/runtime24-writer-core-entry-candidates(-pull|-pull-timer)?\.json$/;
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 // The receipt hash must survive a Windows checkout, so it is taken over the
 // LF-normalised bytes, the same convention the V365 manifest verifier uses.
@@ -171,11 +171,15 @@ function verify(options = {}) {
   // 5. 触发器：保留集合必须与固定策略逐字相同。
   for (const row of scope.functions) {
     const policy = policies[row.function_name];
-    const expected = policy ? Object.entries(policy).map(([name, cron]) => ({ name, cron, message: 'writer-root-timer-v1' })) : [];
+    const compatible = scope.receipt.path.endsWith('-pull-timer.json');
+    if (compatible && (scope.timer_profile !== 'cloudbase-core-v1' || receipt.timer_profile !== scope.timer_profile))
+      add('TRIGGER_SET_MISMATCH', 'Core timer profile must match the new seal');
+    const requiredMessage = compatible ? '' : 'writer-root-timer-v1';
+    const expected = policy ? Object.entries(policy).map(([name, cron]) => ({ name, cron, message: requiredMessage })) : [];
     const shape = (list) => list.map((t) => t.name + '|' + t.cron + '|' + (t.message || '')).sort();
     if (!sameSet(shape(row.triggers_after), shape(expected))) add('TRIGGER_SET_MISMATCH', row.function_name + ' kept triggers differ from the reviewed policy');
     for (const trigger of row.triggers_after) {
-      if (trigger.message !== 'writer-root-timer-v1') add('TRIGGER_SET_MISMATCH', row.function_name + ' trigger message must be writer-root-timer-v1');
+      if (trigger.message !== requiredMessage) add('TRIGGER_SET_MISMATCH', row.function_name + ' trigger message differs from the sealed timer profile');
     }
     if (row.function_name === 'runDecisionEngine' && row.triggers_after.length) add('TRIGGER_SET_MISMATCH', 'runDecisionEngine has no native timer by policy');
   }

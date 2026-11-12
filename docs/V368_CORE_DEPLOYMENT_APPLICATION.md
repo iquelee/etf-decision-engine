@@ -1,5 +1,8 @@
 # V3 core：部署申请（拉模型，精确范围）
 
+> 2026-11-12 状态：下文为历史封存/申请事实。Core Timer 空消息兼容已修改源码，旧包不能代表当前源码，必须重新封存后才能进入部署申请。旧版“去 SCF 配 Message / 删除重建 Timer”指引撤回；保留现有触发器。见 [当前说明](V368_CORE_TIMER_COMPATIBILITY_20261112.md)。
+
+
 状态：**APPLICATION_ONLY_NOT_AUTHORIZED_NOT_APPLIED**。本文说明"要批准什么、批准前还缺什么"，不代表已获授权、已执行或已接入生产。授权位全为 `false`，云端写 / 调用 / 网络计数全为 `0`。
 
 - 机器可读清单：`release/runtime24-writer-core-deployment-scope.json`
