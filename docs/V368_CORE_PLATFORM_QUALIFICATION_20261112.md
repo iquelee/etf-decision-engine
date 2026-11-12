@@ -32,3 +32,13 @@
 名义 SDK 调用 2 次、自然 Timer 1 次；不主动抛错，不做失败重试实验。数据库文档与业务执行均为 0。系统重试观察到终态或 TTL；不重提、不重置、不换名、不删函数/Timer/上传对象。异常仅允许对本次新 Timer 最多一次 CLOSE，应急停用不等于已排队事件取消。
 
 所有创建、上传、配置、调用和应急 CLOSE 都要在完整源码 SHA、ZIP/map 和申请 SHA 封存后单独批准。本次生成申请不执行这些云端写操作，旧批准不适用。
+
+## 已封存的待批版本
+
+- 源码：`eff3bf68632b89e22fc0f289758ca54e8b5dec04`。
+- ZIP：`c8890a73682116556fa28a63dbf9c1d5f67ffa0c067302bc47ed32dd004cc017`，3,530,407 字节、1,709 文件，其中 1,703 个 SDK 依赖逐字节保留。
+- 完整申请：仓外 `core-platform-probe-eff3bf6-20261112/APPLICATION.json`，SHA256 `3d64c494fc03192f044d1fe2938d4da1d88411180fe0b05d998606733a0afcd0`；定位收据 `release/runtime24-core-platform-probe-candidate.json`。
+- 验证：Stage A 126/126，Stage E、冻结门禁、Node24/22 模型通过；实际封包入口回放通过，但 SDK 元数据和 runtime 是模拟，平台证据仍为 NOT_PROVEN。
+- 只读预检：原环境 22 函数，新探针不存在，七个 Core 仍为 Active/Node16。执行前必须再查一次；若状态变化就停，不覆盖。
+
+本申请只覆盖上述新隔离探针、一个一次性 Timer、一个平台分配的专用代码上传对象，以及新函数的两次配置和两次 SDK 调用。当前云端写入/调用均为零，待用户精确批准。生产 runtime 迁移不在该批准内。
