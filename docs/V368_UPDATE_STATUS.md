@@ -1,6 +1,6 @@
 # V3.6.8 工程候选更新记录
 
-> 2026-11-12 最新状态：原隔离申请已获批执行，但创建工具以“不支持 Nodejs24.11”（MCP v2.37.6）返回失败；按原规则停止。仅上传一个 ZIP 对象成功，新函数/Timer/函数调用均为 0，22 个既有函数元数据未变。原 STOPPED 账本保留，生产直接 runtime 升级仍受 P9 阻塞。当前仅本地准备原生 CloudBase CreateFunction 补充申请，复用同一 ZIP/对象，不再上传；尚未提交第二次创建，需新的精确批准。见 [补充方案](V368_CORE_PLATFORM_CREATE_REAPPLICATION_20261112.md)。
+> 2026-11-12 最新状态：补充申请获精确批准后，原生 tcb/CreateFunction 单次创建 Node24 隔离探针成功，复用原 ZIP、未再次上传。北京时间 15:42:02 原生 Timer 已自然运行，Node v24.11.1、空 Message、恰好四键及 timer 来源已实测；前后两次 API 伪造均拒绝，但后置调用落到冷实例，完整热实例来源隔离资格 **NOT_QUALIFIED**。按约停止，无补调/重试/清理；三个请求均 END/Report 成功终态。原有 22 个函数的 ID/namespace/runtime/status/修改时间不变，新增仅隔离函数及一次性 Timer；生产 Core 仍 Node16，P9 仍阻塞生产迁移，Gen-1/Gen-2 未调整。详见 [执行结果](V368_CORE_PLATFORM_CREATE_REAPPLICATION_20261112.md#已批准执行结果)。
 
 
 2026-11-10 当前范围：owner明确本次只升级V3 core，Gen1/Gen2代码和功能不调整。此前九writer/六包/Claude交接中的两个shadow目标退出当前升级，历史证据保留；已停止新启动的Gen2 SDK离线回放，当前打包入口只允许Core。详见[V3 core范围](V368_V3_CORE_SCOPE.md)。用户未转交Claude，仍由Codex继续；下文为此前历史状态。

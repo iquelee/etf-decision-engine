@@ -1,0 +1,100 @@
+{
+  "status": "STOPPED_NOT_QUALIFIED",
+  "application_sha256": "b2f383fa5628c832c876c4bf4a9ff0dca82139eadc82ee7d39e412e818f2fded",
+  "control_source_commit": "95aea86be734a5d87bd865b8c09132f917937d0f",
+  "payload_source_commit": "eff3bf68632b89e22fc0f289758ca54e8b5dec04",
+  "zip_sha256": "c8890a73682116556fa28a63dbf9c1d5f67ffa0c067302bc47ed32dd004cc017",
+  "create_request_id": "cbd1d248-8cfa-4658-87ad-b43d6dce00f2",
+  "create_api": "tcb/CreateFunction/2018-06-08",
+  "new_uploads": 0,
+  "new_functions": 1,
+  "new_timers": 1,
+  "configuration_writes": 2,
+  "sdk_invocations": 2,
+  "observed_natural_invocations": 1,
+  "emergency_close": 0,
+  "cleanup_operations": 0,
+  "production_deployment_authorized": false,
+  "production_migration_performed": false,
+  "terminal": {
+    "hasMore": false,
+    "count": 19,
+    "requests": {
+      "475db7e1-8c4f-4088-8cb0-618f66d14d44": {
+        "provider_sources": [
+          "API"
+        ],
+        "end": true,
+        "execution_report": true,
+        "cold_start_report": true,
+        "report_status": "200",
+        "report_ret": "0",
+        "report": "Report RequestId: 475db7e1-8c4f-4088-8cb0-618f66d14d44 Duration: 1518ms Memory: 256MB MemUsage: 24.925781MB",
+        "end_status": "200",
+        "end_ret": "0"
+      },
+      "a4ed5030-8aec-4c3d-a52f-aa6686130263": {
+        "provider_sources": [
+          "TRIGGER_TIMER"
+        ],
+        "end": true,
+        "execution_report": true,
+        "cold_start_report": false,
+        "report_status": "200",
+        "report_ret": "0",
+        "report": "Report RequestId: a4ed5030-8aec-4c3d-a52f-aa6686130263 Duration: 1ms Memory: 256MB MemUsage: 23.425781MB",
+        "end_status": "200",
+        "end_ret": "0"
+      },
+      "1f730520-5530-450d-945f-0eeb80c1b978": {
+        "provider_sources": [
+          "API"
+        ],
+        "end": true,
+        "execution_report": true,
+        "cold_start_report": false,
+        "report_status": "200",
+        "report_ret": "0",
+        "report": "Report RequestId: 1f730520-5530-450d-945f-0eeb80c1b978 Duration: 1043ms Memory: 256MB MemUsage: 25.355469MB",
+        "end_status": "200",
+        "end_ret": "0"
+      }
+    }
+  },
+  "boundary": {
+    "original_count": 22,
+    "current_count": 23,
+    "changes": [],
+    "added": [
+      {
+        "name": "writerCorePlatformProbe20261112",
+        "runtime": "Nodejs24.11",
+        "status": "Active"
+      }
+    ]
+  },
+  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-platform-reapplication-95aea86-20261112",
+  "qualification": {
+    "status": "NOT_QUALIFIED_WARM_POST_COLD_INSTANCE",
+    "runtime24_create": true,
+    "node_version": "24.11.1",
+    "native_empty_message": true,
+    "native_exact_four_keys": true,
+    "non_native_calls_rejected": true,
+    "warm_source_isolation": false,
+    "before_native_same_instance": true,
+    "after_native_same_instance": false,
+    "production_entry_qualified": false,
+    "business_executions": 0,
+    "database_documents": 0,
+    "reason": "post-Timer SDK call was cold; warm source isolation NOT_QUALIFIED\n+ actual - expected\n\n+ 'ddc8eee1e793a9c5fc5a3ded'\n- 'dede1e732f7bef3ff4538deb'\n"
+  },
+  "original_stopped_ledger_unchanged": true,
+  "evidence_sha256": {
+    "APPLICATION.json": "b2f383fa5628c832c876c4bf4a9ff0dca82139eadc82ee7d39e412e818f2fded",
+    "EXECUTION_STATE.json": "9901ae10c36c94a12e519aa568a990903bd928819c9608185485f0089b614593",
+    "OBSERVATIONS.json": "b0e50c024554e781843541a6755a60b7f57db86e35dd0de4b91b3fe5200f315b",
+    "QUALIFICATION_RESULT.json": "ccd00440318eda060ba15df2e940189694a2d0f83ad61c1212b9030aad653227",
+    "FINAL_AUDIT.json": "6c90d72f2d6f74d5c69006230473b9e9e005f370a243a6c8f94ec5b7a90cba70"
+  }
+}
