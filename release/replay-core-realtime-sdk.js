@@ -11,7 +11,9 @@ const {backend} = require('../tests/writer-journal-cloudbase.test');
 const {assertCoreWriters} = require('./runtime24-v3-core-scope');
 const PRODUCER = 'fetchRealtimeData';assertCoreWriters([PRODUCER]);
 const inventory = require('./runtime24-writer-six-inventory.json').functions.find(f => f.FunctionName === PRODUCER);
-const manifest = require('./runtime24-writer-core-candidates.json');
+const manifestArg = process.argv.indexOf('--manifest');
+const manifest = manifestArg < 0 ? require('./runtime24-writer-core-candidates.json') :
+  JSON.parse(fs.readFileSync(path.resolve(process.argv[manifestArg + 1]), 'utf8'));
 const pack = manifest.packages.find(p => p.producer === PRODUCER);
 const ENV = 'tradingview-etf-d0fa42yy57cbc11b', JOURNAL = 'writer_admission_journal_v1';
 const codes = ['513310', '515880', '159582', '518880', '159570'];
@@ -212,7 +214,8 @@ async function execute(inputs, candidates) {
 }
 function main() {
   let args = process.argv.slice(2);const child = args[0] === '--child';if (child) args = args.slice(1);
-  assert(args.length === 4 && args[0] === '--inputs' && args[2] === '--candidates');
+  assert((args.length === 4 || args.length === 6) && args[0] === '--inputs' && args[2] === '--candidates');
+  if (args.length === 6) assert(args[4] === '--manifest' && args[5]);
   if (child) return execute(args[1], args[3]).then(result => console.log(JSON.stringify(result)));
   const env = {V3_CORE_SDK_CHILD: 'yes'};
   for (const key of ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP']) if (process.env[key]) env[key] = process.env[key];
