@@ -17,7 +17,8 @@ const modules = ['writer-admission', 'writer-admission-cloudbase', 'writer-admis
   'runtime24-v3-core-scope'];
 const names = ['fetchDailyData', 'fetchRealtimeData', 'fetchFundamentalNews', 'extractFundamental', 'runGen1ShadowEod', 'runGen2ShadowEod'];
 const coreProducers = Object.freeze(names.filter(name => coreWriters.includes(name)));
-function build({source, inventoryRoot, out, producers = names}) {
+function build({source, inventoryRoot, out, producers = names, deployment = 'core-in-place-v1'}) {
+  assert(['core-in-place-v1', 'candidate-node24-v1'].includes(deployment), 'unknown deployment profile');
   // Owner scope narrowed on 2026-11-10. The historical six-producer default
   // fails before any Git, input read, directory creation or packaging action.
   assertCoreWriters(producers);
@@ -76,7 +77,7 @@ function build({source, inventoryRoot, out, producers = names}) {
       fs.writeFileSync(path.join(candidate, 'writer-completion.js'), git('show', source + ':release/writer-completion.js'));
     }
     fs.writeFileSync(path.join(candidate, 'index.js'), "'use strict';\nconst sdk = require('@cloudbase/node-sdk');\n" +
-      "const bootstrap = require('./writer-worker-bootstrap').createBootstrap({producer: '" + name + "', deployment: 'core-in-place-v1', sdk,\n" +
+      "const bootstrap = require('./writer-worker-bootstrap').createBootstrap({producer: '" + name + "', deployment: '" + deployment + "', sdk,\n" +
       "  sdkVersion: require('@cloudbase/node-sdk/package.json').version, databaseVersion: require('@cloudbase/database/package.json').version,\n" +
       "  loadMain: async () => require('./business').main});\nexports.main = bootstrap.main;\nexports.getBusinessSdk = bootstrap.getBusinessSdk;\n");
     fs.writeFileSync(path.join(candidate, 'writer-sdk.js'), "'use strict';\nmodule.exports = require('./index').getBusinessSdk();\n");
@@ -88,7 +89,7 @@ function build({source, inventoryRoot, out, producers = names}) {
     fs.writeFileSync(path.join(candidate, 'config.json'), JSON.stringify({...config, timeout: f.Timeout,
       envVariables: publicEnvironment, triggers: []}, null, 2) + '\n');
     json(path.join(candidate, 'SOURCE_IDENTITY.json'), {status: 'OFFLINE_WORKER_CANDIDATE_NOT_QUALIFIED', source_commit: source,
-      producer: name, target, deployment_profile: 'core-in-place-v1', physical_function_name: name,
+      producer: name, target, deployment_profile: deployment, physical_function_name: deployment === 'core-in-place-v1' ? name : target,
       signed_target: target, release_scope: 'V3_CORE_ONLY', runtime: 'Nodejs24.11', timeout_seconds: f.Timeout, memory_mb: f.MemorySize,
       input_archive_sha256: f.download.archive_sha256, input_map_sha256: f.download.raw_file_map_sha256,
       original_entry_sha256: files['index.js'], sdk_import_replacements: sdkImports,
