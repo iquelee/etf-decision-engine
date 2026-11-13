@@ -1,0 +1,150 @@
+{
+  "status": "OFFLINE_ONLY_NOT_DEPLOYED_OR_QUALIFIED",
+  "source_commit": "7c25944e1c60e52f731dfe0ad73bb033710a05a5",
+  "scope": "V3_CORE_ONLY",
+  "deployment_profile": "candidate-node24-v1",
+  "groups": [
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-7c25944-admin\\build-receipt.json",
+      "sha256": "79783daba889517f6d6ae7dbd462a40fd1f19b79c0badf3e8b330eadfbb95ccb",
+      "packages": [
+        {
+          "producer": "runDecisionEngine",
+          "target": "runDecisionEngineNode24",
+          "input_files": 1799,
+          "output_files": 1814,
+          "unchanged_input_files": 1796,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1703,
+          "zip_sha256": "6ee56e928dc3578adb9a461c6d31669b0ebb65bddc7815ea2ff0058e790fa2c6",
+          "map_sha256": "99204bfb6d4013785bdd29dcb52a973449f9390c436d05edce024387ccd1ad27"
+        },
+        {
+          "producer": "materializeIndicators",
+          "target": "materializeIndicatorsNode24",
+          "input_files": 1791,
+          "output_files": 1806,
+          "unchanged_input_files": 1787,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1701,
+          "zip_sha256": "cbc75eaf5b76e6cbed00802172b50ffc5eb967d30c4f67e4b678b0aa890174ec",
+          "map_sha256": "88f8d0e066124fd1a658503abfd28d6d6402731c52fb1d3f1a33de7df53c0fed"
+        },
+        {
+          "producer": "adminGateway",
+          "target": "adminGatewayNode24",
+          "input_files": 1793,
+          "output_files": 1823,
+          "unchanged_input_files": 1789,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1703,
+          "zip_sha256": "3cf7baab3b565e8b4469fbf3014325559b712e6bd1b95aa77d47da4778abf177",
+          "map_sha256": "91f2a531584ad633803b74ffc816928824b56655e9aaa2c4b108928b53e40b5e"
+        }
+      ]
+    },
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-7c25944-core\\build-receipt.json",
+      "sha256": "e4e988ecb3720aac944bfd2cde498530ac4e28e1b1918df92f7670d2fea339bc",
+      "packages": [
+        {
+          "producer": "fetchDailyData",
+          "target": "fetchDailyDataNode24",
+          "input_files": 1767,
+          "output_files": 1788,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1703,
+          "timeout_seconds": 120,
+          "memory_mb": 256,
+          "zip_sha256": "bd4bd65f930a386a9435cf51fcc452eb341551211d6bd99ccf687a17ae6da9a8",
+          "map_sha256": "bf11fd4088121954463892fb3af2c6ba5bc4ab5f40c987d27785f69c91d8c15f",
+          "preserved_symlinks": [
+            "node_modules/.bin/semver",
+            "node_modules/.bin/sshpk-conv",
+            "node_modules/.bin/sshpk-sign",
+            "node_modules/.bin/sshpk-verify",
+            "node_modules/.bin/uuid"
+          ]
+        },
+        {
+          "producer": "fetchRealtimeData",
+          "target": "fetchRealtimeDataNode24",
+          "input_files": 1791,
+          "output_files": 1812,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1701,
+          "timeout_seconds": 60,
+          "memory_mb": 256,
+          "zip_sha256": "e5e6ced4385f9ddf76c898122b93b78c163bba26e683e2a386097cba640a8aa9",
+          "map_sha256": "a9f4ddfdb93334b7006c07e00dfbddc080a9d564f2429a57cac142bd4f128412",
+          "preserved_symlinks": []
+        },
+        {
+          "producer": "fetchFundamentalNews",
+          "target": "fetchFundamentalNewsNode24",
+          "input_files": 1725,
+          "output_files": 1747,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1701,
+          "timeout_seconds": 540,
+          "memory_mb": 256,
+          "zip_sha256": "e7bda392a09e615807b9fc31e2f7413c59bab52fb136de023fb1ee361893a3ac",
+          "map_sha256": "aad735646b63c2f6ae2161fc2319be65581f40970238572e9ab7dd9150422a0e",
+          "preserved_symlinks": []
+        },
+        {
+          "producer": "extractFundamental",
+          "target": "extractFundamentalNode24",
+          "input_files": 1725,
+          "output_files": 1747,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1701,
+          "timeout_seconds": 180,
+          "memory_mb": 256,
+          "zip_sha256": "6ab712d5946418fdfb786198c87cc8eec80b19ae569809c1d2b270b79e321ea2",
+          "map_sha256": "d4aaa26f49575d507e76a739a07aec790eeb17240dfd22d31f64d1d7bbd1995f",
+          "preserved_symlinks": []
+        }
+      ]
+    }
+  ],
+  "verification": "ZIP and map SHA, identities, entry profile, empty timers, all regular file bytes; symlinks validated by builder only",
+  "cloud_mutations": 0,
+  "cloud_invocations": 0,
+  "deployment_authorized": false,
+  "platform_qualification": "NOT_PROVEN"
+}
