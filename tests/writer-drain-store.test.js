@@ -14,7 +14,7 @@ const cycle='scheduled:'+'a'.repeat(64);
 const heldQueue=revision=>({schema:1,environment:plan.environment,scope:'production/writer-dispatch',revision,state:'HOLD',active:cycle,after:null});
 const decide=(jobId,rev)=>({source:'MANUAL_OPERATOR',job_id:jobId,decision:'CLOSED_VERIFIED',operator_reference:'op:fixture',
   evidence_reference:'log:2026-11-11/drain',decided_at:instant,control_revision:rev});
-async function held(target,task,{dispose=true,occupied=true,queueRevision=5}={}){
+async function held(target,task,{dispose=true,occupied=true,queueRevision=5,seedQueue=true}={}){
   const f=await fixture(target,task);
   await f.store.prepare(f.spec);await f.finishParent();
   const claim=await f.store.claim(f.spec.id,key);
@@ -23,7 +23,7 @@ async function held(target,task,{dispose=true,occupied=true,queueRevision=5}={})
     assert((await journal.apply(f.childStore,f.childBinding,{...claim.job.wire,type:'admit',revision:before.revision})).ok);
   }
   assert.strictEqual((await f.store.settle(claim.job,null,key)).job.state,'HOLD');
-  f.b.seed(queueModule.controlId,queueModule.encode(heldQueue(queueRevision)));
+  if(seedQueue) f.b.seed(queueModule.controlIdFor(target),queueModule.encode(heldQueue(queueRevision)));
   if(dispose){
     const control=await f.childStore.read(f.childBinding);
     assert.strictEqual((await createDispositionStore({database:f.database}).apply({jobId:f.spec.id,decision:decide(f.spec.id,control.revision),now:clock})).ok,true);
@@ -36,12 +36,16 @@ const request=(target,job_ids,overrides={})=>({target,job_ids,census_reference:'
 async function main(){let cases=0;
   // 1. Happy path: audit entry, queue reopened, control activated, job untouched.
   const a=await held('fetchFundamentalNews','news'),store=createDrainStore({database:a.f.database});
+  a.f.b.seed(queueModule.controlId,queueModule.encode(heldQueue(7)));
+  a.f.b.seed(queueModule.controlIdFor('extractFundamental'),queueModule.encode(heldQueue(9)));
+  const untouched=a.f.b.rows().filter(r=>[queueModule.controlId,queueModule.controlIdFor('extractFundamental')].includes(r._id));
   const drained=await store.apply(request('fetchFundamentalNews',[a.jobId]));
+  assert.deepStrictEqual(a.f.b.rows().filter(r=>untouched.some(x=>x._id===r._id)),untouched,'shared and other target queues must remain unchanged');
   assert.strictEqual(drained.ok,true);assert.strictEqual(drained.activated,true);assert.strictEqual(drained.queue_released,true);
   assert.strictEqual(drained.epoch,a.control.epoch+1);
   const control=await a.f.childStore.read(a.f.childBinding);
   assert.strictEqual(control.state,'ACTIVE');assert.strictEqual(control.active,null);assert.strictEqual(control.epoch,a.control.epoch+1);
-  const queueControl=queueModule.decode(a.f.b.rows().find(r=>r._id===queueModule.controlId));
+  const queueControl=queueModule.decode(a.f.b.rows().find(r=>r._id===queueModule.controlIdFor('fetchFundamentalNews')),queueModule.controlIdFor('fetchFundamentalNews'));
   assert.strictEqual(queueControl.state,'OPEN');assert.strictEqual(queueControl.active,null);
   const audit=drainDoc.decode(a.f.b.rows().find(r=>r._id===drainDoc.id('fetchFundamentalNews',control.epoch)),'fetchFundamentalNews',control.epoch,a.binding);
   assert.strictEqual(audit.previous_epoch,control.epoch-1);assert.strictEqual(audit.census_size,1);
@@ -71,7 +75,7 @@ async function main(){let cases=0;
   const occupied=await held('fetchFundamentalNews','news',{dispose:false,occupied:true});
   assert.strictEqual((await createDrainStore({database:occupied.f.database}).apply(request('fetchFundamentalNews',[occupied.jobId]))).reason,'SLOT_STILL_OCCUPIED');
   const busy=await held('fetchFundamentalNews','news');
-  busy.f.b.seed(queueModule.controlId,queueModule.encode({...heldQueue(5),state:'BUSY'}));
+  busy.f.b.seed(queueModule.controlIdFor('fetchFundamentalNews'),queueModule.encode({...heldQueue(5),state:'BUSY'}));
   assert.strictEqual((await createDrainStore({database:busy.f.database}).apply(request('fetchFundamentalNews',[busy.jobId]))).reason,'QUEUE_BUSY');
   assert.strictEqual((await c.f.childStore.read(c.f.childBinding)).state,'HOLD','refusals leave the control held');
   assert.strictEqual(c.f.b.rows().filter(r=>r.kind==='drain').length,0,'refusals write no audit entry');cases++;
@@ -94,6 +98,11 @@ async function main(){let cases=0;
   e.f.b.seed(drainDoc.id('fetchFundamentalNews',targetEpoch),{kind:'drain',payload_json:'{"private":1}'});
   const corrupt=await createDrainStore({database:e.f.database}).apply(request('fetchFundamentalNews',[e.jobId]));
   assert.strictEqual(corrupt.ok,false);assert.strictEqual(corrupt.reason,'DRAIN_RECORD_CORRUPT');cases++;
+
+  const missing=await held('fetchFundamentalNews','news',{seedQueue:false});
+  const absent=await createDrainStore({database:missing.f.database}).apply(request('fetchFundamentalNews',[missing.jobId]));
+  assert.strictEqual(absent.ok,false);assert.strictEqual(absent.reason,'QUEUE_CONTROL_MISSING');
+  assert.strictEqual((await missing.f.childStore.read(missing.f.childBinding)).state,'HOLD');cases++;
 
   console.log(JSON.stringify({status:'PASS_DRAIN_STORE_ADAPTER',cases,order:'AUDIT_THEN_QUEUE_THEN_ACTIVATION',
     census:'READ_BY_EXACT_ID',coverage:'LISTED_HOLD_ONLY_COMPLETENESS_EXTERNAL',replay:'CONVERGES_WITHOUT_SECOND_AUDIT',

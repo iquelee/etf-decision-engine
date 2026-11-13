@@ -34,11 +34,13 @@ function createDrainStore({database}) {
       return {ok: false};
     }
   }
-  const queue = queueModule.createQueue({database});
   return {
     async apply({target, job_ids, census_reference, evidence_reference, cursor, proof, owner = 'new',
       operator_reference, now = () => Date.now()}) {
       assert(Array.isArray(job_ids) && job_ids.length >= 1 && job_ids.length <= maxCensus, 'bounded census required');
+      assert(Object.hasOwn(plan.routes, target), 'declared dispatch target required');
+      const queueId = queueModule.controlIdFor(target);
+      const queue = queueModule.createQueue({database, target});
       const binding = {environment: plan.environment, scope: 'production/' + target};
       const store = ledger.createProductionStore({database, binding});
       const jobs = [];
@@ -68,8 +70,9 @@ function createDrainStore({database}) {
         catch (_) {return {ok: false, reason: 'DISPOSITION_RECORD_CORRUPT'};}
         if (value) dispositions.push({job_id: job.spec.id});
       }
-      const raw = await row(queueModule.controlId);
-      const queueControl = raw === null ? null : queueModule.decode(raw);
+      const raw = await row(queueId);
+      if (raw === null) return {ok: false, reason: 'QUEUE_CONTROL_MISSING'};
+      const queueControl = queueModule.decode(raw, queueId);
       const planned = procedure.drain({control, queueControl, census: {jobs, complete: true, reference: census_reference},
         dispositions, cursor, proof, owner, binding});
       if (!planned.ok) return {ok: false, reason: planned.reason};
