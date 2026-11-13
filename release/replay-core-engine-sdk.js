@@ -11,9 +11,15 @@ const {assertCoreWriters} = require('./runtime24-v3-core-scope');
 const {createDailyProviderAdapter} = require('./core-daily-provider-fixture');
 const names = ['runDecisionEngine', 'materializeIndicators', 'fetchDailyData'];assertCoreWriters(names);
 const ENV = 'tradingview-etf-d0fa42yy57cbc11b', JOURNAL = 'writer_admission_journal_v1';
-const manifest = require('./runtime24-writer-core-engine-candidates.json');
+function manifestArg(flag, fallback) {
+  const index = process.argv.indexOf(flag);
+  if (index < 0) return require(fallback);
+  assert(process.argv[index + 1], flag + ' requires a path');
+  return JSON.parse(fs.readFileSync(path.resolve(process.argv[index + 1]), 'utf8'));
+}
+const manifest = manifestArg('--manifest', './runtime24-writer-core-engine-candidates.json');
 const inventory = require('./runtime24-writer-inventory.json');
-const dailyManifest = require('./runtime24-writer-core-candidates.json');
+const dailyManifest = manifestArg('--daily-manifest', './runtime24-writer-core-candidates.json');
 const dailyInventory = require('./runtime24-writer-six-inventory.json');
 const copy = x => JSON.parse(JSON.stringify(x));
 const sha = x => crypto.createHash('sha256').update(x).digest('hex');
@@ -280,7 +286,8 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
 }
 function main() {
   let args = process.argv.slice(2);const child = args[0] === '--child';if (child) args = args.slice(1);
-  assert(args.length === 8 && args[0] === '--inputs' && args[2] === '--candidates' && args[4] === '--daily-inputs' && args[6] === '--daily-candidates');
+  assert((args.length === 8 || args.length === 12) && args[0] === '--inputs' && args[2] === '--candidates' && args[4] === '--daily-inputs' && args[6] === '--daily-candidates');
+  if (args.length === 12) assert(args[8] === '--manifest' && args[10] === '--daily-manifest');
   if (child) return execute(args[1], args[3], args[5], args[7]).then(result => console.log(JSON.stringify(result)));
   const env = {V3_CORE_ENGINE_SDK_CHILD: 'yes'};
   for (const key of ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP']) if (process.env[key]) env[key] = process.env[key];
