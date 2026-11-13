@@ -8,7 +8,7 @@ const utc = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d
   Number.isFinite(Date.parse(value)) && new Date(value).toISOString().replace('.000Z', 'Z') === value.replace('.000Z', 'Z');
 function createProbe({sdk, nodeVersion = () => process.versions.node,
   readSchedule = () => process.env[plan.schedule_env_name], runtimeInstance = instance,
-  observe = row => console.log('V3_CORE_PLATFORM_QUAL_V1 ' + JSON.stringify(row))}) {
+  observe = row => console.log('V3_CORE_PLATFORM_QUAL_V1 ' + JSON.stringify(row)), probePlan = plan}) {
   return async function main(event, context) {
     // Only select the two public SDK metadata fields. Never return or log its
     // complete context, process.env, original event, headers or error messages.
@@ -18,8 +18,8 @@ function createProbe({sdk, nodeVersion = () => process.versions.node,
       const version = nodeVersion(), scheduled = readSchedule();
       const source = typeof cloud.TRIGGER_SRC === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(cloud.TRIGGER_SRC) ? cloud.TRIGGER_SRC : null;
       const observation = {node_version: version, node_major: Number(version.split('.')[0]),
-        environment_matches: (cloud.TCB_ENV || cloud.SCF_NAMESPACE) === plan.environment,
-        function_name_matches: context && context.function_name === plan.function_name,
+        environment_matches: (cloud.TCB_ENV || cloud.SCF_NAMESPACE) === probePlan.environment,
+        function_name_matches: context && context.function_name === probePlan.function_name,
         trigger_source: source, runtime_instance: runtimeInstance,
         request_id: context && typeof context.request_id === 'string' && /^[A-Za-z0-9_:-]{1,200}$/.test(context.request_id) ? context.request_id : null,
         scheduled_for: utc(scheduled) ? new Date(scheduled).toISOString() : null};
@@ -36,7 +36,7 @@ function createProbe({sdk, nodeVersion = () => process.versions.node,
       eventShape.empty_metadata = metadataEmpty;
       eventShape.exact_timer_keys = plain && JSON.stringify(Object.keys(e).sort()) === JSON.stringify(['Message', 'Time', 'TriggerName', 'Type']);
       eventShape.empty_message = e.Message === '';
-      eventShape.trigger_name_matches = e.TriggerName === plan.timer_name;
+      eventShape.trigger_name_matches = e.TriggerName === probePlan.timer_name;
       eventShape.type_matches = e.Type === 'Timer';
       eventShape.time_matches = utc(e.Time) && utc(scheduled) && Date.parse(e.Time) === Date.parse(scheduled);
       const valid = observation.node_major === 24 && observation.environment_matches && observation.function_name_matches &&
