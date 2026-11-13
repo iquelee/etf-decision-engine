@@ -1,0 +1,171 @@
+{
+  "status": "OFFLINE_ONLY_NOT_DEPLOYED_OR_QUALIFIED",
+  "source_commit": "deddc99997ce175667de4fb64bed6685997dd262",
+  "scope": "V3_CORE_ONLY",
+  "deployment_profile": "candidate-node24-v1",
+  "groups": [
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-deddc99-admin\\build-receipt.json",
+      "sha256": "71863ff63a5c42e78d4ab7b325eed7a46dbe2cec4617a752573ce2e8cb59e39f",
+      "packages": [
+        {
+          "producer": "runDecisionEngine",
+          "target": "runDecisionEngineNode24",
+          "input_files": 1799,
+          "output_files": 1814,
+          "unchanged_input_files": 1796,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1703,
+          "zip_sha256": "e4f7f5fc8af83e80e87cd6a0079308d46257b9e61ed618b78444bd49bc2a897c",
+          "map_sha256": "2b03f0b7db08fc34ba1d848d48688293462caca357deb3d3dac012e713294e4d"
+        },
+        {
+          "producer": "materializeIndicators",
+          "target": "materializeIndicatorsNode24",
+          "input_files": 1791,
+          "output_files": 1806,
+          "unchanged_input_files": 1787,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1701,
+          "zip_sha256": "e4fe85521e92b614fa317870b7a0ec38ec4a95fbbfa991833c865e9c9635a63a",
+          "map_sha256": "a92f9cd05b1bb083a6629996999d01d08e94bfce1c9cd2daf272939feca9a598"
+        },
+        {
+          "producer": "adminGateway",
+          "target": "adminGatewayNode24",
+          "input_files": 1793,
+          "output_files": 1823,
+          "unchanged_input_files": 1789,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1703,
+          "zip_sha256": "9cc960af86db357fd2cb7cdd37b81feb95b43618224af60f2a5c04137388a956",
+          "map_sha256": "0bd488cb4b028a916a934eea18427b002eea8bccfa6d2db4df35be2a37494fa1"
+        }
+      ]
+    },
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-deddc99-core\\build-receipt.json",
+      "sha256": "d191c28f4c518bf8016383806adb7a6d660fc16cd8ec959ff23cff76ea2e6ecb",
+      "packages": [
+        {
+          "producer": "fetchDailyData",
+          "target": "fetchDailyDataNode24",
+          "input_files": 1767,
+          "output_files": 1788,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1703,
+          "timeout_seconds": 120,
+          "memory_mb": 256,
+          "zip_sha256": "1edaccb660325a81fe48a7af6e010b46ccd111ce879db5fb7763de0423b1f02e",
+          "map_sha256": "1cbba405379dbcd2cd3db1846349d574c8cbb10a4d8b1ee852accb19d61b5196",
+          "preserved_symlinks": [
+            "node_modules/.bin/semver",
+            "node_modules/.bin/sshpk-conv",
+            "node_modules/.bin/sshpk-sign",
+            "node_modules/.bin/sshpk-verify",
+            "node_modules/.bin/uuid"
+          ]
+        },
+        {
+          "producer": "fetchRealtimeData",
+          "target": "fetchRealtimeDataNode24",
+          "input_files": 1791,
+          "output_files": 1812,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1701,
+          "timeout_seconds": 60,
+          "memory_mb": 256,
+          "zip_sha256": "fbfad1146948af0c113a5b499ee4faaf924d51f9a5262735f6679d158c6af6c4",
+          "map_sha256": "570c1d149aac076bbc3097cc8da1d5346d5121400dcd62593cb8448f1bfff9c2",
+          "preserved_symlinks": []
+        },
+        {
+          "producer": "fetchFundamentalNews",
+          "target": "fetchFundamentalNewsNode24",
+          "input_files": 1725,
+          "output_files": 1747,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1701,
+          "timeout_seconds": 540,
+          "memory_mb": 256,
+          "zip_sha256": "5acf91ea14530c81b54c5bb87677f53c1ff498ad8a11544c3c98cf55c94b1cb0",
+          "map_sha256": "75689fe7c37d10697b347725f85a9a5c1347a72e9176fa1340250c2a304f958a",
+          "preserved_symlinks": []
+        },
+        {
+          "producer": "extractFundamental",
+          "target": "extractFundamentalNode24",
+          "input_files": 1725,
+          "output_files": 1747,
+          "changed_input_files": [
+            "common/utils/db.js",
+            "common/utils/intel-refresh.js",
+            "config.json",
+            "index.js"
+          ],
+          "dependency_files_unchanged": 1701,
+          "timeout_seconds": 180,
+          "memory_mb": 256,
+          "zip_sha256": "72dcb965a90d483bd2899c0e1857984aafa3b549fe11be5c299e120b962c8510",
+          "map_sha256": "12bf1ee9c561a1d2820ea399cb8878da277feb021ae37b7067d503d45723c141",
+          "preserved_symlinks": []
+        }
+      ]
+    }
+  ],
+  "replays": [
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-deddc99-admin\\admin-replay-result.json",
+      "sha256": "bcde71ed8507c555f390f5e077cd3c755e6b26e1dcbdcc99bbc014132506d7cb",
+      "status": "PASS_CORE_ADMIN_DURABLE_ENQUEUE_ACTUAL_SDK_MEMORY_WIRE"
+    },
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-deddc99-admin\\engine-replay-result.json",
+      "sha256": "c6239d104c47dc4fa4e991dabc5541bcac4397a2bf7e9f19af25c69a2b7b22bf",
+      "status": "PASS_CORE_ENGINE_ACTUAL_SDK_MEMORY_WIRE"
+    },
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-deddc99-core\\realtime-replay-result.json",
+      "sha256": "861c659274fd0971aabc408c62010b1d9196c11f404ff72ab7c6526b9667a457",
+      "status": "PASS_CORE_REALTIME_ACTUAL_SDK_MEMORY_WIRE"
+    },
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-deddc99-core\\fundamental-replay-result.json",
+      "sha256": "12b80ba7232e02a637af41c95fda8618da8cba662963557bf4aebb1df46e76f3",
+      "status": "PASS_CORE_FUNDAMENTAL_ACTUAL_SDK_MEMORY_WIRE"
+    }
+  ],
+  "verification": "ZIP/map SHA, identities, entry profile, no timers and regular file bytes; symlinks verified by builder",
+  "cloud_mutations": 0,
+  "cloud_invocations": 0,
+  "production_and_natural_qualification": "NOT_PROVEN"
+}
