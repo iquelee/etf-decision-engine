@@ -15,6 +15,8 @@ fails(x => {x.data.logs.push(x.data.logs[0]); x.data.count++;});
 fails(x => x.data.logs[4].requestSource = 'API');
 fails(x => x.data.logs[4].retCode = '2');
 fails(x => x.data.logs[3].timestamp = '2026-02-30 15:42:00.000');
+fails(x => {x.data.logs.push({...x.data.logs[3], requestId: 'extra-retry', log: 'START RequestId: extra-retry'}); x.data.count++;});
+fails(x => {x.data.logs.push({...x.data.logs[3], requestId: ''}); x.data.count++;});
 assert.throws(() => timestamp('2026-11-12 15:42:00'));
 assert.throws(() => parse(input, ['timer', 'timer', 'api-after']));
 console.log('provider log parsing: pagination, provenance fields, ordering and ambiguity checks passed');

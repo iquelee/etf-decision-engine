@@ -13,6 +13,12 @@ function parse(response, ids) {
   assert(response && response.success === true && response.data && response.data.hasMore === false);
   assert(Array.isArray(response.data.logs) && response.data.count === response.data.logs.length);
   assert(Array.isArray(ids) && ids.length === 3 && new Set(ids).size === 3);
+  // Census the entire returned page before selecting START/END/Report. An
+  // unexpected invocation may be a platform retry, even if the intended three
+  // invocations all succeeded. Unknown IDs must not disappear in filtering.
+  for (const row of response.data.logs) {
+    assert(row && typeof row.requestId === 'string' && ids.includes(row.requestId), 'unexpected or missing request id');
+  }
   const requests = ids.map((id, index) => {
     assert(typeof id === 'string' && /^[A-Za-z0-9_:-]{1,200}$/.test(id));
     const source = index === 1 ? 'TRIGGER_TIMER' : 'API';
