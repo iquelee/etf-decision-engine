@@ -23,7 +23,10 @@ function evaluate({before, native, after, prepared, provider}) {
     const end = rows[1].end_epoch_ms, start = rows[2].start_epoch_ms;
     if (!Number.isSafeInteger(end) || !Number.isSafeInteger(start) || start <= end)
       throw Error('provider ordering not proved');
-    return {status: 'PASS_OBSERVED_TRANSITION_ONLY', production_entry_qualified: false};
+    // CLS timestamps may represent collection time, and this module has no
+    // authenticated evidence of clock semantics or a delay bound. Ordered
+    // timestamps are a candidate, not proof of execution order.
+    return {status: 'NOT_QUALIFIED_TIME_SEMANTICS_UNVERIFIED', production_entry_qualified: false};
   } catch (_) {
     return {status: 'NOT_QUALIFIED', production_entry_qualified: false};
   }

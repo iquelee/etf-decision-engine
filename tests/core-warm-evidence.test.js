@@ -15,7 +15,7 @@ const input = {before: observation('before', null), native: observation('native'
     {request_id: 'before', source: 'API', terminal: true, status: 200, ret: 0},
     {request_id: 'native', source: 'TRIGGER_TIMER', terminal: true, status: 200, ret: 0, end_epoch_ms: 1000},
     {request_id: 'after', source: 'API', terminal: true, status: 200, ret: 0, start_epoch_ms: 1001} ]}};
-assert.strictEqual(evaluate(input).status, 'PASS_OBSERVED_TRANSITION_ONLY');
+assert.strictEqual(evaluate(input).status, 'NOT_QUALIFIED_TIME_SEMANTICS_UNVERIFIED');
 function rejected(change) {const x = structuredClone(input);change(x);assert.strictEqual(evaluate(x).status, 'NOT_QUALIFIED');}
 rejected(x => x.after.observation.runtime_instance = '1123456789abcdef01234567');
 rejected(x => x.after.observation.trigger_source = 'timer');
