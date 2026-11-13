@@ -57,7 +57,9 @@ function createDrainStore({database}) {
         if (done && done.previous_epoch === control.epoch - 1)
           return {ok: true, activated: true, already: true, epoch: control.epoch, revision: control.revision, queue_released: false};
       }
-      // Coverage of the dispositions is proven here, not asserted by the caller.
+      // Coverage is checked only for listed HOLD jobs. The caller must provide
+      // independently verified complete census evidence; exact-ID reads cannot
+      // discover omitted jobs. This does not establish legacy writer quiescence.
       const dispositions = [];
       for (const job of jobs) {
         if (job.state !== 'HOLD') continue;

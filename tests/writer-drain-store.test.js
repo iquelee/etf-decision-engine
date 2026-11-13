@@ -96,7 +96,7 @@ async function main(){let cases=0;
   assert.strictEqual(corrupt.ok,false);assert.strictEqual(corrupt.reason,'DRAIN_RECORD_CORRUPT');cases++;
 
   console.log(JSON.stringify({status:'PASS_DRAIN_STORE_ADAPTER',cases,order:'AUDIT_THEN_QUEUE_THEN_ACTIVATION',
-    census:'READ_BY_EXACT_ID',coverage:'PROVEN_NOT_ASSERTED',replay:'CONVERGES_WITHOUT_SECOND_AUDIT',
+    census:'READ_BY_EXACT_ID',coverage:'LISTED_HOLD_ONLY_COMPLETENESS_EXTERNAL',replay:'CONVERGES_WITHOUT_SECOND_AUDIT',
     retryable_failure:'ACTIVATION_ONLY',job_rewritten:false,cloud_calls:0,network_attempts:0}));
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});
