@@ -50,9 +50,11 @@
   - `emergency_close_new_timer_only`: 1（仅异常时最多 1 次）
   - `iam_mutations`: 0、`new_cls_resources`: 0、`production_or_old_probe_mutations`: 0、`resource_deletes`: 0
 
-## 五、已封存申请引用（待补充 SHA256）
+## 五、已封存申请引用
 
-- 控制源码：待提交后绑定 40 位 commit SHA
+- 控制源码：`594613a8e8a0dcfae3b5b9cdb121726152dc3106`
 - 载荷源码：`d2132c4c4dce3b3e63aac47ebb9a454132338781`
 - 仓外完整申请：`D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/causal-probe-d2132c4-20261113/APPLICATION.json`
+- 申请 SHA256：`ac1e051ef8c475f00e4698139236d2fa4b362dafffafa73d65757b9004b6b2e7`
+- 仓库定位收据：`release/runtime24-core-causal-probe-application-20261117.json`
 - 状态：**OFFLINE_APPLICATION_NOT_AUTHORIZED_NOT_APPLIED**

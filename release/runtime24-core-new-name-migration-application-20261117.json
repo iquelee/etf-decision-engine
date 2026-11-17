@@ -1,0 +1,23 @@
+{
+  "status": "OFFLINE_APPLICATION_NOT_AUTHORIZED_NOT_APPLIED",
+  "scope": "V3_CORE_ONLY",
+  "deployment_profile": "candidate-node24-v1",
+  "control_source_commit": "594613a8e8a0dcfae3b5b9cdb121726152dc3106",
+  "payload_source_commit": "deddc99997ce175667de4fb64bed6685997dd262",
+  "evidence_dir": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-migration-deddc99-20261117",
+  "application_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-migration-deddc99-20261117\\APPLICATION.json",
+  "application_sha256": "27801f49d0a3331e817c3ab359b672ed5cb20075c15429c5d4d0e38ff9716c75",
+  "package_count": 7,
+  "targets": [
+    "runDecisionEngineNode24",
+    "materializeIndicatorsNode24",
+    "adminGatewayNode24",
+    "fetchDailyDataNode24",
+    "fetchRealtimeDataNode24",
+    "fetchFundamentalNewsNode24",
+    "extractFundamentalNode24"
+  ],
+  "cloud_mutations": 0,
+  "cloud_invocations": 0,
+  "deployment_authorized": false
+}

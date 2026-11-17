@@ -49,9 +49,11 @@ CloudBase 官方更新接口文档明确声明 Runtime 仅创建时可设、创�
 3. **`ROLLBACK_3_PROVE_NODE24_QUIESCENCE`**：全分页核查 7 个 `*Node24` 函数 CLS 日志至全部在途调用及已排队重试达终态/过 TTL，确认 `*Node24` 在途为 0。
 4. **`ROLLBACK_4_RESTORE_LEGACY_TIMERS`**：仅当 `*Node24` 静默验证通过且在途为 0 后，重新启用 7 个旧 `Nodejs16.13` 定时器，严防回退期间旧新双跑。`*Node24` 函数与相关 journal 记录保留供离线审计与后续清理单独申请。
 
-## 五、已封存申请引用（待补充 SHA256）
+## 五、已封存申请引用
 
-- 控制源码：待提交后绑定 40 位 commit SHA
+- 控制源码：`594613a8e8a0dcfae3b5b9cdb121726152dc3106`
 - 载荷源码：`deddc99997ce175667de4fb64bed6685997dd262`
 - 仓外完整申请：`D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/new-name-migration-deddc99-20261117/APPLICATION.json`
+- 申请 SHA256：`27801f49d0a3331e817c3ab359b672ed5cb20075c15429c5d4d0e38ff9716c75`
+- 仓库定位收据：`release/runtime24-core-new-name-migration-application-20261117.json`
 - 状态：**OFFLINE_APPLICATION_NOT_AUTHORIZED_NOT_APPLIED**

@@ -1,0 +1,21 @@
+{
+  "status": "OFFLINE_APPLICATION_NOT_AUTHORIZED_NOT_APPLIED",
+  "scope": "V3_CORE_ONLY_ISOLATED_CAUSAL_PROBE",
+  "control_source_commit": "594613a8e8a0dcfae3b5b9cdb121726152dc3106",
+  "payload_source_commit": "d2132c4c4dce3b3e63aac47ebb9a454132338781",
+  "evidence_dir": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\causal-probe-d2132c4-20261113",
+  "application_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\causal-probe-d2132c4-20261113\\APPLICATION.json",
+  "application_sha256": "ac1e051ef8c475f00e4698139236d2fa4b362dafffafa73d65757b9004b6b2e7",
+  "zip_sha256": "83e0a00ca42c55bdbb2f5a2f3f3252b87bda852aad2d8c862cdeacfce0e7dfea",
+  "map_sha256": "fc58fc1e9ef7e9810f63b2ed6b2493380ffffbd3056418d19dd380cc3cdbc1b1",
+  "function_name": "writerCoreCausalProbe20261113",
+  "timer_name": "coreCausalOnce20261113",
+  "runtime": "Nodejs24.11",
+  "new_uploads_requested": 1,
+  "new_create_submissions_requested": 1,
+  "sdk_invocations_requested": 2,
+  "new_timers_requested": 1,
+  "cloud_mutations": 0,
+  "cloud_invocations": 0,
+  "deployment_authorized": false
+}
