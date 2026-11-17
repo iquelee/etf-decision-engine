@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "recorded_at": "2026-11-17T06:35:21.128Z",
+  "scope": "V3_CORE_ONLY",
+  "deployment_profile": "candidate-node24-v1",
+  "environment": "tradingview-etf-d0fa42yy57cbc11b",
+  "region": "ap-shanghai",
+  "application_sha256": "27801f49d0a3331e817c3ab359b672ed5cb20075c15429c5d4d0e38ff9716c75",
+  "phase": "PHASE_2_DARK_CREATE_AND_CONFIG_NODE24",
+  "status": "PASS_PHASE_2_DARK_CREATE_AND_CONFIG_NODE24",
+  "evidence_file": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/new-name-migration-deddc99-20261117/PHASE_2_DARK_DEPLOY.json",
+  "targets_deployed": 7,
+  "targets": [
+    "runDecisionEngineNode24",
+    "materializeIndicatorsNode24",
+    "adminGatewayNode24",
+    "fetchDailyDataNode24",
+    "fetchRealtimeDataNode24",
+    "fetchFundamentalNewsNode24",
+    "extractFundamentalNode24"
+  ],
+  "total_functions": 31,
+  "triggers_on_node24": 0,
+  "legacy_functions_untouched": true,
+  "admin_route_target": "adminGateway",
+  "api_route_target": "apiGatewayNode24",
+  "secret_values_logged": false,
+  "gen1_gen2_unchanged": true
+}
