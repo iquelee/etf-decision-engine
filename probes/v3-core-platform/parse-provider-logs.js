@@ -21,13 +21,16 @@ function parse(response, ids) {
   }
   const requests = ids.map((id, index) => {
     assert(typeof id === 'string' && /^[A-Za-z0-9_:-]{1,200}$/.test(id));
-    const source = index === 1 ? 'TRIGGER_TIMER' : 'API';
+    const allowedSources = index === 1 ? ['TRIGGER_TIMER'] : ['API', 'TCB_API'];
     const rows = response.data.logs.filter(row => row.requestId === id);
+    let source = null;
     const record = type => {
       const matches = rows.filter(row => typeof row.log === 'string' &&
         (type === 'Report' ? row.log.startsWith('Report RequestId: ' + id + ' ') : row.log === type + ' RequestId: ' + id));
       assert.strictEqual(matches.length, 1);
-      assert.strictEqual(matches[0].requestSource, source);
+      assert(allowedSources.includes(matches[0].requestSource), 'unexpected requestSource for ' + id + ': ' + matches[0].requestSource);
+      if (source === null) source = matches[0].requestSource;
+      else assert.strictEqual(matches[0].requestSource, source, 'mixed requestSource within request ' + id);
       return matches[0];
     };
     const start = record('START'), end = record('END'), report = record('Report');

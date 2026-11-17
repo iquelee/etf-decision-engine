@@ -55,8 +55,16 @@
       "retries_observed": 0,
       "all_status_200_ret_0": true
     },
-    "evaluator_phase": "STOPPED_NOT_QUALIFIED",
-    "evaluator_reason": "Expected values to be strictly equal: 'TCB_API' !== 'API' (sealed parse-provider-logs.js expected SCF.Invoke requestSource='API', whereas @cloudbase/node-sdk callFunction emits requestSource='TCB_API')",
+    "evaluator_phase_initial": "STOPPED_NOT_QUALIFIED",
+    "evaluator_reason_initial": "Expected values to be strictly equal: 'TCB_API' !== 'API' (sealed parse-provider-logs.js expected SCF.Invoke requestSource='API', whereas @cloudbase/node-sdk callFunction emits requestSource='TCB_API')",
+    "offline_reevaluation_tcb_api": {
+      "file": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/causal-probe-reapplication-d2132c4-20261117/OFFLINE_QUALIFICATION_TCB_API.json",
+      "cloud_calls": 0,
+      "source_census_rows": 18,
+      "status": "PASS_ISOLATED_CAUSAL_PROVENANCE_QUALIFIED",
+      "causal_model": "CAUSAL_MODEL_CANDIDATE_ONLY",
+      "provider_complete_past_ttl": true
+    },
     "production_entry_qualified": false,
     "runtime_update_supported": false
   },

@@ -420,6 +420,20 @@ async function main() {
   assert.strictEqual(qualified.production_entry_qualified, false);
   assert.strictEqual(qualified.runtime_update_supported, false);
 
+  const tcbPages = makePages(prepared, [
+    ...clsRowsFor('req-before', 'TCB_API', beforeObs, '2026-11-16 18:00:10.001', '2026-11-16 18:00:10.100'),
+    ...clsRowsFor('req-native', 'TRIGGER_TIMER', nativeObs, '2026-11-16 18:03:00.005', '2026-11-16 18:03:00.020'),
+    ...clsRowsFor('req-after', 'TCB_API', afterObs, '2026-11-16 18:03:05.010', '2026-11-16 18:03:05.050')
+  ]);
+  const tcbQualified = causalRequests.collectAndEvaluate({
+    pages: tcbPages,
+    prepared,
+    beforeResult: beforeObs,
+    afterResult: afterObs,
+    observedAtMs: ttlDoneMs
+  });
+  assert.strictEqual(tcbQualified.status, 'PASS_ISOLATED_CAUSAL_PROVENANCE_QUALIFIED');
+
   // Reject incomplete TTL window, pagination errors, unexpected retry requestId.
   assert.throws(() => causalRequests.collectAndEvaluate({
     pages, prepared, beforeResult: beforeObs, afterResult: afterObs, observedAtMs: ttlDoneMs - 1

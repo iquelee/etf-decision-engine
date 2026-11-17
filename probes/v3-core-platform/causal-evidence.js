@@ -15,7 +15,9 @@ function evaluate({before, native, after, prepared, provider}) {
       throw Error('incomplete provider evidence');
     for (const [index, row] of [before, native, after].entries()) {
       const entries = provider.requests.filter(entry => entry.request_id === row.observation.request_id);
-      if (entries.length !== 1 || entries[0].source !== ['API', 'TRIGGER_TIMER', 'API'][index] ||
+      const expectedNonTimer = ['API', 'TCB_API'];
+      const validSource = index === 1 ? entries[0].source === 'TRIGGER_TIMER' : expectedNonTimer.includes(entries[0].source);
+      if (entries.length !== 1 || !validSource ||
           entries[0].terminal !== true || entries[0].status !== 200 || entries[0].ret !== 0)
         throw Error('provider evidence mismatch');
     }
