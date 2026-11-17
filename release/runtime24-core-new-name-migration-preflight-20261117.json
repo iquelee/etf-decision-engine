@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "recorded_at": "2026-11-17T06:04:30.000Z",
+  "scope": "V3_CORE_ONLY",
+  "deployment_profile": "candidate-node24-v1",
+  "environment": "tradingview-etf-d0fa42yy57cbc11b",
+  "region": "ap-shanghai",
+  "application_sha256": "27801f49d0a3331e817c3ab359b672ed5cb20075c15429c5d4d0e38ff9716c75",
+  "evidence_file": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/new-name-migration-deddc99-20261117/READONLY_PREFLIGHT.json",
+  "status": "PHASE_1_PREFLIGHT_PASSED",
+  "total_functions": 24,
+  "node24_names_absent": true,
+  "legacy_core_verified": 7,
+  "legacy_timers_verified": 7,
+  "routes_verified": {
+    "/adminGateway": "adminGateway",
+    "/apiGateway": "apiGatewayNode24"
+  },
+  "journal_control_records": 12,
+  "journal_indexes": [
+    "_id_",
+    "dispatch_pull_discovery",
+    "_openid_1"
+  ],
+  "secret_values_read": false,
+  "cloud_mutations": 0,
+  "cloud_invocations": 0,
+  "gen1_gen2_unchanged": true
+}
