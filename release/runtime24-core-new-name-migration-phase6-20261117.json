@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "recorded_at": "2026-11-17T07:37:51.982Z",
+  "scope": "V3_CORE_ONLY",
+  "deployment_profile": "candidate-node24-v1",
+  "environment": "tradingview-etf-d0fa42yy57cbc11b",
+  "region": "ap-shanghai",
+  "application_sha256": "27801f49d0a3331e817c3ab359b672ed5cb20075c15429c5d4d0e38ff9716c75",
+  "phase": "PHASE_6_NATURAL_ACCEPTANCE",
+  "status": "PASS_PHASE_6_NATURAL_ACCEPTANCE",
+  "evidence_file": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/new-name-migration-deddc99-20261117/PHASE_6_NATURAL_ACCEPTANCE.json",
+  "manual_invocation_used": false,
+  "node24_timers_created": 7,
+  "observed_natural_runs": {
+    "fetchRealtimeDataNode24": 3,
+    "fetchFundamentalNewsNode24": 1,
+    "extractFundamentalNode24": 1
+  },
+  "observed_runs_all_status_200_ret_0": true,
+  "journal_non_control_rows": 17,
+  "total_functions": 31,
+  "legacy_functions_preserved_closed": 7,
+  "gen1_gen2_unchanged": true,
+  "secret_values_read": false
+}
