@@ -1,0 +1,143 @@
+{
+  "observed_utc": "2026-11-21T06:09:24.229Z",
+  "source_head": "2548300",
+  "scope": "V3_CORE_ONLY",
+  "functions": [
+    {
+      "name": "extractFundamentalNode24",
+      "runtime": "Nodejs24.11",
+      "status": "Active"
+    },
+    {
+      "name": "fetchFundamentalNewsNode24",
+      "runtime": "Nodejs24.11",
+      "status": "Active"
+    },
+    {
+      "name": "fetchRealtimeDataNode24",
+      "runtime": "Nodejs24.11",
+      "status": "Active"
+    },
+    {
+      "name": "fetchDailyDataNode24",
+      "runtime": "Nodejs24.11",
+      "status": "Active"
+    },
+    {
+      "name": "adminGatewayNode24",
+      "runtime": "Nodejs24.11",
+      "status": "Active"
+    },
+    {
+      "name": "materializeIndicatorsNode24",
+      "runtime": "Nodejs24.11",
+      "status": "Active"
+    },
+    {
+      "name": "runDecisionEngineNode24",
+      "runtime": "Nodejs24.11",
+      "status": "Active"
+    },
+    {
+      "name": "apiGatewayNode24",
+      "runtime": "Nodejs24.11",
+      "status": "Active"
+    }
+  ],
+  "routes": [
+    {
+      "path": "/",
+      "target": "staticstore",
+      "enabled": true
+    },
+    {
+      "path": "/adminGateway",
+      "target": "adminGatewayNode24",
+      "enabled": true
+    },
+    {
+      "path": "/apiGateway",
+      "target": "apiGatewayNode24",
+      "enabled": true
+    },
+    {
+      "path": "/check-work",
+      "target": "check-work",
+      "enabled": true
+    }
+  ],
+  "controls": [
+    {
+      "scope": "production/adminGateway",
+      "state": "ACTIVE",
+      "epoch": 1,
+      "revision": 0,
+      "owner": "new",
+      "active": null
+    },
+    {
+      "scope": "production/extractFundamental",
+      "state": "ACTIVE",
+      "epoch": 1,
+      "revision": 244,
+      "owner": "new",
+      "active": null
+    },
+    {
+      "scope": "production/fetchDailyData",
+      "state": "HOLD",
+      "epoch": 1,
+      "revision": 2,
+      "owner": "new",
+      "active": {
+        "request_id": "scheduled:6bec99c98c428472b09209da46605fb52cff4629357dbce9acd040b58d552ae7"
+      }
+    },
+    {
+      "scope": "production/fetchFundamentalNews",
+      "state": "ACTIVE",
+      "epoch": 1,
+      "revision": 238,
+      "owner": "new",
+      "active": null
+    },
+    {
+      "scope": "production/fetchRealtimeData",
+      "state": "ACTIVE",
+      "epoch": 1,
+      "revision": 518,
+      "owner": "new",
+      "active": null
+    },
+    {
+      "scope": "production/materializeIndicators",
+      "state": "HOLD",
+      "epoch": 1,
+      "revision": 3,
+      "owner": "new",
+      "active": null
+    },
+    {
+      "scope": "production/runDecisionEngine",
+      "state": "ACTIVE",
+      "epoch": 1,
+      "revision": 2,
+      "owner": "new",
+      "active": null
+    }
+  ],
+  "latest_formal_trade_date": "2026-11-17",
+  "latest_pointer_revision": 44,
+  "nov20": {
+    "daily": "WRITER_ADMISSION_CLOSED",
+    "materializer": "WRITER_ADMISSION_CLOSED",
+    "engine_logs_count": 0
+  },
+  "nov17": {
+    "daily": "WRITER_EXECUTION_UNKNOWN_HOLD_CONFIRMED",
+    "child_materializer": "COMPLETE_after_parent_return",
+    "engine": "COMPLETE_PROMOTED"
+  },
+  "cloud_mutations": 0,
+  "manual_invocations": 0
+}
