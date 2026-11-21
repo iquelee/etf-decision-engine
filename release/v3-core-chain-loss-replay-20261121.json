@@ -1,0 +1,143 @@
+{
+  "status": "PASS_OFFLINE_REPRODUCTION_NOT_PRODUCTION_RECOVERY",
+  "scope": "V3_CORE_ONLY",
+  "control_base": "d1cee3d",
+  "payload_source": "deddc99997ce175667de4fb64bed6685997dd262",
+  "cloud_mutations": 0,
+  "manual_invocations": 0,
+  "inputs": [
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-deddc99-admin\\build-receipt.json",
+      "sha256": "71863ff63a5c42e78d4ab7b325eed7a46dbe2cec4617a752573ce2e8cb59e39f"
+    },
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-deddc99-core\\build-receipt.json",
+      "sha256": "d191c28f4c518bf8016383806adb7a6d660fc16cd8ec959ff23cff76ea2e6ecb"
+    }
+  ],
+  "replay": {
+    "status": "PASS_CORE_ENGINE_ACTUAL_SDK_MEMORY_WIRE",
+    "scope": "V3_CORE_ONLY",
+    "runtime": "v24.20.0",
+    "package_source": "deddc99997ce175667de4fb64bed6685997dd262",
+    "sdk": "2.11.0",
+    "database": "1.4.1",
+    "cases": [
+      {
+        "case": "signed-rde-bootstrap",
+        "business_writes": 54,
+        "child_real_executions": 0,
+        "candidate_decisions": 5,
+        "active_pointers": 1,
+        "provider_fixture_requests": 0,
+        "duplicate_business_calls": 0
+      },
+      {
+        "case": "signed-rde-existing-pointer",
+        "business_writes": 54,
+        "child_real_executions": 0,
+        "candidate_decisions": 5,
+        "active_pointers": 1,
+        "provider_fixture_requests": 0,
+        "duplicate_business_calls": 0
+      },
+      {
+        "case": "signed-materializer-chain",
+        "business_writes": 539,
+        "child_real_executions": 1,
+        "candidate_decisions": 5,
+        "active_pointers": 1,
+        "provider_fixture_requests": 0,
+        "duplicate_business_calls": 0
+      },
+      {
+        "case": "timer-materializer-chain",
+        "business_writes": 539,
+        "child_real_executions": 1,
+        "candidate_decisions": 5,
+        "active_pointers": 1,
+        "provider_fixture_requests": 0,
+        "duplicate_business_calls": 0
+      },
+      {
+        "case": "materializer-short-history",
+        "business_writes": 414,
+        "child_real_executions": 1,
+        "candidate_decisions": 0,
+        "active_pointers": 0,
+        "provider_fixture_requests": 0,
+        "duplicate_business_calls": 0
+      },
+      {
+        "case": "materializer-non-trading-day",
+        "business_writes": 0,
+        "child_real_executions": 0,
+        "candidate_decisions": 0,
+        "active_pointers": 0,
+        "provider_fixture_requests": 0,
+        "duplicate_business_calls": 0
+      },
+      {
+        "case": "daily-materializer-rde-chain",
+        "business_writes": 684,
+        "child_real_executions": 2,
+        "candidate_decisions": 5,
+        "active_pointers": 1,
+        "provider_fixture_requests": 22,
+        "duplicate_business_calls": 0
+      }
+    ],
+    "fault_cases": [
+      {
+        "case": "materializer-child-response-lost",
+        "business_writes": 539,
+        "child_real_execution": "COMPLETE",
+        "parent": "HOLD",
+        "child": "HOLD",
+        "duplicate_business_calls": 0
+      },
+      {
+        "case": "daily-materializer-response-lost-after-publish",
+        "business_writes": 684,
+        "child_real_execution": "COMPLETE",
+        "parent": "HOLD",
+        "child": "HOLD",
+        "leaf": "ACTIVE",
+        "receipts_complete": 4,
+        "receipts_unknown": 2,
+        "duplicate_business_calls": 0
+      },
+      {
+        "case": "daily-timeout-before-materializer-late-publish",
+        "business_writes": 684,
+        "child_real_execution": "COMPLETE",
+        "parent": "HOLD",
+        "child": "HOLD",
+        "leaf": "ACTIVE",
+        "receipts_complete": 4,
+        "receipts_unknown": 2,
+        "parent_unknown_precedes_child_complete": true,
+        "captured_transport_timeout_ms": 15000,
+        "timing": "DETERMINISTIC_GATE_NOT_WALL_CLOCK",
+        "duplicate_business_calls": 0
+      }
+    ],
+    "all_business_results_writes_and_final_tables_equal": true,
+    "network_attempts": 0,
+    "cloud_calls": 0,
+    "materializer_and_rde_execution": "ACTUAL_ENTRIES_AND_SDK",
+    "daily_to_engine_full_chain": "PASS_ACTUAL_ENTRIES_AND_SDK_MEMORY_WIRE",
+    "daily_package_source": "deddc99997ce175667de4fb64bed6685997dd262",
+    "distinct_per_producer_fixture_keys": true,
+    "production_and_natural_qualification": "NOT_PROVEN",
+    "diagnostics_suppressed": 15,
+    "business_equality_applies_to": "NON_FAULT_CASES_ONLY",
+    "fault_cases_check": "PUBLICATION_RECEIPTS_HOLD_AND_NO_REEXECUTION"
+  },
+  "limits": [
+    "Deterministic admission/completion gates, not real latency qualification",
+    "Synthetic data and provider fixtures; no live business table comparison",
+    "No production error cause is inferred solely from fault injection",
+    "HOLD is retained; no root disposition, activation, replay, deployment or push"
+  ]
+}

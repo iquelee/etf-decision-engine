@@ -33,7 +33,11 @@ const definitions = [
   {name: 'materializer-short-history', producer: names[1], short: true, writes: 414},
   {name: 'materializer-non-trading-day', producer: names[1], timer: true, holiday: true, writes: 0},
   {name: 'materializer-child-response-lost', producer: names[1], timer: true, lost: true, writes: 539},
-  {name: 'daily-materializer-rde-chain', producer: names[2], timer: true, daily: true, writes: 684}
+  {name: 'daily-materializer-rde-chain', producer: names[2], timer: true, daily: true, writes: 684},
+  {name: 'daily-materializer-response-lost-after-publish', producer: names[2], timer: true, daily: true,
+    lost: true, lostFrom: 'fetchDailyData', writes: 684},
+  {name: 'daily-timeout-before-materializer-late-publish', producer: names[2], timer: true, daily: true,
+    lost: true, late: true, writes: 684}
 ];
 function noNetwork() {
   let attempts = 0;const deny = () => {attempts++;throw Error('OFFLINE_NETWORK_DENIED');};
@@ -93,6 +97,13 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
         if (side.wrapped) {assert.strictEqual(this.config.retries, 0);assert.strictEqual(this.config.keepalive, false);}
         if (/^database\.(startTransaction|commitTransaction|abortTransaction)$/.test(action) || params.collectionName === JOURNAL)
           return side.journal.send(action, params);
+        // Pause the admitted materializer at its first genuine business DB
+        // request. The parent times out before this gate is released, matching
+        // the observed ordering without pretending to measure wall-clock time.
+        if (side.wrapped && side.definition.late && pack.producer === 'materializeIndicators' && !side.paused) {
+          side.paused = true;side.started();
+          return side.gate.then(() => side.business.send(action, params));
+        }
         return side.business.send(action, params);
       } catch (error) {side.rejected.push(error.message);throw error;}
     };
@@ -111,11 +122,24 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
           assert.deepStrictEqual(request.opts, {timeout: 15000, retryOptions: {retries: 0}});
         } else assert.strictEqual(request.opts, undefined);
         const data = JSON.parse(request.params.request_data), child = side.services.get(childName);
-        const result = await child.index.main(data, {function_name: child.target, request_id: 'fixture:child-native'});
-        side.children.push({producer: pack.producer, target: request.params.function_name, data: copy(data), result: copy(result)});
-        if (side.wrapped && side.definition.lost) throw Error('FIXTURE_CHILD_RESPONSE_LOST');
+        const executeChild = async () => {
+          const result = await child.index.main(data, {function_name: child.target, request_id: 'fixture:child-native'});
+          side.children.push({producer: pack.producer, target: request.params.function_name, data: copy(data), result: copy(result)});
+          return result;
+        };
+        if (side.wrapped && side.definition.late && pack.producer === 'fetchDailyData') {
+          side.lateExecution = executeChild();await side.start;
+          side.timeoutBudget = request.opts.timeout;
+          const error = new Error('FIXTURE_TRANSPORT_TIMEOUT_BEFORE_CHILD_COMPLETION');error.code = 'ETIMEDOUT';throw error;
+        }
+        const result = await executeChild();
+        if (side.wrapped && side.definition.lost && !side.definition.late &&
+            (!side.definition.lostFrom || side.definition.lostFrom === pack.producer)) throw Error('FIXTURE_CHILD_RESPONSE_LOST');
         return {requestId: 'fixture:real-sdk-child', data: {response_data: JSON.stringify(result)}};
-      } catch (error) {if (error.message !== 'FIXTURE_CHILD_RESPONSE_LOST') side.rejected.push(error.message);throw error;}
+      } catch (error) {
+        if (!['FIXTURE_CHILD_RESPONSE_LOST', 'FIXTURE_TRANSPORT_TIMEOUT_BEFORE_CHILD_COMPLETION'].includes(error.message)) side.rejected.push(error.message);
+        throw error;
+      }
     };
     restores.push(() => {transport.default = previousHttp;});
     if (pack.producer === 'fetchDailyData') require(path.join(root, 'node_modules/axios')).defaults.adapter = createDailyProviderAdapter({constants, state: side});
@@ -133,6 +157,8 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
       'run_candidate_portfolio', 'active_run_pointer', 'run_history'])];
     side.business = createBusinessWire({EJSON, collections, conditionalPointerUpdates: true});side.journal = backend(EJSON, JOURNAL);
     side.children = [];side.rejected = [];side.provider = [];side.definition = definition;side.source = 'timer';side.date = date;
+    side.paused = false;side.lateExecution = null;side.timeoutBudget = null;
+    side.gate = new Promise(resolve => {side.resume = resolve;});side.start = new Promise(resolve => {side.started = resolve;});
     const c = constants.COLLECTIONS;
     side.business.seed(c.PARAM_CONFIG, Object.entries({...constants.DEFAULT_PARAMS, trend_stage_enabled: true,
       v365_integrity_mode: 'ENFORCE'}).map(([key, value]) => ({_id: 'param:' + key, key, value, version: 1})));
@@ -191,24 +217,46 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
         assert.strictEqual(actual.provider.length, 0);assert.strictEqual(actual.children.length, 0);actual.source = 'timer';
       }
       const wrapped = await service.index.main(copy(request), context);
+      if (definition.late) {
+        assert.strictEqual(wrapped.error_code, 'WRITER_EXECUTION_UNKNOWN');assert.strictEqual(wrapped.hold_confirmed, true);
+        assert.strictEqual(actual.timeoutBudget, 15000, 'assert actual captured SDK option, not a guessed timeout');
+        const parent = await store.read(b), child = await stores.get('materializeIndicators').read(binding('materializeIndicators'));
+        assert.strictEqual(parent.state, 'HOLD');assert(parent.active);
+        assert.strictEqual(child.state, 'HOLD');assert(child.active, 'late child is still running when caller holds admission');
+        assert.strictEqual(actual.business.rows('active_run_pointer').length, 0, 'no publication before releasing the late child');
+        assert.strictEqual(actual.children.length, 0);
+        const receipts = actual.journal.rows().filter(row => ['request', 'token'].includes(row.kind));
+        assert.deepStrictEqual(receipts.map(row => JSON.parse(row.payload_json).status).sort(), ['RUNNING', 'RUNNING', 'UNKNOWN', 'UNKNOWN']);
+        const before = [actual.business.calls.length, actual.business.writes.length, actual.provider.length];
+        assert.strictEqual((await service.index.main(copy(request), {...context, request_id: 'fixture:early-retry'})).error_code, 'WRITER_ADMISSION_CLOSED');
+        assert.deepStrictEqual([actual.business.calls.length, actual.business.writes.length, actual.provider.length], before);
+        actual.resume();assert.strictEqual((await actual.lateExecution).outcome, 'COMPLETE');
+      }
       assert.deepStrictEqual(actual.business.violations, []);assert.deepStrictEqual(actual.rejected, []);
       assert.strictEqual(actual.business.writes.length, definition.writes, definition.name + ': unexpected business write count');
       if (definition.lost) {
         assert.strictEqual(wrapped.error_code, 'WRITER_EXECUTION_UNKNOWN');assert.strictEqual(wrapped.hold_confirmed, true);
-        for (const name of ['runDecisionEngine', 'materializeIndicators']) assert.strictEqual((await stores.get(name).read(binding(name))).state, 'HOLD');
-        assert.strictEqual(actual.children.length, 1);assert.strictEqual(actual.children[0].result.outcome, 'COMPLETE');
+        const heldNames = definition.daily ? ['fetchDailyData', 'materializeIndicators'] : ['runDecisionEngine', 'materializeIndicators'];
+        for (const name of heldNames) assert.strictEqual((await stores.get(name).read(binding(name))).state, 'HOLD');
+        assert.strictEqual(actual.children.length, definition.daily ? 2 : 1);assert(actual.children.every(child => child.result.outcome === 'COMPLETE'));
+        if (definition.daily) assert.strictEqual((await stores.get('runDecisionEngine').read(binding('runDecisionEngine'))).state, 'ACTIVE');
         assert.strictEqual(actual.business.rows('active_run_pointer').length, 1);
         assert.strictEqual(actual.business.rows('run_history')[0].promoted, true);
         assert((await store.read(b)).active, 'unknown parent retains execution slot');
-        assert.strictEqual((await stores.get('runDecisionEngine').read(binding('runDecisionEngine'))).active, null);
+        assert.strictEqual((await stores.get(definition.daily ? 'materializeIndicators' : 'runDecisionEngine').read(binding(definition.daily ? 'materializeIndicators' : 'runDecisionEngine'))).active, null);
         const receipts = actual.journal.rows().filter(row => ['request', 'token'].includes(row.kind));
-        assert.strictEqual(receipts.length, 4);
-        assert.deepStrictEqual(receipts.map(row => JSON.parse(row.payload_json).status).sort(), ['COMPLETE', 'COMPLETE', 'UNKNOWN', 'UNKNOWN']);
-        const before = [actual.business.calls.length, actual.business.writes.length, actual.children.length];
+        assert.strictEqual(receipts.length, definition.daily ? 6 : 4);
+        assert.deepStrictEqual(receipts.map(row => JSON.parse(row.payload_json).status).sort(),
+          [...Array(definition.daily ? 4 : 2).fill('COMPLETE'), 'UNKNOWN', 'UNKNOWN']);
+        const before = [actual.business.calls.length, actual.business.writes.length, actual.children.length, actual.provider.length];
         assert.strictEqual((await service.index.main(copy(request), {...context, request_id: 'fixture:retry'})).error_code, 'WRITER_ADMISSION_CLOSED');
-        assert.deepStrictEqual([actual.business.calls.length, actual.business.writes.length, actual.children.length], before);
+        if (definition.timer) assert.strictEqual((await service.index.main({...copy(request), Time: new Date(now + 86400000).toISOString()},
+          {...context, request_id: 'fixture:next-tick'})).error_code, 'WRITER_ADMISSION_CLOSED');
+        assert.deepStrictEqual([actual.business.calls.length, actual.business.writes.length, actual.children.length, actual.provider.length], before);
         faultCases.push({case: definition.name, business_writes: actual.business.writes.length, child_real_execution: 'COMPLETE',
-          parent: 'HOLD', child: 'HOLD', duplicate_business_calls: 0});continue;
+          parent: 'HOLD', child: 'HOLD', ...(definition.daily ? {leaf: 'ACTIVE', receipts_complete: 4, receipts_unknown: 2} : {}),
+          ...(definition.late ? {parent_unknown_precedes_child_complete: true, captured_transport_timeout_ms: actual.timeoutBudget,
+            timing: 'DETERMINISTIC_GATE_NOT_WALL_CLOCK'} : {}), duplicate_business_calls: 0});continue;
       }
       const expected = await original.services.get(definition.producer).index.main(copy(business), {});
       const result = definition.timer ? wrapped : wrapped.result;
@@ -278,6 +326,7 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
     return {status: 'PASS_CORE_ENGINE_ACTUAL_SDK_MEMORY_WIRE', scope: 'V3_CORE_ONLY', runtime: process.version,
       package_source: manifest.source_commit, sdk: '2.11.0', database: '1.4.1', cases: results, fault_cases: faultCases,
       all_business_results_writes_and_final_tables_equal: true, network_attempts: attempts(), cloud_calls: 0,
+      business_equality_applies_to: 'NON_FAULT_CASES_ONLY', fault_cases_check: 'PUBLICATION_RECEIPTS_HOLD_AND_NO_REEXECUTION',
       materializer_and_rde_execution: 'ACTUAL_ENTRIES_AND_SDK', daily_to_engine_full_chain: 'PASS_ACTUAL_ENTRIES_AND_SDK_MEMORY_WIRE',
       daily_package_source: dailyManifest.source_commit,
       distinct_per_producer_fixture_keys: true,
