@@ -46,8 +46,11 @@ function noNetwork() {
 async function execute(inputs, candidates) {
   assert.strictEqual(process.env.V3_CORE_ADMIN_ENQUEUE_SDK_CHILD, 'yes');assert.strictEqual(Number(process.versions.node.split('.')[0]), 24);
   assert.strictEqual(manifest.release_scope, 'V3_CORE_ONLY');
-  const packs = names.map(name => ({...manifest.packages.find(p => p.producer === name), source_commit: manifest.source_commit,
-    inputRoot: inputs, candidateRoot: candidates, inventory: inventory.functions.find(f => f.FunctionName === name)}));
+  const packs = names.map(name => {
+    const pack = manifest.packages.find(p => p.producer === name);
+    return {...pack, source_commit: pack.source_commit || manifest.source_commit,
+      inputRoot: inputs, candidateRoot: pack.candidate_root || candidates, inventory: inventory.functions.find(f => f.FunctionName === name)};
+  });
   const check = () => {
     for (const p of packs) {
       const f = p.inventory;
@@ -115,7 +118,11 @@ async function execute(inputs, candidates) {
         assert.strictEqual(request.params.function_name, childName + (side.wrapped ? 'Node24' : ''));
         if (side.wrapped) {
           assert.strictEqual(request.config.envName || request.config.env, ENV);assert.strictEqual(request.config.retries, 0);assert.strictEqual(request.config.keepalive, false);
-          assert.deepStrictEqual(request.opts, {timeout: 15000, retryOptions: {retries: 0}});
+          const budget = require(path.join(root, 'writer-worker-bootstrap')).childBudgets?.adminGateway;
+          const ceiling = budget ? budget.parentTimeoutMs - budget.finishReserveMs : 15000;
+          assert.deepStrictEqual(Object.keys(request.opts).sort(), ['retryOptions', 'timeout']);
+          assert.deepStrictEqual(request.opts.retryOptions, {retries: 0});
+          assert(Number.isSafeInteger(request.opts.timeout) && request.opts.timeout >= 1000 && request.opts.timeout <= ceiling);
         } else assert.strictEqual(request.opts, undefined);
         const data = JSON.parse(request.params.request_data), child = side.services.get(childName);
         const result = await child.index.main(data, {function_name: child.target, request_id: 'fixture:child-native'});
@@ -283,6 +290,7 @@ async function execute(inputs, candidates) {
     assert.strictEqual(attempts(), 0);check();
     return {status: 'PASS_CORE_ADMIN_DURABLE_ENQUEUE_ACTUAL_SDK_MEMORY_WIRE', scope: 'V3_CORE_ONLY',
       runtime: process.version, package_source: manifest.source_commit, sdk: '2.11.0', database: '1.4.1', cases: results, denials, queued, enqueue_faults: faults,
+      package_sources: Object.fromEntries(packs.map(p => [p.producer, p.source_commit])),
       all_comparable_business_results_writes_and_final_tables_equal: true, distinct_per_producer_fixture_keys: true,
       network_attempts: attempts(), cloud_calls: 0, durable_enqueue: 'WIRED_IN_CANDIDATE_NOT_DEPLOYED', dispatch_execution: 'NOT_WIRED', production_and_natural_qualification: 'NOT_PROVEN'};
 

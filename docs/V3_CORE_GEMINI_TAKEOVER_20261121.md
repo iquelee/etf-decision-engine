@@ -29,3 +29,11 @@
 
 ## 本轮验证与产物
 本地 core-causal-requests、core-node24-migration-plan、core-causal-evidence 测试通过，覆盖离线工具模型；不能据此宣称生产健康。线上只读审计摘要为release/v3-core-takeover-audit-20261121.json。详细功能说明为deliverables/V3_CORE_功能说明书_20261121.md。旧README和V368_UPDATE_STATUS部分内容滞后，应以日期较新的执行收据与本次现场审计为准。
+
+## 接手后的推进
+
+11-21 已新增原封存包的日线丢返回/子任务迟到发布回放，复现父 UNKNOWN/HOLD、物化 COMPLETE/HOLD、RDE COMPLETE/ACTIVE 及新旧 tick 均不重发。随后在 `01649a6e1f5fb1c86ccb819e69529e31ca3fc855` 实现三个 Core 同步调用者的剩余预算修复：保留父 120/120/60 秒时限，预留 10 秒收尾，发送前再次扣除已耗时间；无时间则不发送，真正不明仍 HOLD。
+
+完整 Stage A 134/134、Node22 八套相关回归、Stage E、冻结 23/23 与 feature pipeline 11/11 通过。七个 Core 包已封存并真实加载；引擎与后台实际 SDK 回放通过；新调用者搭配线上旧 RDE 包的混合版本回放亦通过。收据为 `release/v3-core-child-budget-candidates-20261121.json`，详细限制和恢复顺序见 `docs/V3_CORE_CHILD_BUDGET_RECOVERY_20261121.md`。
+
+这标志着“复现 + 本地修复候选 + 封包回放”完成，不表示生产恢复。待补平台长延迟资格和自然根 UNKNOWN 的不可变人工处置工具，再形成绑定精确源码、三个调用者包与恢复顺序的新申请。既有 dispatch 处置接口不接受这个 scheduled 根身份，不能捏造 job 或空普查绕过。

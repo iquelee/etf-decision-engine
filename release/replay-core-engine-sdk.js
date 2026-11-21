@@ -54,8 +54,9 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
   assert.strictEqual(dailyManifest.release_scope, 'V3_CORE_ONLY');
   const packs = names.map(name => {
     const daily = name === 'fetchDailyData', m = daily ? dailyManifest : manifest;
-    return {...m.packages.find(p => p.producer === name), source_commit: m.source_commit,
-      inputRoot: daily ? dailyInputs : inputs, candidateRoot: daily ? dailyCandidates : candidates,
+    const pack = m.packages.find(p => p.producer === name);
+    return {...pack, source_commit: pack.source_commit || m.source_commit,
+      inputRoot: daily ? dailyInputs : inputs, candidateRoot: pack.candidate_root || (daily ? dailyCandidates : candidates),
       inventory: (daily ? dailyInventory : inventory).functions.find(f => f.FunctionName === name)};
   });
   const check = () => {
@@ -334,6 +335,7 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
     assert.strictEqual(attempts(), 0);check();
     return {status: 'PASS_CORE_ENGINE_ACTUAL_SDK_MEMORY_WIRE', scope: 'V3_CORE_ONLY', runtime: process.version,
       package_source: manifest.source_commit, sdk: '2.11.0', database: '1.4.1', cases: results, fault_cases: faultCases,
+      package_sources: Object.fromEntries(packs.map(p => [p.producer, p.source_commit])),
       all_business_results_writes_and_final_tables_equal: true, network_attempts: attempts(), cloud_calls: 0,
       business_equality_applies_to: 'NON_FAULT_CASES_ONLY', fault_cases_check: 'PUBLICATION_RECEIPTS_HOLD_AND_NO_REEXECUTION',
       materializer_and_rde_execution: 'ACTUAL_ENTRIES_AND_SDK', daily_to_engine_full_chain: 'PASS_ACTUAL_ENTRIES_AND_SDK_MEMORY_WIRE',
