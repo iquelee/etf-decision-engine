@@ -1,0 +1,43 @@
+{
+  "status": "SEALED_SIX_STEP_CONTINUATION_NOT_AUTHORIZED",
+  "controller_source": "59a9c64172eb5f4c4ee4cc67ef90ebebc872bf22",
+  "payload_source": "50fcd0f88d120bdf044b7994cf6c87a1596833ab",
+  "application_path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/APPLICATION.json",
+  "application_sha256": "79f272278ffabc718bb3c69c7cbacabe09633c28554fbabd2c6c926f653d7b91",
+  "zip_sha256": "6ae6099096a6d35760b31a88c6044dbf8d0a820a45200340f79dde4bbc43f5cb",
+  "existing_parent_function_id": "lam-jd0r2nc1",
+  "existing_code_selection": {
+    "cosBucketName": "7472-tradingview-etf-d0fa42yy57cbc11b",
+    "cosBucketRegion": "ap-shanghai",
+    "cosObjectName": "fnzip-upload/1795264551-0b5511b44c274209/writerCoreBudgetProbe20261121.zip"
+  },
+  "prior_application_sha256": "752ec53ba34c5f3ae1bb5befd1c92d3e4d578d964f5da5882cf2896ad99d4057",
+  "stopped_receipt_sha256": "7a8f1b91c2e5ee51b25a1a5439bd2f549e1fb66f12ac1a5bdfff6b700a447145",
+  "stopped_ledger_sha256": "9fd30155df9a15e433a6ee16712e18b494cf658eb03f74951a8d0db2361ddd5c",
+  "parent_readback_sha256": "c6d3c4394d085fd19e01bd0f5e63ef2f2f83855b5116113063afbdd632b64d7b",
+  "bridge_sha256": "f70ccc7ef71f5dafd0cd91d34736103000c61680eeed4453d25644ec1f1bddc4",
+  "tty_evidence": {
+    "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-tty-final-20261121.json",
+    "sha256": "49239078dc36f8733f87b29a2bee11feeccbee3f23f03910ecdc6c918a9c381b"
+  },
+  "ordered_mutations": [
+    "create_worker",
+    "async_parent",
+    "async_worker",
+    "schedule_parent",
+    "schedule_worker",
+    "create_timer"
+  ],
+  "stage_a": {
+    "passed": 138,
+    "total": 138,
+    "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-stage-a-qualified-20261121.log",
+    "sha256": "4e664d5e38892b168669b5a149a86e62b558bae2ac88bd442cf955e6a744f16a"
+  },
+  "stage_e": "PASS",
+  "immutable_locks": "23/23 + 11/11",
+  "old_ledgers_resumable": false,
+  "cloud_mutations_under_this_new_application": 0,
+  "authorization_or_execution_ledger_created": false,
+  "production_recovery_authorized": false
+}

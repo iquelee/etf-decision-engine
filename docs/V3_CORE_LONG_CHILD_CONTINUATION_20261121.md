@@ -44,3 +44,13 @@
 门禁命令使用 `node scripts/test-all.js --stage=A`，必须带等号。曾因误用空格参数同时启动两套全门禁，固定临时文件发生竞争，已停止误启动进程；随后单独按正确参数运行138/138通过。未修改业务或Gen代码来迁就测试。
 
 MCP callCloudApi的异步配置读回同样是原生对象；进入既有 `requests.verifyAsync` 时显式使用 `{data: nativeResponse}` 包装。已用只读得到的原生结构离线回放预期TTL/重试设置。父函数当前仍是平台默认TTL21600/运行重试2，尚未配置；无Timer且未提交调用。本次续办必须先完成两函数TTL600/运行重试0并独立读回，才允许排程。
+
+## 精确封存引用
+
+- 控制源码：`59a9c64172eb5f4c4ee4cc67ef90ebebc872bf22`。
+- 载荷源码保持：`50fcd0f88d120bdf044b7994cf6c87a1596833ab`。
+- ZIP SHA256保持：`6ae6099096a6d35760b31a88c6044dbf8d0a820a45200340f79dde4bbc43f5cb`。
+- 完整续办申请 SHA256：`79f272278ffabc718bb3c69c7cbacabe09633c28554fbabd2c6c926f653d7b91`。
+- 申请路径：仓外审计目录 `budget-continuation-59a9c64-20261121/APPLICATION.json`。
+- 收据：`release/v3-core-long-child-continuation-20261121.json`。
+- 本新申请尚无授权文件、执行账本或任何云端写。两个旧停止账本不重开，旧生产状态未恢复。
