@@ -44,3 +44,5 @@
 - Stage A 136/136、Node22 模型回归、Stage E、冻结 23/23 与 feature pipeline 11/11 通过；云端只读预检31函数，新父/子名称均空闲，既有角色/CLS 绑定符合。
 
 申请和 ZIP 均保持未授权状态，不因该文档或后续批准而改写。批准另落记录并引用上述摘要；不同时授权生产恢复。
+
+后续执行记录：用户已批准本申请，但本机非TTY投递桥在上传 INTENT 后、传入上传地址之前结束。没有 PUT、函数创建或 Timer，已按停止规则封存，不能续跑/重置原账本。新桥已纳入仓库，并准备独立新控制源码的补充申请，见 [补充申请](V3_CORE_LONG_CHILD_REAPPLICATION_20261121.md) 与 `release/v3-core-long-child-stopped-20261121.json`。
