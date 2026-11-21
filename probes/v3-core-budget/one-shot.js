@@ -6,10 +6,13 @@ const requests = require('./requests');
 const steps = Object.freeze(['code_upload', 'create_parent', 'create_worker', 'async_parent', 'async_worker', 'schedule_parent', 'schedule_worker', 'create_timer']);
 const sha = value => crypto.createHash('sha256').update(canonical(value)).digest('hex');
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-function ledger(applicationSha) {
+function ledger(applicationSha, application) {
   assert(hex(applicationSha));
+  const continuation = application?.execution_mode === 'EXISTING_PARENT_CONTINUATION' ? require('./continuation') : null;
+  if (continuation) continuation.validate(application);
   return {application_sha256: applicationSha, phase: 'READY',
-    steps: Object.fromEntries([...steps, 'emergency_close'].map(step => [step, {status: 'PENDING', attempts: 0}]))};
+    ...(continuation ? {continuation_anchor_sha256: sha(application.continuation)} : {}),
+    steps: Object.fromEntries([...(continuation ? continuation.steps : steps), 'emergency_close'].map(step => [step, {status: 'PENDING', attempts: 0}]))};
 }
 function validatePayload(step, payload, {receipt, code, prepared}) {
   if (step === 'code_upload') {
@@ -24,13 +27,19 @@ async function run({state, step, approvedApplicationSha, applicationText, payloa
   assert(hex(approvedApplicationSha) && approvedApplicationSha === state.application_sha256, 'exact new approval required');
   assert(typeof applicationText === 'string' && crypto.createHash('sha256').update(applicationText).digest('hex') === approvedApplicationSha);
   const application = JSON.parse(applicationText);
+  let ordered = steps;
+  if (application.execution_mode === 'EXISTING_PARENT_CONTINUATION') {
+    const continuation = require('./continuation');continuation.validate(application);ordered = continuation.steps;
+    assert.strictEqual(state.continuation_anchor_sha256, sha(application.continuation));
+    assert.deepStrictEqual(inputs.code, application.continuation.code_selection);
+  }
   assert.deepStrictEqual(application.artifact, inputs.receipt, 'approved ZIP/build identity required');
   assert.deepStrictEqual(application.plan, requests.plan, 'approved scope and timing policy required');
-  assert([...steps, 'emergency_close'].includes(step) && state.steps[step].attempts === 0 && state.steps[step].status === 'PENDING');
+  assert([...ordered, 'emergency_close'].includes(step) && state.steps[step].attempts === 0 && state.steps[step].status === 'PENDING');
   if (step === 'emergency_close') assert(state.steps.create_timer.attempts === 1, 'only the newly attempted timer may be closed');
   else {
     assert(state.phase === 'READY');
-    const index = steps.indexOf(step);assert(steps.slice(0, index).every(name => state.steps[name].status === 'SUCCEEDED'));
+    const index = ordered.indexOf(step);assert(ordered.slice(0, index).every(name => state.steps[name].status === 'SUCCEEDED'));
     if (step === 'create_timer') requests.assertLead(inputs.prepared, nowMs);
   }
   validatePayload(step, payload, inputs);

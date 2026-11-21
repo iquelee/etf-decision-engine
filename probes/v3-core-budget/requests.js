@@ -50,15 +50,25 @@ function verifyReadback({detail, zipSha256, receipt, targetRole = 'parent'}) {
   assert(Number.isSafeInteger(detail.InitTimeout) && detail.InitTimeout >= 0 && detail.InitTimeout <= plan.maximum_init_timeout_seconds);
   assert(detail.Role === role && detail.ClsLogsetId === logset && detail.ClsTopicId === topic);
   assert(detail.CodeSize === receipt.zip_bytes && zipSha256 === receipt.zip_sha256);
-  assert(detail.Environment && Array.isArray(detail.Environment.Variables) && detail.Environment.Variables.length === 0);
+  assert(detail.Environment && (detail.Environment.Variables === null ||
+    (Array.isArray(detail.Environment.Variables) && detail.Environment.Variables.length === 0)));
   assert(Array.isArray(detail.Triggers) && detail.Triggers.length === 0);
   return {status: 'PASS_NEW_PROBE_READBACK'};
 }
 function verifyCreateResponse(response) {
-  assert(response && response.success !== false && !response.error);
-  const value = response.Response || response.data?.Response || response.data;
-  assert(value && (value.RequestId || value.requestId) && !value.Error && !value.error && !value.SCFErrorCode && !value.SCFErrorMsg,
-    'nested SCF error/ambiguous response is not successful creation');
+  // MCP callCloudApi returns a bare native object; other clients retain a
+  // Response/data envelope. Reject errors at every envelope, including outer
+  // failure flags surrounding an otherwise plausible RequestId.
+  let value = response;
+  for (let depth = 0; depth < 4; depth++) {
+    assert(value && typeof value === 'object' && !Array.isArray(value) && value.success !== false &&
+      !value.Error && !value.error && !value.SCFErrorCode && !value.SCFErrorMsg,
+    'native/enveloped SCF error is not successful creation');
+    const nested = value.Response || value.data;
+    if (nested) {assert(depth < 3);value = nested;continue;}
+    assert(typeof (value.RequestId || value.requestId) === 'string' && (value.RequestId || value.requestId).length > 0,
+      'ambiguous creation response');return;
+  }
 }
 function collect({pages, prepared, observedAtMs}) {
   assert.deepStrictEqual(prepared, prepare(Date.parse(prepared.prepared_at)));

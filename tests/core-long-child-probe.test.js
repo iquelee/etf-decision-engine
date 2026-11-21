@@ -113,6 +113,12 @@ async function model() {
   requests.assertLead(prepared, Date.parse(due) - 60000);assert.throws(() => requests.assertLead(prepared, Date.parse(due) - 59999));
   assert.throws(() => requests.createRequest({...code, cosObjectName: code.cosObjectName.replace('fixture', '..')}));
   requests.verifyCreateResponse({Response: {RequestId: 'fixture:native'}});
+  const actualNative = require('../release/v3-core-long-child-parent-stopped-20261121.json').create_response;
+  requests.verifyCreateResponse(actualNative);
+  requests.verifyCreateResponse({data: actualNative});requests.verifyCreateResponse({data: {Response: actualNative}});
+  for (const bad of [{}, {RequestId: ''}, {...actualNative, SCFErrorMsg: 'failure'}, {success: false, Response: actualNative},
+    {error: 'failure', data: actualNative}, {data: {...actualNative, Error: {Code: 'Denied'}}},
+    {Response: {...actualNative, SCFErrorCode: 'Denied'}}, {RequestId: 5}]) assert.throws(() => requests.verifyCreateResponse(bad));
   assert.throws(() => requests.verifyCreateResponse({Response: {RequestId: 'fixture:native', SCFErrorCode: 'DENIED'}}));
   const asyncReadback = {data: {AsyncTriggerConfig: {MsgTTL: 600, RetryConfig: [
     {RetryNum: 0, ErrorCode: ['default'], RetryInterval: 60}, {RetryNum: -1, ErrorCode: ['432'], RetryInterval: 60}]}}};

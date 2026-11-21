@@ -61,6 +61,15 @@ async function execute({out, step, input = process.stdin, output = process.stdou
     assert.strictEqual(authorization.controller_source, application.execution_controller_source);
     assert(application.execution_bridge && application.execution_bridge.path === 'probes/v3-core-budget/tool-bridge.js');
     assert.strictEqual(application.execution_bridge.sha256, digest(fs.readFileSync(__filename)), 'new bridge must be bound by the approved new application');
+    if (application.execution_mode === 'EXISTING_PARENT_CONTINUATION') {
+      const continuation = require('./continuation');continuation.validate(application);
+      const root = path.resolve(__dirname, '../..');
+      for (const name of continuation.controllerPaths) assert.strictEqual(
+        digest(fs.readFileSync(path.join(root, name))), application.execution_controller_files_sha256[name], 'approved controller bytes required');
+      if (step === 'create_worker') continuation.verifyCurrent({application,
+        parentProofText: fs.readFileSync(path.join(out, 'PARENT_VERIFIED.json'), 'utf8'),
+        currentProof: read('CONTINUATION_PREFLIGHT.json'), nowMs: Date.now()});
+    }
     const state = read('EXECUTION_STATE.json'), selection = read('CODE_SELECTION.json');
     const inputs = {receipt: application.artifact, code: selection,
       prepared: fs.existsSync(path.join(out, 'PREPARED.json')) ? read('PREPARED.json') : null};
