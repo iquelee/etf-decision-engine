@@ -65,3 +65,7 @@ Node22/24均使用独立捕获、1799文件校验绑定的SDK包，实际databas
 4. 绑定旧根人工关闭、物化先恢复、日线后恢复、后台最后开放与业务验收；行情缺口和NOT_ASSERTED状态明确保留，禁止自动补跑旧UNKNOWN。
 
 以上尚未全部完成，所以本轮只生成不可执行的恢复草案，不发出生产批准请求。已有隔离探针批准也不授权这些生产动作。
+
+## 封存定位
+
+维护核心源码：`9094ca918d1c45d060fa3afcc564c6ff76f4c412`。定位收据为 `release/v3-core-recovery-preparation-20261121.json`；生产草案为 `release/v3-core-production-recovery-draft-20261121.json`，明确标记DRAFT_NOT_EXECUTABLE_NOT_AUTHORIZED。仓外目录为 `_v3-core-review-20261027/recovery-preparation-20261121/`，包含脱敏只读盘点、假设cutoff的模型、两份真实SDK回放和全量门禁日志。草案同时保留隔离验证原检查器NOT_QUALIFIED与独立离线复核通过，未将二者混淆。
