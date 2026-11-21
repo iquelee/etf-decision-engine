@@ -1,0 +1,90 @@
+{
+  "status": "SEALED_ISOLATED_APPLICATION_AWAITING_EXACT_APPROVAL",
+  "scope": "V3_CORE_ONLY_ISOLATED_TRANSPORT",
+  "source_commit": "50fcd0f88d120bdf044b7994cf6c87a1596833ab",
+  "protocol_source": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855",
+  "application_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\budget-probe-50fcd0f-20261121\\APPLICATION.json",
+  "application_sha256": "2e354d8b1f07eaf942c80cf272562899ffefc669c46b8dddd4c4423e94517b73",
+  "artifact": {
+    "status": "OFFLINE_NOT_AUTHORIZED",
+    "source_commit": "50fcd0f88d120bdf044b7994cf6c87a1596833ab",
+    "protocol_source": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855",
+    "function_name": "writerCoreBudgetProbe20261121",
+    "worker_name": "writerCoreBudgetWorker20261121",
+    "files": 1715,
+    "unchanged_dependency_files": 1703,
+    "zip_bytes": 3543769,
+    "zip_sha256": "6ae6099096a6d35760b31a88c6044dbf8d0a820a45200340f79dde4bbc43f5cb",
+    "zip_md5": "6a3e40a4987a233c764015382d923e0d",
+    "map_sha256": "1dd12d9a73dddcffab6cbe98c6fcb46a215ddbe3c00f43bcf26372c61b55e3cc",
+    "source_files_sha256": {
+      "probes/v3-core-budget/plan.json": "ef6971ae2db25bbe284f1b8990f521be794349f827312b6bc59af93628f37c22",
+      "probes/v3-core-budget/runtime.js": "c3533677b380dbf01e36595fb82fa3b43d5e6ea1982298fb4342d039e7557038",
+      "probes/v3-core-budget/entry.js": "668ac836c23bfd81feeb49f46ef25258de1afebbfb48a5cd1601e4531c02ddaa",
+      "release/writer-admission.js": "821b299a4303e47733c815911bd17ae9b0295ac6a020cdc63b41cadd8bc4c8ed",
+      "release/writer-admission-cloudbase.js": "6317054fd25f423269c059bc428f394d4ce53ac50e796e1069d8412b5892a526",
+      "release/writer-admission-journal.js": "5c36d98b35932044bcb95cdc9699296656482196d6a478e6febebd64ecb8d9cf",
+      "release/writer-entry.js": "b8501a683d1d72fe292e3f41f16a0302ce9de6a63b96ab5b114b531778685a2c",
+      "release/writer-direct-caller.js": "65902929e6a6556200dbac88902a810b7a1fba2ce890f078bdd810c5facec21b"
+    },
+    "cloud_mutations": 0,
+    "manual_invocations": 0
+  },
+  "local_sdk_evidence": {
+    "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\budget-probe-50fcd0f-20261121\\SDK_WALL_CLOCK.json",
+    "sha256": "a1ca9977b93529628c8ff5ed598e4b52030cab2fbfbcf462ee87ac4377c9b0ed",
+    "result": {
+      "status": "PASS_ACTUAL_SDK_MEMORY_TRANSPORT",
+      "timing": "LOCAL_WALL_CLOCK",
+      "runtime": "v24.20.0",
+      "source_commit": "50fcd0f88d120bdf044b7994cf6c87a1596833ab",
+      "protocol_source": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855",
+      "parent_elapsed_ms": 74021.3936,
+      "child_wait_ms": 19014.111299999997,
+      "actual_sdk_timeout_ms": 54994,
+      "sdk": "2.11.0",
+      "network_attempts": 0,
+      "cloud_calls": 0,
+      "native_platform_timing": "NOT_PROVEN"
+    }
+  },
+  "model_report": {
+    "node24_and_node22": "PASS_OFFLINE_LONG_CHILD_PROBE_MODELS",
+    "stage_a_passed": 136,
+    "stage_a_total": 136,
+    "stage_a_log": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\long-child-stage-a-20261121.log",
+    "stage_a_log_sha256": "0aa5a5ff144f354510f23f2dc71c3451cebe7131d6aab990cfe2efab5b6185fd"
+  },
+  "readonly_preflight": {
+    "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\budget-readonly-preflight-20261121.json",
+    "sha256": "430fc27f37fbeabe50d5517d0fd9237bf7fc7b078dac9df6d77f8307c631beb0",
+    "total_functions": 31,
+    "new_parent_and_worker_names_absent": true,
+    "role_and_cls_reuse_matches": true,
+    "secret_values_revealed": false
+  },
+  "official_api_index": {
+    "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\budget-api-reference-20261121.md",
+    "sha256": "10b248b5a5a5829981c092b50ff30e92d41888ad385806c0ac8c9387f147b3eb",
+    "url": "https://docs.cloudbase.net/ai/cloudbase-ai-toolkit/api-reference.md"
+  },
+  "mutation_scope": [
+    "one fresh fnzip-upload object",
+    "two NEW Node24 functions from the same ZIP",
+    "each new function async policy once and public schedule once",
+    "one one-off parent timer",
+    "at most one emergency CLOSE of the new attempted timer"
+  ],
+  "nominal_provider_invocations": 2,
+  "hard_total_invocation_bound": false,
+  "observation_after_trigger_seconds": 900,
+  "stage_e": "PASS",
+  "immutable_locks": "23/23",
+  "gen1_feature_pipeline_locks": "11/11",
+  "protected_business_diff": "EMPTY",
+  "approval_granted": false,
+  "cloud_mutations": 0,
+  "manual_probe_invocations": 0,
+  "native_platform_timing": "NOT_PROVEN",
+  "production_recovery_authorized": false
+}

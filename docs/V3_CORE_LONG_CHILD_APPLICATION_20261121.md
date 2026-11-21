@@ -33,3 +33,14 @@
 创建参数已按 [CloudBase CreateFunction](https://cloud.tencent.com/document/api/876/137951) 核对；异步配置按 [SCF UpdateFunctionEventInvokeConfig](https://cloud.tencent.com/document/api/583/53639) 核对。CloudBase 接口索引本机只读留存于审计目录，源地址为 https://docs.cloudbase.net/ai/cloudbase-ai-toolkit/api-reference.md 。运行时使用捕获的 SDK 2.11.0/database 1.4.1，不安装新依赖。
 
 最终源码、ZIP、申请正文及本地实测定位由 `release/v3-core-long-child-application-20261121.json` 封存；生成该收据以前，本申请处于准备状态。授权要求来自 `release/runtime24-v3-core-scope.json`，要求对完整源码 SHA 单独批准。
+
+## 已封存，待批准
+
+- 源码：`50fcd0f88d120bdf044b7994cf6c87a1596833ab`。
+- ZIP：`6ae6099096a6d35760b31a88c6044dbf8d0a820a45200340f79dde4bbc43f5cb`，3,543,769 字节，1715 文件；1703 个依赖文件与捕获包一致。
+- 完整申请 SHA256：`2e354d8b1f07eaf942c80cf272562899ffefc669c46b8dddd4c4423e94517b73`。
+- 完整申请：仓外审计目录 `budget-probe-50fcd0f-20261121/APPLICATION.json`。
+- 本机真实 SDK 内存传输计时：父 74021.3936ms、子 19014.1113ms、逐调用超时 54994ms，零联网/云调用；这不是原生平台资格。
+- Stage A 136/136、Node22 模型回归、Stage E、冻结 23/23 与 feature pipeline 11/11 通过；云端只读预检31函数，新父/子名称均空闲，既有角色/CLS 绑定符合。
+
+申请和 ZIP 均保持未授权状态，不因该文档或后续批准而改写。批准另落记录并引用上述摘要；不同时授权生产恢复。
