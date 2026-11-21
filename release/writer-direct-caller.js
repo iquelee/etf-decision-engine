@@ -12,7 +12,7 @@ class WriterCallError extends Error {
   constructor(code, message, details = {}) { super(message); this.name = 'WriterCallError'; this.code = code; Object.assign(this, details); }
 }
 function createDirectCaller({store, binding, key, logicalName, targets, callerName, callerNodeMajor,
-  runtimeIdentity, resolveRequestId, callFunction, transportTimeoutMs, allowedOwners = ['old', 'new']}) {
+  runtimeIdentity, resolveRequestId, callFunction, transportTimeoutMs, remainingTimeMs, allowedOwners = ['old', 'new']}) {
   assert(binding && text(binding.environment) && text(binding.scope));
   assert.deepStrictEqual(Object.keys(binding).sort(), ['environment', 'scope']); binding = {...binding};
   assert(Buffer.isBuffer(key) && key.length >= 32); key = Buffer.from(key);
@@ -24,6 +24,7 @@ function createDirectCaller({store, binding, key, logicalName, targets, callerNa
   allowedOwners = Object.freeze([...allowedOwners]);
   assert([runtimeIdentity, resolveRequestId, callFunction].every(x => typeof x === 'function'));
   assert(Number.isSafeInteger(transportTimeoutMs) && transportTimeoutMs > 0 && transportTimeoutMs <= 135000);
+  assert(remainingTimeMs === undefined || typeof remainingTimeMs === 'function');
   async function hold(dispatched) {
     try {
       const current = await store.read(binding); protocol.validate(current, binding);
@@ -67,6 +68,18 @@ function createDirectCaller({store, binding, key, logicalName, targets, callerNa
     } catch (cause) {
       if (cause instanceof WriterCallError) throw cause;
       throw new WriterCallError('WRITER_CONTROL_UNAVAILABLE', 'writer control unavailable', {request_id: requestId, cause});
+    }
+    // Recheck after control reads and sealing: they consume the parent's
+    // budget too. This trusted dependency is never supplied by business input.
+    // If no useful time remains, do not send and do not hold the untouched child.
+    if (remainingTimeMs) {
+      try {
+        const remaining = remainingTimeMs();
+        assert(Number.isFinite(remaining) && remaining >= 1000, 'parent completion budget exhausted');
+        timeout = Math.min(timeout, Math.floor(remaining));
+      } catch (cause) {
+        throw new WriterCallError('WRITER_CALLER_BUDGET_EXHAUSTED', 'parent completion budget exhausted', {request_id: requestId, cause});
+      }
     }
     async function unknown(cause) {
       throw new WriterCallError('WRITER_EXECUTION_UNKNOWN', cause && cause.message || 'writer execution outcome unknown',

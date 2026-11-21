@@ -1,6 +1,8 @@
 'use strict';
 // Offline signed RPC / local Timer / admin HTTP wiring. No cloud bootstrap.
 const assert = require('assert');
+const {AsyncLocalStorage} = require('async_hooks');
+const {performance} = require('perf_hooks');
 const entry = require('./writer-entry');
 const {createInvocationWorker} = require('./writer-invocation-worker');
 const {createLocalRoot} = require('./writer-local-root');
@@ -41,6 +43,12 @@ const children = Object.freeze({
   materializeIndicators: Object.freeze({producer: 'runDecisionEngine', action: 'decision'}),
   adminGateway: Object.freeze({producer: 'runDecisionEngine', action: 'decision'})
 });
+// Only V3 Core's three synchronous edges use this budget. Function timeouts
+// remain the sealed 120/120/60 seconds. Reserve ten seconds for the original
+// caller's callbacks and journal settlement; never extend a parent's lifetime.
+const childBudgets = Object.freeze(Object.fromEntries([
+  ['fetchDailyData', 120000], ['materializeIndicators', 120000], ['adminGateway', 60000]
+].map(([producer, parentTimeoutMs]) => [producer, Object.freeze({parentTimeoutMs, finishReserveMs: 10000})])));
 const denied = () => ({protocol: 'writer-result-v1', executed: false, admission: 'ENTRY_AUTHENTICATION_FAILED'});
 // Only the two completion-enabled Core producers carry durable evidence; the
 // sealed completion protocol rejects every other scope. These keys are read
@@ -50,11 +58,14 @@ const reconcileTargets = Object.freeze(['fetchFundamentalNews', 'extractFundamen
 // tick they already have. Nothing is pushed, so no async channel is required.
 const pullTargets = Object.freeze(['fetchDailyData', 'fetchRealtimeData', 'fetchFundamentalNews', 'extractFundamental']);
 function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain, deployment = 'candidate-node24-v1',
-  readEnvironment = name => process.env[name], nodeMajor = () => Number(process.versions.node.split('.')[0])}) {
+  readEnvironment = name => process.env[name], nodeMajor = () => Number(process.versions.node.split('.')[0]),
+  budgetClock = () => performance.now()}) {
   assert(Object.hasOwn(plans, producer), 'package producer not declared');
   assert(sdkVersion === '2.11.0' && databaseVersion === '1.4.1', 'captured SDK versions required');
   assert(sdk && typeof sdk.init === 'function' && typeof sdk.getCloudbaseContext === 'function');
   assert(typeof loadMain === 'function');
+  assert(typeof budgetClock === 'function');
+  const invocationBudget = new AsyncLocalStorage(), childBudget = childBudgets[producer];
   const plan = plans[producer], environment = productionNamespace.environment;
   const physical = deploymentBinding(producer, deployment);
   const binding = Object.freeze({environment, scope: 'production/' + producer});
@@ -119,7 +130,13 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain, 
     if (Object.hasOwn(children, producer)) {
       const child = children[producer], childBinding = {environment, scope: 'production/' + child.producer};
       childRoutes[child.producer] = {binding: childBinding, store: createProductionStore({database, binding: childBinding}),
-        key: currentKeys[1], action: child.action, transportTimeoutMs: 15000,
+        key: currentKeys[1], action: child.action, transportTimeoutMs: childBudget.parentTimeoutMs - childBudget.finishReserveMs,
+        remainingTimeMs: () => {
+          const budget = invocationBudget.getStore(), current = budgetClock();
+          assert(budget && Number.isFinite(budget.started) && Number.isFinite(current) && current >= budget.started,
+            'trusted monotonic invocation budget required');
+          return childBudget.parentTimeoutMs - childBudget.finishReserveMs - (current - budget.started);
+        },
         targets: {old: child.producer, new: plans[child.producer].target}, allowedOwners: ['new']};
     }
     let beforeAdmission;
@@ -177,8 +194,7 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain, 
     service = candidate;timerRoot = candidateRoot;httpRoot = candidateHttp;
     sealedKeys = currentKeys.map(key => Buffer.from(key));
   }
-  return {
-    async main(event, context) {
+  async function invoke(event, context) {
       let mode = producer === 'adminGateway' && !(event && event.protocol === 'writer-entry-v1') ? 'http' : 'signed', cycle = null;
       try {
         runtime(context);
@@ -201,8 +217,14 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain, 
           executed: drained.executed, held: drained.held, cycle_state: drained.cycle_state};
       }
       return mode === 'timer' ? timerRoot(event, context) : mode === 'http' ? httpRoot(event, context) : service.main(event, context);
+  }
+  return {
+    async main(event, context) {
+      // Start before authentication, preparation and queue draining. ALS keeps
+      // concurrent/warm invocations from inheriting another request's budget.
+      return childBudget ? invocationBudget.run({started: budgetClock()}, () => invoke(event, context)) : invoke(event, context);
     },
     getBusinessSdk() { assert(service, 'authenticated invocation required before SDK import');return service.sdk; }
   };
 }
-module.exports = {createBootstrap, plans, deploymentBinding, coreDeploymentBindings};
+module.exports = {createBootstrap, plans, deploymentBinding, coreDeploymentBindings, childBudgets};

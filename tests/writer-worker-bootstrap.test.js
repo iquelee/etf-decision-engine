@@ -7,7 +7,7 @@ const {createBootstrap, plans} = require('../release/writer-worker-bootstrap');
 const {backend, fakeDatabase} = require('./writer-journal-cloudbase.test');
 const ns = adapter.productionNamespace, key = Buffer.alloc(32, 11);
 const proof = {reference: 'fixture:terminal', entries_closed: true, executions_terminal: true, retries_accounted_for: true};
-async function fixture(producer = 'runDecisionEngine', seed = true, deployment = 'candidate-node24-v1') {
+async function fixture(producer = 'runDecisionEngine', seed = true, deployment = 'candidate-node24-v1', budgetClock = () => 0) {
   const binding = {environment: ns.environment, scope: 'production/' + producer};
   const b = backend(JSON, ns.collection), database = fakeDatabase(b, ns.environment, ns.collection);
   const store = adapter.createProductionStore({database, binding});
@@ -22,7 +22,7 @@ async function fixture(producer = 'runDecisionEngine', seed = true, deployment =
   }, init(config) {state.inits.push(config);return {config, database: () => database,
     callFunction: async (request, options) => {assert(state.call, 'NO_NETWORK');return state.call(request, options);}};}};
   const bootstrap = createBootstrap({producer, deployment, sdk, sdkVersion: '2.11.0', databaseVersion: '1.4.1',
-    readEnvironment: name => Object.hasOwn(state.secrets, name) ? state.secrets[name] : state.secret, nodeMajor: () => state.node,
+    readEnvironment: name => Object.hasOwn(state.secrets, name) ? state.secrets[name] : state.secret, nodeMajor: () => state.node, budgetClock,
     loadMain: async wrapped => {state.loads++;assert(wrapped !== sdk);return async data => state.handler ?
       state.handler(wrapped, data) : {ok: false, echoed: data};}});
   const context = {function_name: deployment === 'core-in-place-v1' ? producer : plans[producer].target};
@@ -88,7 +88,7 @@ async function main() {
   materializer.state.call = async (request, options) => {
     childCalls++;assert.strictEqual(request.name, plans.runDecisionEngine.target);
     assert.strictEqual(request.data.scope, childBinding.scope);assert(request.data.request_id.startsWith('child:'));
-    assert.deepStrictEqual(options, {timeout: 15000, retryOptions: {retries: 0}});
+    assert.deepStrictEqual(options, {timeout: 110000, retryOptions: {retries: 0}});
     return {requestId: 'fixture:SDK', result: await child(request.data, {})};
   };
   materializer.state.handler = async (wrapped, data) => (await wrapped.init({}).callFunction({name: 'runDecisionEngine', data})).result;
@@ -154,7 +154,7 @@ async function main() {
       producer === 'materializeIndicators' ? 'runDecisionEngine' : null;
     const allowedKeys = new Map([[ownKey, chainKeys[producer].toString('hex')]]);
     if (childProducer) allowedKeys.set(plans[childProducer].key, chainKeys[childProducer].toString('hex'));
-    chainWorkers[producer] = createBootstrap({producer, sdk: chain.sdk, sdkVersion: '2.11.0', databaseVersion: '1.4.1',
+    chainWorkers[producer] = createBootstrap({producer, sdk: chain.sdk, sdkVersion: '2.11.0', databaseVersion: '1.4.1', budgetClock: () => 0,
       readEnvironment: name => allowedKeys.get(name), nodeMajor: () => 24, loadMain: async wrapped => {
         loads[producer] = (loads[producer] || 0) + 1;
         return async data => childProducer ? (await wrapped.init({}).callFunction({name: childProducer, data})).result : {leaf: data};
@@ -163,7 +163,7 @@ async function main() {
   chain.state.call = async (request, options) => {
     const producer = producers.find(name => plans[name].target === request.name);assert(producer);
     assert.strictEqual(request.data.scope, chainBindings[producer].scope);
-    assert.deepStrictEqual(options, {timeout: 15000, retryOptions: {retries: 0}});transports.push(request);
+    assert.deepStrictEqual(options, {timeout: 110000, retryOptions: {retries: 0}});transports.push(request);
     return {requestId: 'fixture:chain:' + transports.length,
       result: await chainWorkers[producer].main(request.data, {function_name: request.name})};
   };

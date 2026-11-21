@@ -119,7 +119,11 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
         assert.strictEqual(request.params.function_name, childName + (side.wrapped ? 'Node24' : ''));
         if (side.wrapped) {
           assert.strictEqual(request.config.envName || request.config.env, ENV);assert.strictEqual(request.config.retries, 0);assert.strictEqual(request.config.keepalive, false);
-          assert.deepStrictEqual(request.opts, {timeout: 15000, retryOptions: {retries: 0}});
+          assert.deepStrictEqual(Object.keys(request.opts).sort(), ['retryOptions', 'timeout']);
+          assert.deepStrictEqual(request.opts.retryOptions, {retries: 0});
+          assert(Number.isSafeInteger(request.opts.timeout) && request.opts.timeout >= 1000 &&
+            request.opts.timeout <= side.services.get(pack.producer).transportCeiling);
+          side.transports.push({from: pack.producer, to: childName, timeout_ms: request.opts.timeout, retries: 0});
         } else assert.strictEqual(request.opts, undefined);
         const data = JSON.parse(request.params.request_data), child = side.services.get(childName);
         const executeChild = async () => {
@@ -143,7 +147,9 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
     };
     restores.push(() => {transport.default = previousHttp;});
     if (pack.producer === 'fetchDailyData') require(path.join(root, 'node_modules/axios')).defaults.adapter = createDailyProviderAdapter({constants, state: side});
-    const service = {root, ...pack, sdk, EJSON, constants, target: side.wrapped ? pack.target : pack.producer,
+    const budget = side.wrapped ? require(path.join(root, 'writer-worker-bootstrap')).childBudgets?.[pack.producer] : null;
+    const service = {root, ...pack, sdk, EJSON, constants, transportCeiling: budget ? budget.parentTimeoutMs - budget.finishReserveMs : 15000,
+      target: side.wrapped ? pack.target : pack.producer,
       index: require(path.join(root, 'index.js'))};
     side.services.set(pack.producer, service);return service;
   }
@@ -156,7 +162,7 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
     const collections = [...new Set([...Object.values(constants.COLLECTIONS), 'run_manifest', 'run_candidate_decision',
       'run_candidate_portfolio', 'active_run_pointer', 'run_history'])];
     side.business = createBusinessWire({EJSON, collections, conditionalPointerUpdates: true});side.journal = backend(EJSON, JOURNAL);
-    side.children = [];side.rejected = [];side.provider = [];side.definition = definition;side.source = 'timer';side.date = date;
+    side.children = [];side.rejected = [];side.provider = [];side.transports = [];side.definition = definition;side.source = 'timer';side.date = date;
     side.paused = false;side.lateExecution = null;side.timeoutBudget = null;
     side.gate = new Promise(resolve => {side.resume = resolve;});side.start = new Promise(resolve => {side.started = resolve;});
     const c = constants.COLLECTIONS;
@@ -219,7 +225,8 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
       const wrapped = await service.index.main(copy(request), context);
       if (definition.late) {
         assert.strictEqual(wrapped.error_code, 'WRITER_EXECUTION_UNKNOWN');assert.strictEqual(wrapped.hold_confirmed, true);
-        assert.strictEqual(actual.timeoutBudget, 15000, 'assert actual captured SDK option, not a guessed timeout');
+        assert(actual.timeoutBudget >= 1000 && actual.timeoutBudget <= service.transportCeiling,
+          'assert actual captured SDK option is within the sealed parent budget');
         const parent = await store.read(b), child = await stores.get('materializeIndicators').read(binding('materializeIndicators'));
         assert.strictEqual(parent.state, 'HOLD');assert(parent.active);
         assert.strictEqual(child.state, 'HOLD');assert(child.active, 'late child is still running when caller holds admission');
@@ -254,6 +261,7 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
           {...context, request_id: 'fixture:next-tick'})).error_code, 'WRITER_ADMISSION_CLOSED');
         assert.deepStrictEqual([actual.business.calls.length, actual.business.writes.length, actual.children.length, actual.provider.length], before);
         faultCases.push({case: definition.name, business_writes: actual.business.writes.length, child_real_execution: 'COMPLETE',
+          child_transports: actual.transports,
           parent: 'HOLD', child: 'HOLD', ...(definition.daily ? {leaf: 'ACTIVE', receipts_complete: 4, receipts_unknown: 2} : {}),
           ...(definition.late ? {parent_unknown_precedes_child_complete: true, captured_transport_timeout_ms: actual.timeoutBudget,
             timing: 'DETERMINISTIC_GATE_NOT_WALL_CLOCK'} : {}), duplicate_business_calls: 0});continue;
@@ -319,6 +327,7 @@ async function execute(inputs, candidates, dailyInputs, dailyCandidates) {
       const completed = definition.daily ? 6 : definition.producer === 'materializeIndicators' && !definition.holiday ? 4 : 2;
       assert.strictEqual(receipts.length, completed);assert(receipts.every(row => JSON.parse(row.payload_json).status === 'COMPLETE'));
       results.push({case: definition.name, business_writes: actual.business.writes.length, child_real_executions: actual.children.length,
+        child_transports: actual.transports,
         candidate_decisions: actual.business.rows('run_candidate_decision').length, active_pointers: actual.business.rows('active_run_pointer').length,
         provider_fixture_requests: actual.provider.length, duplicate_business_calls: 0});
     }

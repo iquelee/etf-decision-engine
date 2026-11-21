@@ -47,12 +47,12 @@ async function setup(guarded = true, options = {}) {
   const sdk = {getCloudbaseContext: () => ({SCF_NAMESPACE: environment}), init: config => {
     state.inits++;return {config: {timeout: 15000, ...config}, database: () => hybrid,
       callFunction: async (request, options) => {
-        state.calls++;assert.strictEqual(request.name, 'runDecisionEngineNode24');assert.strictEqual(options.timeout, 15000);
+        state.calls++;assert.strictEqual(request.name, 'runDecisionEngineNode24');assert.strictEqual(options.timeout, 50000);
         return {requestId: 'fixture:SDK', result: await child(request.data, {})};
       }};
   }};
   const bootstrap = createBootstrap({producer: 'adminGateway', sdk, sdkVersion: '2.11.0', databaseVersion: '1.4.1',
-    nodeMajor: () => 24, readEnvironment: options.readEnvironment || (() => key.toString('hex')),
+    nodeMajor: () => 24, budgetClock: () => 0, readEnvironment: options.readEnvironment || (() => key.toString('hex')),
     loadMain: async wrapped => {state.loads++;businessSdk = wrapped;return h.entry.main;}});
   return {state, h, b, store, bootstrap, context: {function_name: 'adminGatewayNode24'}};
 }

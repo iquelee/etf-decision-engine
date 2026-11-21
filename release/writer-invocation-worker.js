@@ -34,6 +34,7 @@ function createInvocationWorker({sdk, store, binding, key, target, owner, produc
       && new Set(allowedOwners).size === allowedOwners.length, 'qualified child owner policy required');
     if (route.transportTimeoutMs !== undefined)
       assert(Number.isSafeInteger(route.transportTimeoutMs) && route.transportTimeoutMs > 0 && route.transportTimeoutMs <= 135000);
+    assert(route.remainingTimeMs === undefined || typeof route.remainingTimeMs === 'function');
     routes.set(name, {...route, binding: {...route.binding}, targets: {...route.targets}, key: Buffer.from(route.key),
       allowedOwners: Object.freeze([...allowedOwners])});
   }
@@ -109,6 +110,7 @@ function createInvocationWorker({sdk, store, binding, key, target, owner, produc
           callerNodeMajor: owner === 'new' ? 24 : 16, runtimeIdentity: () => invocation.runtime,
           resolveRequestId: () => entry.childRequest({parent_request_id: invocation.request_id, producer, action: route.action}),
           transportTimeoutMs: route.transportTimeoutMs === undefined ? app.config && app.config.timeout : route.transportTimeoutMs,
+          remainingTimeMs: route.remainingTimeMs,
           callFunction: nativeCall})(request, options) : nativeCall(request, options));
       } catch (error) { invocation.failed = true;throw error; }
       invocation.pending.add(operation);

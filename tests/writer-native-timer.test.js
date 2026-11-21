@@ -96,7 +96,7 @@ async function main() {
     loadMain: async () => childMain.main});
   let calls = 0;
   whole.state.call = async (request, options) => {
-    calls++;assert.strictEqual(request.name, 'runDecisionEngineNode24');assert.strictEqual(options.timeout, 15000);
+    calls++;assert.strictEqual(request.name, 'runDecisionEngineNode24');assert.strictEqual(options.timeout, 110000);
     return {requestId: 'fixture:SDK', result: await child(request.data, {})};
   };
   h = createHarness(path.join(repo, 'cloudfunctions/materializeIndicators'), {common,
