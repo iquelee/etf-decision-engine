@@ -54,3 +54,7 @@ MCP callCloudApi的异步配置读回同样是原生对象；进入既有 `reque
 - 申请路径：仓外审计目录 `budget-continuation-59a9c64-20261121/APPLICATION.json`。
 - 收据：`release/v3-core-long-child-continuation-20261121.json`。
 - 本新申请尚无授权文件、执行账本或任何云端写。两个旧停止账本不重开，旧生产状态未恢复。
+
+## 后续执行状态
+
+用户随后批准。本六步已各执行一次，900秒观察及最终普查完成；资源和两个旧停止账本均保持边界。原检查器因空来源冷启动报告判NOT_QUALIFIED，独立离线复核保留原结果并确认长调用传输证据。终局收据和限制见 [原生长调用结果](V3_CORE_LONG_CHILD_NATIVE_RESULT_20261121.md)。本节更新不改变以上原封存申请字节或授权摘要。

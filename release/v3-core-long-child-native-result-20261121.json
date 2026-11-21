@@ -1,0 +1,161 @@
+{
+  "status": "ISOLATED_EXECUTION_AND_FULL_WINDOW_OBSERVATION_COMPLETE",
+  "execution_application_sha256": "79f272278ffabc718bb3c69c7cbacabe09633c28554fbabd2c6c926f653d7b91",
+  "execution_controller_source": "59a9c64172eb5f4c4ee4cc67ef90ebebc872bf22",
+  "payload_source": "50fcd0f88d120bdf044b7994cf6c87a1596833ab",
+  "zip_sha256": "6ae6099096a6d35760b31a88c6044dbf8d0a820a45200340f79dde4bbc43f5cb",
+  "analysis_source": "d01bb6a7bbe3549d8435a85b6d957e76e1e14363",
+  "analysis_sha256": "9cc93fdac99bad19e944bd8e58e49740721e0e955160ac80f9ead80082442489",
+  "scheduled_for": "2026-11-21T13:17:00.000Z",
+  "prepared_at": "2026-11-21T13:13:36.375Z",
+  "required_observe_after": "2026-11-21T13:32:00.000Z",
+  "observed_at": "2026-11-21T13:32:36.930Z",
+  "native_query_request_ids": [
+    "ac93aede-36f5-4786-a8a0-e77f2c289bf9",
+    "d2ef5550-c465-4c69-9427-d49fdd488bb0"
+  ],
+  "window_start_ms": 1795266816000,
+  "window_end_ms": 1795267954000,
+  "full_native_pages": 2,
+  "full_native_rows": 16,
+  "provider_invocations": [
+    "0b39010e-b02a-4b0c-8b1f-72455cb72135",
+    "a80cb9d7-20ab-4e76-b5d6-b53ceb6f97b3"
+  ],
+  "actual_sdk_timeout_ms": 54990,
+  "parent_handler_elapsed_ms": 79262.68481099998,
+  "child_wait_ms": 19008.903595,
+  "post_dispatch_until_parent_complete_ms": 24253.164820999984,
+  "original_collector_status": "NOT_QUALIFIED",
+  "original_collector_reason": "provider source must agree across the whole invocation",
+  "offline_review_status": "PASS_NATIVE_TRANSPORT_WITH_EXPLICIT_COLDSTART_CLASSIFICATION",
+  "classified_coldstart_preludes": [
+    {
+      "request_id": "a80cb9d7-20ab-4e76-b5d6-b53ceb6f97b3",
+      "function_name": "writerCoreBudgetWorker20261121",
+      "function_id": "lam-ovk5q0ch",
+      "native_source": "UNREPORTED",
+      "kind": "SYSTEM_COLDSTART_PRELUDE",
+      "coldstart_ms": 514,
+      "timestamp": "2026-11-21 21:17:59.635"
+    }
+  ],
+  "original_log_pages_modified": false,
+  "blank_source_inferred": false,
+  "continuation_mutations_submitted": 6,
+  "steps_each_submitted_once": true,
+  "continuation_uploads": 0,
+  "continuation_parent_creations": 0,
+  "continuation_worker_creations": 1,
+  "emergency_close_submissions": 0,
+  "manual_probe_invocations": 0,
+  "resource_total": 33,
+  "old31_metadata_unchanged": true,
+  "resource_snapshot_observed_at": "2026-11-21T13:30:34.100Z",
+  "post_window_resource_census_observed_at": "2026-11-21T13:33:46.688Z",
+  "both_deployed_codes_match_approved_zip": true,
+  "native_async_update_verified_by_ack_and_readback": true,
+  "ttl_seconds": 600,
+  "default_retry_num": 0,
+  "resource_432_retry_num": -1,
+  "hard_total_invocation_bound": false,
+  "database_operations": 0,
+  "business_operations": 0,
+  "durable_dedup_proven": false,
+  "production_business_recovery_proven": false,
+  "production_recovery_authorized": false,
+  "production_changes": 0,
+  "gen1_gen2_changes": 0,
+  "old_stopped_ledgers_resumed": false,
+  "next_step": "prepare a separate production recovery executor and exact application; no production writes authorized",
+  "proofs": {
+    "APPLICATION.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/APPLICATION.json",
+      "sha256": "79f272278ffabc718bb3c69c7cbacabe09633c28554fbabd2c6c926f653d7b91"
+    },
+    "AUTHORIZATION.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/AUTHORIZATION.json",
+      "sha256": "ed5e96dfb5b9f93dc075e8352acd00b50d7b98c0ee01b0c6dbe57409b11a903e"
+    },
+    "EXECUTION_STATE.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/EXECUTION_STATE.json",
+      "sha256": "d02e9808fb2f366d72d3a27add163a0798832c644252d9c027594e83127fefaa"
+    },
+    "PREPARED.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/PREPARED.json",
+      "sha256": "b8fea95cd0c495ba421fe4804155cdf2a3ac64838109a467a12bc4887f71318b"
+    },
+    "FINAL_NATIVE_LOG_PAGES.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/FINAL_NATIVE_LOG_PAGES.json",
+      "sha256": "489115ccd7887e20ebf10d5ef8217dd9d86c45925812a3e04d592675f20d8e4d"
+    },
+    "ORIGINAL_COLLECTOR_RESULT.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/ORIGINAL_COLLECTOR_RESULT.json",
+      "sha256": "4473fecf38c354c87bd7a3e5e55386a694d85b6f401add8fdf14fce489a935e0"
+    },
+    "OFFLINE_LOG_REVIEW_RESULT.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/OFFLINE_LOG_REVIEW_RESULT.json",
+      "sha256": "b6bb903a1b8e46bbded62c4c18169dffe9fe12ec02bd5705d3b2416c00561cf6"
+    },
+    "FINAL_RESOURCE_READBACK.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/FINAL_RESOURCE_READBACK.json",
+      "sha256": "9d1ebfe9046d50423894f05838ccf354bfb7c0973e67d98cdd6c4fc159dc639e"
+    },
+    "POST_WINDOW_FUNCTION_CENSUS.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/POST_WINDOW_FUNCTION_CENSUS.json",
+      "sha256": "1b1bf70c72df7ef453bdbd1d418b990062ff6b9a27919fcaaaca2b3798ecb93f"
+    },
+    "OBSERVATION_CHECKPOINTS.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/OBSERVATION_CHECKPOINTS.json",
+      "sha256": "3db3725dc0ccb21c50fce2e472a3f5e2ec9bc555cb9f911e7035f3e4728b6878"
+    },
+    "create_worker-REQUEST.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/create_worker-REQUEST.json",
+      "sha256": "5d5cd6f1d8f28d20b9acd0e8f5d8191397ca0862bfe75a4283abd93b4d40b5ea"
+    },
+    "create_worker-RESULT.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/create_worker-RESULT.json",
+      "sha256": "04854a57dbca543f98cf77425ef3b6eb44cf5e2bca0bac7ee33bb265b0f37746"
+    },
+    "async_parent-REQUEST.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/async_parent-REQUEST.json",
+      "sha256": "612142716732f57156c12231d6478a394571d62ddb0045819b4a26c3622e9001"
+    },
+    "async_parent-RESULT.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/async_parent-RESULT.json",
+      "sha256": "0e373f19ccb17fcde0f7198bbd918157ab425cde78e7a99ba00f9265d4ddd440"
+    },
+    "async_worker-REQUEST.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/async_worker-REQUEST.json",
+      "sha256": "069287b500c0c9cb2953f83f5f3253fc1ffdbcbcbae1c8d5d47a94d3c4b0db8a"
+    },
+    "async_worker-RESULT.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/async_worker-RESULT.json",
+      "sha256": "601d45523294daa85f04ff9f798e3d5be7eb6531e6ba3c3c24f54f5f934390f0"
+    },
+    "schedule_parent-REQUEST.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/schedule_parent-REQUEST.json",
+      "sha256": "aee7820d81ea0fa585c8dfd704372d7da7b98451e15ab89bbe5e9b8fb3f013b7"
+    },
+    "schedule_parent-RESULT.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/schedule_parent-RESULT.json",
+      "sha256": "24ab5de3c35bf374489b9b2ee0c9756ce16da36fb055da35442c5875c014b7c3"
+    },
+    "schedule_worker-REQUEST.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/schedule_worker-REQUEST.json",
+      "sha256": "7f7cba5853f34c33bdfcb4d292c03a410c1436cefee58a45e3fa0a373e296b57"
+    },
+    "schedule_worker-RESULT.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/schedule_worker-RESULT.json",
+      "sha256": "50aadfe8f0f575dad7470030b3ca5c7d4a1f09be87fed7e50cda62b3dff4cd18"
+    },
+    "create_timer-REQUEST.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/create_timer-REQUEST.json",
+      "sha256": "c48d7449c2636d3223ab8f4f3354a8c1e2d5c1862c5e5d11d4a4e62267286c37"
+    },
+    "create_timer-RESULT.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/budget-continuation-59a9c64-20261121/create_timer-RESULT.json",
+      "sha256": "f940bfbed80859e5a5452bec13d4e12ff857441cc54b4ab8b4fe5c6270a49cca"
+    }
+  }
+}
