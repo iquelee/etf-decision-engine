@@ -72,7 +72,9 @@ function verify({rows, closure, census, nowMs}) {
   assert(nowMs >= instant(p.not_before), 'full conservative retry/chain horizon has not elapsed');
   assert(census && census.profile_sha256 === p.profile_sha256 && census.closure_sha256 === digest(closure));
   assert(instant(census.observed_at) <= nowMs && instant(census.observed_at) >= nowMs - 300000);
-  assert(census.window_start_ms <= instant(p.cutoff_at) && census.window_end_ms >= nowMs - 1000);
+  // The covered endpoint is the observation time, not the later decision
+  // instant. Collection/validation may consume part of the five-minute window.
+  assert(census.window_start_ms <= instant(p.cutoff_at) && census.window_end_ms >= instant(census.observed_at) - 1000);
   assert(census.full_pagination === true && census.all_executions_terminal === true && census.nonterminal_count === 0);
   // Re-read every entry after the long wait. Current CLOSED alone cannot hide
   // timer reopening/reclosing during the horizon: modification times must match.
