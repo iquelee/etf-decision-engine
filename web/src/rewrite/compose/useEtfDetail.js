@@ -7,7 +7,6 @@
  *
  * ★ 三个请求的失败语义**刻意不同**（⛔ 不搞一刀切）：
  *   · `/api/etf/:code`        失败 ⇒ **整页 error**（没有它就没有页面）；
- *   · `/api/constants`        失败 ⇒ **不阻断**（只影响 Gen-1 authority 兜底）；
  *   · `/api/etf/:code/kline`  失败 ⇒ **不阻断**，但 K 线面板必须显式标「读取失败」
  *     （⛔ 不得静默显示成「无行情数据」—— 那是把**错误**说成**空**，SPEC §9 明令禁止）。
  *
@@ -25,7 +24,7 @@ const PROVIDED_STATES = ['PROVIDED', 'STALE'];
 /**
  * 取数 + 适配（可注入 loader 以便测试；⛔ 生产路径默认只用真实 api）。
  * @param {string} code ETF 代码
- * @param {{etfDetail:Function, kline:Function, constants:Function}} [loader]
+ * @param {{etfDetail:Function, kline:Function, decisions:Function}} [loader]
  * @param {{retrievedAt?:string}} [meta]
  * @returns {Promise<object>} ETF Detail ViewModel
  */
@@ -39,9 +38,8 @@ export async function loadEtfDetail(code, loader = api, meta = {}) {
     ? loader.dashboard()
     : Promise.resolve(undefined);
 
-  const [detailRes, constRes, klineRes, decRes, marketRes] = await Promise.allSettled([
+  const [detailRes, klineRes, decRes, marketRes] = await Promise.allSettled([
     loader.etfDetail(code),
-    loader.constants(),
     loader.kline(code, 'daily'),
     loader.decisions(code),
     dashboardLoader
@@ -49,10 +47,6 @@ export async function loadEtfDetail(code, loader = api, meta = {}) {
 
   // 主数据失败 ⇒ 整页失败（由页面转 error 态）
   if (detailRes.status === 'rejected') throw detailRes.reason;
-
-  const rs = constRes.status === 'fulfilled' && constRes.value && typeof constRes.value === 'object'
-    ? constRes.value.runtime_status
-    : null;
 
   const klineFailed = klineRes.status === 'rejected';
   const klineRaw = klineFailed ? null : klineRes.value;
@@ -71,7 +65,7 @@ export async function loadEtfDetail(code, loader = api, meta = {}) {
   const marketFailed = marketRes.status === 'rejected';
   const marketRaw = marketFailed ? null : marketRes.value;
 
-  return adaptEtfDetail(detailRes.value, rs || null, {
+  return adaptEtfDetail(detailRes.value, null, {
     klineRaw,
     klineError: klineFailed ? ((klineRes.reason && klineRes.reason.message) || 'kline request failed') : null,
     decisionsRaw,
@@ -92,8 +86,7 @@ export function phaseOf(vm) {
     PROVIDED_STATES.includes(vm.identity.code.state));
   const hasDecision = !!(vm.decision && vm.decision.available === true);
   if (!hasIdentity && !hasDecision) return 'empty';
-  // 非 canonical Gen-1 通道 ⇒ 降级态（必须显式告知，⛔ 不静默）
-  return vm.gen1Detail && vm.gen1Detail.isCanonical ? 'ready' : 'ready-degraded';
+  return 'ready';
 }
 
 /** 错误归一为**用户可读**文案（⛔ 不回显堆栈 / 原始响应） */

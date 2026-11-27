@@ -12,7 +12,7 @@ const saving = ref(false);
 function displayValue(item) {
   const v = item.value;
   if (v && typeof v === 'object' && v.v !== undefined) {
-    if (typeof v.v === 'boolean' && /^ml_(shadow_observe|advisory_enabled|fast_path_enabled|execution_enabled|gen1_frozen)$/.test(item.key || '')) {
+    if (typeof v.v === 'boolean') {
       return v.v ? '已启用' : '已关闭';
     }
     return typeof v.v === 'object' ? JSON.stringify(v.v) : v.v;
@@ -34,7 +34,7 @@ async function load() {
   error.value = '';
   try {
     const res = await adminApi.params();
-    list.value = res.list || [];
+    list.value = (res.list || []).filter((item) => !/^(?:ml_|gen[12](?:_|$))/i.test(item.key || ''));
   } catch (e) {
     error.value = e.message || String(e);
   } finally {

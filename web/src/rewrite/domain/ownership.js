@@ -160,16 +160,15 @@ export const FACT_OWNERSHIP = Object.freeze({
   }),
   [FACT.ACTUAL_POSITION]: Object.freeze({
     owner: OWNER.POSITION_RISK,
-    refs: Object.freeze([]),
-    rule: '★ M5-P2 §六(2)：**实际持仓**（position 块，账户真实仓位）只在「仓位与风险」区，'
-      + '⛔ 与「建议仓位」（decision 块）⛔ 不同轴 ⇒ 不得合并、不得互相替代、不得在页头复述',
+    refs: Object.freeze([OWNER.PRIMARY_DECISION]),
+    rule: '实际持仓来自账户登记。正式决策首屏引用同一值，与决策当时的建议分别展示。',
     forbid: Object.freeze([]),
     governance: true
   }),
   [FACT.SUGGESTED_POSITION]: Object.freeze({
     owner: OWNER.POSITION_RISK,
-    refs: Object.freeze([]),
-    rule: '建议仓位只在「仓位与风险」区（⛔ 与 final_target 分轴，不得合并）',
+    refs: Object.freeze([OWNER.PRIMARY_DECISION]),
+    rule: '正式决策首屏引用建议执行仓位，与策略目标分别展示。',
     forbid: Object.freeze([]),
     governance: true
   }),

@@ -15,6 +15,7 @@
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSession } from '../../compose/useSession.js';
+import { ADMIN_HOME } from '../../routes.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -27,7 +28,7 @@ const error = ref('');
 function safeRedirect(raw) {
   const s = String(raw || '');
   if (s.startsWith('/') && !s.startsWith('//') && s.indexOf('://') < 0) return s;
-  return '/admin/data';
+  return ADMIN_HOME;
 }
 
 async function submit() {
@@ -63,7 +64,6 @@ async function submit() {
           class="input"
           autocomplete="current-password"
           placeholder="请输入后台登录密码"
-          @keyup.enter="submit"
         />
       </label>
 

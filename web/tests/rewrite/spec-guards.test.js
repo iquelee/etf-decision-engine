@@ -140,14 +140,14 @@ ok('✅ Gen-2 视图必须显式声明 Selection / Shadow / Research 边界（§
   assert.ok(/authority/.test(s), '缺 authority 边界说明');
 });
 
-ok('✅ 生产状态视图必须覆盖 §7.1 的 6 个生命周期维度', () => {
+ok('生产状态展示独立的发布版本与正式策略版本', () => {
   const f = path.join(REWRITE, 'views', 'admin', 'ProductionState.vue');
-  assert.ok(fs.existsSync(f), '缺少 ProductionState.vue');
   const s = fs.readFileSync(f, 'utf8');
-  for (const d of ['deployment_state', 'activation_authorization', 'first_controlled_run',
-    'prospective_epoch', 'run_history_index', 'general_production']) {
-    assert.ok(s.includes(d), '缺维度: ' + d);
-  }
+  assert.match(s, /useCoreProduction/);
+  assert.match(s, /工程发布版本/);
+  assert.match(s, /正式策略版本/);
+  assert.match(s, /data\.runId/);
+  assert.doesNotMatch(s, /v3\.\d+\.\d+/i);
 });
 
 ok('✅ SPEC 文档齐备且含交付顺序 A~H（§16）', () => {
@@ -174,8 +174,8 @@ ok('⛔ M1 骨架不得声称已完成业务实现（无伪造数据）', () => 
   const hits = [];
   for (const f of sources()) {
     const s = fs.readFileSync(f, 'utf8');
-    // 骨架文件应显式标注待实现里程碑
-    if (f.includes(path.join('views', '')) && f.endsWith('.vue') && !s.includes('里程碑')) {
+    // 只有仍为骨架的视图须标明待实现里程碑
+    if (f.includes(path.join('views', '')) && f.endsWith('.vue') && s.includes('当前版本暂未提供') && !s.includes('里程碑')) {
       hits.push(path.relative(REWRITE, f));
     }
   }

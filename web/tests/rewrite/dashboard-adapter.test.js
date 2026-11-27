@@ -359,9 +359,9 @@ t.ok('provenance：来源、取数时刻由外部注入（⛔ 适配器不自造
   assert.equal(noMeta.provenance.sourceAlt, 'api:/api/constants');
 });
 
-t.ok('页面状态机：canonical ⇒ ready；线上旧响应 ⇒ ready-degraded；空 ⇒ empty', () => {
+t.ok('页面状态机：canonical ⇒ ready；线上旧响应若有正式数据 ⇒ ready；空 ⇒ empty', () => {
   assert.equal(phaseOf(adaptDashboard(FIXTURES.canonicalDashboard(), RS(), {})), PAGE_PHASE.READY);
-  assert.equal(phaseOf(adaptDashboard(FIXTURES.liveDashboard(), RS(), {})), PAGE_PHASE.READY_DEGRADED);
+  assert.equal(phaseOf(adaptDashboard(FIXTURES.liveDashboard(), RS(), {})), PAGE_PHASE.READY);
   assert.equal(phaseOf(adaptDashboard(null, null, {})), PAGE_PHASE.EMPTY);
   assert.equal(phaseOf(adaptDashboard({}, null, {})), PAGE_PHASE.EMPTY);
   assert.equal(phaseOf(adaptDashboard(FIXTURES.emptyArrays(), null, {})), PAGE_PHASE.EMPTY);

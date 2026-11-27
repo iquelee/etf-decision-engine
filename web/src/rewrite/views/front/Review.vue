@@ -1,32 +1,79 @@
 <script setup>
-/**
- * 复盘 —— 前台路由目标视图
- *
- * SPEC          §4.1 前台 D · §4.2 · §8.1
- * 里程碑        M7（本文件为 M1 建立的**可达骨架**；业务内容在 M7 实现）
- * 业务职责      决策事件 → 系统建议 → 实际操作 → 偏差 → 响应时间 → 历史趋势（需鉴权）
- * 数据来源      GET /api/review（带 X-Admin-Token）
- *
- * ⛔ 实现约束（SPEC §2.2）：
- *    本文件 ⛔ 不得 import api/ 或 adapters/；数据经 compose/ 注入；
- *    ⛔ 不得在模板里解释后端原始字段；⛔ 不得自行实现 action/risk/regime 文案或数字格式化。
- * ⛔ 样式禁止：linear-gradient / backdrop-filter（SPEC §12.3）。
- *    共用样式走全局原子类（styles/utilities.css），⛔ 不在此重复声明。
- */
+import { computed, reactive } from 'vue';
+import { useCoreReview } from '../../compose/corePages.js';
+import SectionHeader from '../../components/SectionHeader.vue';
+import PageStateBlock from '../../components/common/PageStateBlock.vue';
+
+const filters = reactive({ from: '', to: '', code: '', action: '' });
+const { data, phase, error, refresh } = useCoreReview(filters);
+const invalidDates = computed(() => filters.from && filters.to && filters.from > filters.to);
+const codes = computed(() => [...new Set([...(data.value?.decisions || []), ...(data.value?.trades || [])]
+  .map((row) => row.code).filter(Boolean))]);
+const actions = computed(() => [...new Map((data.value?.decisions || []).filter((row) => row.action)
+  .map((row) => [row.action, row.actionText]))]);
+const decisions = computed(() => (data.value?.decisions || []).filter((row) =>
+  (!filters.code || filters.code === row.code) && (!filters.action || filters.action === row.action)));
+const trades = computed(() => (data.value?.trades || []).filter((row) => !filters.code || filters.code === row.code));
 </script>
 
 <template>
-  <section class="page">
+  <div class="page">
+    <section class="section">
+      <SectionHeader title="正式决策复盘" />
+      <form class="row-wrap gap-4" @submit.prevent="!invalidDates && refresh()">
+        <label>起始日 <input v-model="filters.from" type="date" class="core-input" /></label>
+        <label>截止日 <input v-model="filters.to" type="date" class="core-input" /></label>
+        <button type="submit" class="badge outline touch" :disabled="!!invalidDates || phase === 'loading'">按日期查询</button>
+      </form>
+      <p v-if="invalidDates" role="alert" class="state-sub">截止日须等于或晚于起始日。</p>
 
-    <header class="page-head">
-      <h2>复盘</h2>
-      <p class="page-sub">决策事件 → 系统建议 → 实际操作 → 偏差 → 响应时间 → 历史趋势（需鉴权）</p>
-    </header>
+      <PageStateBlock v-if="phase !== 'ready'" :phase="phase" :error="error" loading-text="正在读取已发布的历史记录" @retry="!invalidDates && refresh()" />
+      <template v-else>
+        <p v-if="data.incomplete" class="state-sub" role="status">历史覆盖不完整，以下为已核验的记录。</p>
+        <div class="row-wrap gap-4 mt-3">
+          <label>标的
+            <select v-model="filters.code" class="core-input">
+              <option value="">全部标的</option>
+              <option v-for="code in codes" :key="code" :value="code">{{ code }}</option>
+            </select>
+          </label>
+          <label>正式动作
+            <select v-model="filters.action" class="core-input">
+              <option value="">全部动作</option>
+              <option v-for="[code, title] in actions" :key="code" :value="code">{{ title }}</option>
+            </select>
+          </label>
+        </div>
+        <p v-if="!data.decisionsAvailable" class="state-sub">历史决策数据未提供。</p>
+        <p v-else-if="!decisions.length" class="state-sub">当前条件下暂无决策记录。</p>
+        <div v-else class="core-table">
+          <table class="tbl">
+            <thead><tr><th>决策日</th><th>标的</th><th>正式动作</th><th>记录仓位</th><th>建议执行</th><th>策略目标</th></tr></thead>
+            <tbody>
+              <tr v-for="(row, index) in decisions" :key="index">
+                <td>{{ row.date }}</td><td>{{ row.code }}</td><td>{{ row.actionText }}</td>
+                <td>{{ row.current }}</td><td>{{ row.suggested }}</td><td>{{ row.target }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </section>
 
-    <div class="pending">
-      <div class="pending-title">当前版本暂未提供</div>
-      <div class="pending-sub">本页功能将在后续版本开放。</div>
-    </div>
-
-  </section>
+    <section v-if="phase === 'ready'" class="section">
+      <SectionHeader title="登记操作" />
+      <p v-if="!data.tradesAvailable" class="state-sub">登记操作数据未提供。</p>
+      <p v-else-if="!trades.length" class="state-sub">当前日期和标的范围内暂无登记操作。</p>
+      <div v-else class="core-table">
+        <table class="tbl">
+          <thead><tr><th>日期</th><th>标的</th><th>登记方向</th><th>操作后仓位</th></tr></thead>
+          <tbody>
+            <tr v-for="(row, index) in trades" :key="index">
+              <td>{{ row.date }}</td><td>{{ row.code }}</td><td>{{ row.action }}</td><td>{{ row.positionAfter }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 </template>

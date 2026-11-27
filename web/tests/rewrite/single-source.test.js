@@ -285,7 +285,7 @@ try {
 
   await ok('★ 各区块的边界自述必须渲染（承载什么 / 只引用什么）', async () => {
     const html = await renderVm(VM(LIVE()));
-    assert.ok(html.includes('本区只给正式决策自身的事实'), '正式决策边界自述');
+    assert.ok(html.includes('本次建议执行仓位'), '首屏引用建议执行仓位');
     assert.ok(html.includes('本区承载仓位四轴'), '仓位区边界自述');
     assert.ok(html.includes('本区承载防守等级'), '防守区边界自述');
     assert.ok(html.includes('本区承载机会分'), '机会区边界自述');

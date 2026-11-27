@@ -2,6 +2,17 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import { getToken } from '../api/request.js';
 import { ENGINE_VERSION } from '../utils/constants.js';
 
+const CoreEntry = { render: () => null };
+
+function openCore(path) {
+  return (to) => {
+    const target = to.params.code ? path + '/' + encodeURIComponent(String(to.params.code)) : path;
+    const hash = router.resolve({ path: target, query: to.query }).href;
+    window.location.replace(new URL('./rewrite.html' + hash, window.location.href).href);
+    return false;
+  };
+}
+
 // 嵌套路由：前台 FrontLayout（顶部导航）/ 后台 AdminLayout（左侧导航 + 鉴权）/ 独立登录页
 const routes = [
   {
@@ -9,11 +20,11 @@ const routes = [
     component: () => import('../layouts/FrontLayout.vue'),
     children: [
       { path: '', redirect: '/dashboard' },
-      { path: 'dashboard', name: 'Dashboard', component: () => import('../views/Dashboard.vue'), meta: { title: '全局' } },
+      { path: 'dashboard', name: 'Dashboard', component: CoreEntry, beforeEnter: openCore('/dashboard') },
       { path: 'etf', redirect: '/etf/513310' },
-      { path: 'etf/:code', name: 'EtfDetail', component: () => import('../views/EtfDetail.vue'), meta: { title: '执行' } },
-      { path: 'structure', redirect: '/structure/513310' },
-      { path: 'structure/:code', name: 'Structure', component: () => import('../views/Structure.vue'), meta: { title: '看盘' } },
+      { path: 'etf/:code', name: 'EtfDetail', component: CoreEntry, beforeEnter: openCore('/etf') },
+      { path: 'structure', redirect: '/etf/513310' },
+      { path: 'structure/:code', redirect: (to) => ({ name: 'EtfDetail', params: to.params, query: to.query }) },
       { path: 'portfolio', redirect: '/dashboard' },
       { path: 'review', name: 'Review', component: () => import('../views/Review.vue'), meta: { title: '历史', requiresAuth: true } },
       { path: 'fundamentals', name: 'Fundamentals', component: () => import('../views/Fundamentals.vue'), meta: { title: '基本面' } },
@@ -26,8 +37,8 @@ const routes = [
     meta: { requiresAuth: true },
     children: [
       { path: '', redirect: '/admin/data' },
-      { path: 'gen1', name: 'Gen1Health', component: () => import('../views/admin/Gen1Health.vue'), meta: { title: 'Gen-1 运行状态' } },
-      { path: 'gen2', name: 'Gen2Shadow', component: () => import('../views/admin/Gen2Shadow.vue'), meta: { title: '选池观察' } },
+      { path: 'gen1', redirect: '/admin/data' },
+      { path: 'gen2', redirect: '/admin/data' },
       { path: 'data', name: 'DataManage', component: () => import('../views/admin/DataManage.vue'), meta: { title: '数据管理' } },
       { path: 'param', name: 'ParamConfig', component: () => import('../views/admin/ParamConfig.vue'), meta: { title: '参数配置' } },
       { path: 'password', name: 'ChangePassword', component: () => import('../views/admin/ChangePassword.vue'), meta: { title: '修改密码' } },

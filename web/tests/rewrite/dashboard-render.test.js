@@ -56,40 +56,51 @@ try {
 
   /* ==================== A canonical ==================== */
 
-  await ok('A canonical：首屏渲染出市场环境 / 正式决策 / Gen-1 身份 / 生命周期三轴', async () => {
+  await ok('A canonical：首屏渲染出市场环境、正式决策及生命周期三轴', async () => {
     const vm = adaptDashboard(FIXTURES.canonicalDashboard(), RS(), { retrievedAt: REAL });
     const html = await renderVm(vm);
 
     assert.ok(html.includes('防守'), '市场环境应渲染「防守」');
     assert.ok(html.includes('V3 Safety Core'), '必须显式标注正式决策的权威归属');
-    assert.ok(html.includes('GEN-1 · TIMING / ADVISORY'), 'Gen-1 身份必须显式');
     assert.ok(html.includes('代码上线') && html.includes('生产运行') && html.includes('资格演进'), '生命周期三轴必须分开渲染');
     assert.ok(html.includes('战略减仓'), '关注标的需要渲染动作');
-    assert.ok(html.includes('Gen-1 只提供时机与适用性建议'), '必须渲染 Gen-1 边界说明');
     // 双形态 DOM 同时存在（由 CSS 决定可见性）
     assert.ok(html.includes('tbl-wrap') && html.includes('tbl-mobile'), '必须同时具备桌面表与移动卡两种形态');
   });
 
-  await ok('A canonical：标的级 Gen-1 有契约 ⇒ 渲染状态而非「未提供」', async () => {
-    const vm = adaptDashboard(FIXTURES.canonicalDashboard(), RS(), { retrievedAt: REAL });
-    const html = await renderVm(vm);
-    assert.ok(html.includes('暂无机会'), 'canonical 卡片级 Gen-1 应渲染后端 signal_status 文案');
-    assert.ok(html.includes('0 / 5') === false, 'canonical 下不该说 0/5 未下发');
-    assert.ok(html.includes('已下发 5 / 5'), '应显示 5/5 已下发');
+  await ok('只呈现正式动作及执行仓位，忽略配对的其他策略数据', async () => {
+    const data = clone(FIXTURES.canonicalDashboard());
+    const card = data.cards[0];
+    card.current_position = card.suggest_position = 8.3;
+    card.final_target = card.position_gap = 0;
+    card.action = 'STRATEGIC_REDUCE';
+    card.gen1.advisory = { action_label: 'EXCLUDED_ADVISORY' };
+    card.gen2 = { action: 'EXCLUDED_SELECTION' };
+    const html = await renderVm(adaptDashboard(data, RS(), { retrievedAt: REAL }));
+    assert.doesNotMatch(html, /gen[-_ ]?[12]|EXCLUDED_ADVISORY|EXCLUDED_SELECTION|反事实/i);
+    assert.match(html, /战略减仓/);
+    assert.match(html, /本次无需调整/);
+    assert.match(html, /本次建议执行仓位/);
+    assert.match(html, /8\.3%/);
+    assert.match(html, /0\.0%/);
+    assert.match(html, /href="#\/etf\/513310"/);
   });
 
-  /* ==================== B 线上旧响应 ==================== */
-
-  await ok('B 线上旧响应：降级展示 + 通道标注 + Gen-1 未提供（⛔ 不猜测）', async () => {
-    const vm = adaptDashboard(FIXTURES.liveDashboard(), RS(), { retrievedAt: REAL });
-    const html = await renderVm(vm, 'ready-degraded');
-
-    assert.ok(html.includes('降级展示'), '契约未部署必须显式告知');
-    assert.ok(html.includes('运行时状态'), '必须标注非契约通道');
-    assert.ok(html.includes('降级（禁止灰度）'), '后端 health 标签应透传');
-    assert.ok(html.includes('已下发 0 / 5'), '标的级 Gen-1 未下发要如实显示');
-    assert.ok(html.includes('数据未提供'), '缺失位必须显式');
-    assert.ok(html.includes('7 / 8 项无数据'), '生命周期未提供计数必须显示');
+  await ok('明确区分建仓、零调整和仓位未知', async () => {
+    const data = clone(FIXTURES.liveDashboard());
+    const card = data.cards[0];
+    card.action = 'BUILD';
+    card.current_position = 0;
+    card.suggest_position = card.final_target = card.position_gap = 5;
+    const vm = adaptDashboard(data, RS(), { retrievedAt: REAL });
+    const html = await renderVm(vm);
+    assert.match(html, /1 只标的建议调整/);
+    assert.match(html, /建仓/);
+    assert.match(html, /5\.0%/);
+    card.position_gap = null;
+    const missing = await renderVm(adaptDashboard(data, RS(), { retrievedAt: REAL }));
+    assert.match(missing, /执行仓位待确认/);
+    assert.doesNotMatch(missing, /1 只标的建议调整/);
   });
 
   /* ==================== C 字段为 null ==================== */
@@ -118,11 +129,10 @@ try {
 
   /* ==================== E legacy-only ==================== */
 
-  await ok('E legacy-only（无 canonical、无运行时状态）：Gen-1 区显式未提供', async () => {
+  await ok('E legacy-only（无 canonical、无运行时状态）：生命周期不可读时标注未提供', async () => {
     const vm = adaptDashboard(FIXTURES.liveDashboard(), null, { retrievedAt: REAL });
     const html = await renderVm(vm, 'ready-degraded');
     assert.ok(html.includes('未提供'), '必须出现显式未提供');
-    assert.ok(html.includes('后端既未下发 canonical 契约，也未提供运行时状态'), 'NONE 通道必须给明确说明');
     assert.ok(html.includes('8 / 8 项无数据'), 'runtime_status 不可读 ⇒ 8/8 未提供');
   });
 

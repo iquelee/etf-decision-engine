@@ -55,16 +55,6 @@ const freshTone = (level) => (level === 'FRESH' ? 'good' : level === 'STALE' ? '
         </span>
       </div>
       <div class="kv">
-        <span class="kv-k">Gen-1 可用性</span>
-        <span class="kv-v">
-          <ToneBadge
-            :text="vm.gen1Detail.available ? vm.gen1Detail.channelLabel : '数据未提供'"
-            :tone="vm.gen1Detail.channelTone"
-            small
-          />
-        </span>
-      </div>
-      <div class="kv">
         <span class="kv-k">取数时刻</span>
         <span class="kv-v">{{ vm.provenance.retrievedAtText || '—' }}</span>
       </div>
@@ -75,8 +65,6 @@ const freshTone = (level) => (level === 'FRESH' ? 'good' : level === 'STALE' ? '
     <div class="section-title mb-2">来源（provenance）</div>
     <div class="kv-grid">
       <div class="kv"><span class="kv-k">数据源</span><span class="kv-v">{{ vm.provenance.source }}</span></div>
-      <div class="kv"><span class="kv-k">Gen-1 通道</span><span class="kv-v">{{ vm.provenance.gen1ChannelLabel }}</span></div>
-      <div class="kv"><span class="kv-k">是否 legacy 兜底</span><span class="kv-v">{{ vm.provenance.fallbackFrom || '否（canonical 或未提供）' }}</span></div>
       <div class="kv"><span class="kv-k">已消费块</span><span class="kv-v">{{ vm.provenance.blocks.join('、') }}</span></div>
     </div>
 

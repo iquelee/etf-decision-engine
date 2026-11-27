@@ -38,6 +38,7 @@ import { FACT, OWNER } from '../../domain/ownership.js';
 defineProps({
   /** adapter 的 `vm.decision` */
   decision: { type: Object, required: true },
+  position: { type: Object, required: true },
   /** adapter 的 `vm.risk`（风险在 VM 顶层，与 decision 分开建轴） */
   risk: { type: Object, required: true },
   /** adapter 的 `vm.boundaries`（文案来源，⛔ 组件不硬编码） */
@@ -49,7 +50,7 @@ defineProps({
   <section class="section primary-decision">
     <SectionHeader
       eyebrow="正式决策"
-      title="当前建议与目标"
+      title="本次仓位建议"
       :subtitle="boundaries.safetyCoreIdentity"
     >
       <template #actions>
@@ -78,7 +79,7 @@ defineProps({
         <span class="kv-v"><Fact :fact="FACT.ACTION">{{ decision.actionText }}</Fact></span>
       </div>
       <div class="kv">
-        <span class="kv-k">最终目标</span>
+        <span class="kv-k">策略目标</span>
         <span class="kv-v"><Fact :fact="FACT.FINAL_TARGET">{{ decision.finalTargetText.text }}</Fact></span>
       </div>
       <div class="kv">
@@ -101,10 +102,29 @@ defineProps({
             </Fact>
           </div>
           <div class="pd-hero-note">{{ decision.dateText.text }} 决策</div>
+          <ToneBadge :text="decision.execution.text" :tone="decision.execution.state === 'adjust' ? 'accent' : 'muted'" small />
         </div>
 
         <div class="pd-hero-cell">
-          <div class="pd-hero-label">最终目标</div>
+          <div class="pd-hero-label">当前持仓</div>
+          <div class="pd-hero-num">
+            <Fact :fact="FACT.ACTUAL_POSITION" role="ref" :ref-to="OWNER.POSITION_RISK">{{ position.currentPositionText.text }}</Fact>
+          </div>
+          <div class="pd-hero-note">账户登记仓位</div>
+        </div>
+
+        <div class="pd-hero-cell">
+          <div class="pd-hero-label">本次建议执行仓位</div>
+          <div class="pd-hero-num">
+            <Fact :fact="FACT.SUGGESTED_POSITION" role="ref" :ref-to="OWNER.POSITION_RISK">{{ decision.suggestedPositionText.text }}</Fact>
+          </div>
+          <div v-if="decision.execution.state === 'adjust'" class="pd-hero-note">
+            调整 <Fact :fact="FACT.POSITION_GAP" role="ref" :ref-to="OWNER.POSITION_RISK">{{ decision.execution.deltaText }}</Fact>
+          </div>
+        </div>
+
+        <div class="pd-hero-cell">
+          <div class="pd-hero-label">策略目标</div>
           <div class="pd-hero-num" :class="{ 'is-missing': decision.finalTargetText.missing }">
             <Fact :fact="FACT.FINAL_TARGET">{{ decision.finalTargetText.text }}</Fact>
           </div>
@@ -112,14 +132,6 @@ defineProps({
             目标带 {{ decision.targetBand.rangeText }}
             <Fact :fact="FACT.TARGET_BAND" role="ref" :ref-to="OWNER.POSITION_RISK" />
           </div>
-        </div>
-
-        <div class="pd-hero-cell">
-          <div class="pd-hero-label">仓位缺口</div>
-          <div class="pd-hero-num" :class="{ 'is-missing': decision.gapText.missing }">
-            <Fact :fact="FACT.POSITION_GAP" role="ref" :ref-to="OWNER.POSITION_RISK">{{ decision.gapText.text }}</Fact>
-          </div>
-          <div class="pd-hero-note">{{ decision.gapNote }}</div>
         </div>
 
         <div class="pd-hero-cell">
@@ -132,10 +144,9 @@ defineProps({
         </div>
       </div>
 
-      <!-- ★ 本区**不复述**其它主位的事实（M5-P1 单源展示） -->
-      <p class="state-sub mt-3">{{ boundaries.primaryDecisionScopeNote }}</p>
-
-      <hr class="divider" />
+      <details class="fold mt-3">
+        <summary>查看评分与决策依据</summary>
+        <hr class="divider" />
 
       <!-- 五维评分（点数，⛔ 不显总分）★ 主位（仅本区持有） -->
       <Fact :fact="FACT.SCORES">
@@ -186,6 +197,7 @@ defineProps({
           <p v-if="decision.chainHiddenSummary" class="state-sub mt-2">{{ decision.chainHiddenSummary }}</p>
         </div>
       </Fact>
+      </details>
     </template>
   </section>
 </template>

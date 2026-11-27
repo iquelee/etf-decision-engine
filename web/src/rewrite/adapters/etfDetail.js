@@ -33,6 +33,7 @@
 import { provided, missing, unavailable, readField, readBlock, provenance, hasValue } from '../domain/provenance.js';
 import { FIELD_STATE, MISSING_REASON, AUTHORITY, FRESHNESS, GEN1_CHANNEL } from '../domain/enums.js';
 import { adaptDecision } from './decision.js';
+import { executionSummary } from './execution.js';
 import { adaptGen1, legacyFallback } from './gen1.js';
 import { adaptGen1ForDetail } from './gen1Detail.js';
 import { adaptKline } from './kline.js';
@@ -176,7 +177,7 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
       retrievedAt: retrievedAt(options),
       retrievedAtText: retrievedAt(options) ? dateTimeText(provided(retrievedAt(options), P(''))).text : '—',
       /** 面向用户的中文块名（⛔ 不暴露后端块名） */
-      blocks: Object.freeze(['基础信息', '快照', '决策', '实际持仓', '风险事件', '影子观察', '基本面']),
+      blocks: Object.freeze(['基础信息', '快照', '决策', '实际持仓', '风险事件', '基本面']),
       /** 技术块名（供审计 / 测试对照，⛔ UI 不渲染） */
       blockKeys: Object.freeze(['basic', 'snapshot', 'decision', 'position', 'risk_events', 'ml_shadow', 'fundamental']),
       notConsumedBlocks: Object.freeze(['基本面分层配置', '基本面序列', '前十大重仓', '重仓报告期'])
@@ -262,12 +263,7 @@ const MISSING_SCAN = Object.freeze([
   ['防守 · 等级', (b) => b.defense.level],
   ['防守 · 分数', (b) => b.defense.score],
   ['防守 · 系数', (b) => b.defense.factor],
-  ['情报 · 基本面状态', (b) => b.intelligence.fundamental.fState],
-  /* ⚠️ gen1Detail 输出的已是 display 对象 ⇒ 取 `.field` 才能拿到原 Field 的状态 */
-  ['Gen-1 · 权限档位', (b) => b.gen1Detail.authority.field],
-  ['Gen-1 · 健康状态', (b) => b.gen1Detail.healthStatus.field],
-  ['Gen-1 · 模型概率', (b) => b.gen1Detail.signal.probability.field],
-  ['Gen-1 · 反事实目标', (b) => b.gen1Detail.counterfactual.targetPct.field]
+  ['情报 · 基本面状态', (b) => b.intelligence.fundamental.fState]
 ]);
 
 function collectMissing(body) {
@@ -356,6 +352,7 @@ function adaptDecisionView(d) {
     /** ⛔ 服务端已算（`max(0, final_target − suggested)`）⇒ 只展示，⛔ 不重算 */
     gap: d.positionGap,
     gapText: pctText(d.positionGap, 1, true),
+    execution: executionSummary(d.action, d.suggestedPosition, d.positionGap),
     /** 来源标注（⛔ 组件不得硬编码这句话） */
     gapNote: GAP_SOURCE_NOTE,
     suggestedPosition: d.suggestedPosition,

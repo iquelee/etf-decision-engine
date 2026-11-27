@@ -34,6 +34,7 @@ import {
   adaptGen1, legacyFallback, hasCanonicalContract, cardGen1Field, cardProductionField
 } from './gen1.js';
 import { assess, describe as describeFreshness } from '../domain/freshness.js';
+import { executionSummary } from './execution.js';
 import { readLifecycle, readBoundaryFields } from '../domain/lifecycle.js';
 import {
   actionLabel, toneForAction, riskLabel, toneForRisk, regimeLabel, toneForRegime,
@@ -263,6 +264,8 @@ function adaptDecisionSection(cards, headline, gen1) {
     riskTone: hasValue(risk) ? toneForRisk(risk.value) : 'muted',
 
     counts: Object.freeze(counts),
+    adjustmentCount: cards.filter((c) => c.display.execution.state === 'adjust').length,
+    unconfirmedCount: cards.filter((c) => c.display.execution.state === 'unknown').length,
     /** 需要动作的标的（非 WAIT/HOLD，或存在仓位缺口，或 RED 风险） */
     attention: Object.freeze(cards.filter((c) => isAttention(c))),
     /** 绑定约束（多标的取并集；`none` 不计入） */
@@ -381,6 +384,7 @@ function adaptCard(c, P0) {
   const curF = readField(c, 'current_position', P0);
   const ftF = readField(c, 'final_target', P0);
   const gapF = readField(c, 'position_gap', P0);
+  const suggestedF = readField(c, 'suggest_position', P0);
   const minF = readField(c, 'target_min', P0);
   const maxF = readField(c, 'target_max', P0);
   const sectorF = readField(c, 'sector', P0);
@@ -405,7 +409,7 @@ function adaptCard(c, P0) {
     riskFlag: riskF,
     riskOverride: readField(c, 'risk_override', P0),
     currentPosition: curF,
-    suggestedPosition: readField(c, 'suggest_position', P0),
+    suggestedPosition: suggestedF,
     /** ★ 单位 = 仓位百分比（SPEC 附录 A.1） */
     finalTarget: ftF,
     targetStd: readField(c, 'target_std', P0),
@@ -430,12 +434,15 @@ function adaptCard(c, P0) {
 
     display: Object.freeze({
       code: rawTxt(readField(c, 'code', P0)).text,
+      detailHref: typeof c.code === 'string' && /^\d{6}$/.test(c.code) ? '#/etf/' + c.code : null,
       name: rawTxt(readField(c, 'name', P0)).text,
       action: hasValue(actionF) ? actionLabel(actionF.value) : fieldStateText(actionF.state),
       actionTone: hasValue(actionF) ? toneForAction(actionF.value) : 'muted',
       /** 是否需关注（与 decision.attention 同判据，见 attentionOf） */
       attention: attentionOf(actionF, gapF, riskF),
       current: pct(curF),
+      suggested: pct(suggestedF),
+      execution: executionSummary(actionF, suggestedF, gapF),
       target: pct(ftF),
       gap: pct(gapF, 1, true),
       band: (hasValue(minF) && hasValue(maxF))

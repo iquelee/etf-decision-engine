@@ -7,13 +7,7 @@
  *   而 router.js 负责装配 createRouter / 守卫。
  *
  * 硬性要求：
- *  - 前台 4 页（/dashboard · /etf/:code · /intel · /review）+ 后台 9 页（含 /admin/production 与
- *    /admin/password）+ 登录页；
- *    ⚠️ 现状更正（2026-10-02，纯注释修正，⛔ 未改任何路由/权限/导航/runtime）：
- *       路由表齐备，但**当前只有 /dashboard 与 /etf/:code 已接线**；
- *       /intel、/review 与后台 9 页的 adapter 虽已存在，却**没有 compose/view 消费链**
- *       ⇒ 这些页渲染为「当前版本暂未提供」。原文此处的「⛔ 无「空壳业务页」」与事实不符，已删除。
- *       后续建设登记为 POST_GEN1（M6 / M7 / M8），本轮不实施。
+ *  - 前台包含全局、标的、情报及鉴权复盘。管理端包含发布状态、抓取日志和现有表单的入口。
  *    ★ M5-P1-OBS-1（2026-10-01）：`/structure` 与 `/structure/:code` **不再是页**（仅剩兼容 redirect）；
  *  - 旧 URL 保留 redirect 兼容（§11.5），⛔ 不再维护无业务内容的空页面；
  *  - `/review` 保持鉴权（§8.1）。
@@ -33,9 +27,7 @@ export const FRONT_NAV = Object.freeze([
 /** 后台主 IA：系统运行 / 数据管理 / 策略配置 / 执行（SPEC §5） */
 export const ADMIN_NAV = Object.freeze([
   { group: '系统运行', items: [
-    { path: '/admin/gen1', title: 'Gen-1 运行状态' },
-    { path: '/admin/gen2', title: '选池观察 · Shadow' },
-    { path: '/admin/production', title: 'V3.6.5 生产状态' }
+    { path: '/admin/production', title: 'V3 Core 生产状态' }
   ] },
   { group: '数据管理', items: [
     { path: '/admin/data', title: '数据源与抓取' },
@@ -50,11 +42,11 @@ export const ADMIN_NAV = Object.freeze([
   ] }
 ]);
 
-/** 后台默认落地页（保持旧行为） */
-export const ADMIN_HOME = '/admin/data';
+export const ADMIN_HOME = '/admin/production';
 
 const FrontLayout = () => import('./layouts/FrontLayout.vue');
 const AdminLayout = () => import('./layouts/AdminLayout.vue');
+const CoreOperationEntry = () => import('./views/admin/CoreOperationEntry.vue');
 
 /** 旧 URL 兼容跳转（SPEC §11.5）：⛔ 这些是 redirect，不是业务页 */
 export const LEGACY_REDIRECTS = Object.freeze([
@@ -103,15 +95,15 @@ export const routes = [
     meta: { requiresAuth: true },
     children: [
       { path: '', redirect: ADMIN_HOME },
-      { path: 'gen1', name: 'AdminGen1', component: () => import('./views/admin/Gen1Health.vue'), meta: { title: 'Gen-1 运行状态', zone: 'admin' } },
-      { path: 'gen2', name: 'AdminGen2', component: () => import('./views/admin/Gen2Shadow.vue'), meta: { title: '选池观察 · Shadow', zone: 'admin' } },
-      { path: 'production', name: 'AdminProduction', component: () => import('./views/admin/ProductionState.vue'), meta: { title: 'V3.6.5 生产状态', zone: 'admin' } },
+      { path: 'gen1', redirect: '/admin/production' },
+      { path: 'gen2', redirect: '/admin/production' },
+      { path: 'production', name: 'AdminProduction', component: () => import('./views/admin/ProductionState.vue'), meta: { title: 'V3 Core 生产状态', zone: 'admin' } },
       { path: 'data', name: 'AdminData', component: () => import('./views/admin/DataManage.vue'), meta: { title: '数据源与抓取', zone: 'admin' } },
-      { path: 'fundamental', name: 'AdminFundamental', component: () => import('./views/admin/FundamentalEntry.vue'), meta: { title: '基本面录入', zone: 'admin' } },
-      { path: 'param', name: 'AdminParam', component: () => import('./views/admin/ParamConfig.vue'), meta: { title: '参数配置', zone: 'admin' } },
-      { path: 'risk', name: 'AdminRisk', component: () => import('./views/admin/RiskEvents.vue'), meta: { title: '风险事件', zone: 'admin' } },
-      { path: 'trade', name: 'AdminTrade', component: () => import('./views/admin/TradeLog.vue'), meta: { title: '操作记录与账户快照', zone: 'admin' } },
-      { path: 'password', name: 'AdminPassword', component: () => import('./views/admin/ChangePassword.vue'), meta: { title: '修改密码', zone: 'admin' } }
+      { path: 'fundamental', name: 'AdminFundamental', component: CoreOperationEntry, meta: { title: '基本面录入', zone: 'admin' } },
+      { path: 'param', name: 'AdminParam', component: CoreOperationEntry, meta: { title: '参数配置', zone: 'admin' } },
+      { path: 'risk', name: 'AdminRisk', component: CoreOperationEntry, meta: { title: '风险事件', zone: 'admin' } },
+      { path: 'trade', name: 'AdminTrade', component: CoreOperationEntry, meta: { title: '操作记录与账户快照', zone: 'admin' } },
+      { path: 'password', name: 'AdminPassword', component: CoreOperationEntry, meta: { title: '修改密码', zone: 'admin' } }
     ]
   },
 

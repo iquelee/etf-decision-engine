@@ -8,8 +8,7 @@ const route = useRoute();
 const frontMenus = [
   { path: '/dashboard', title: '全局' },
   { path: '/fundamentals', title: '基本面' },
-  { path: '/structure', title: '看盘' },
-  { path: '/etf', title: '执行' },
+  { path: '/etf', title: '标的' },
   { path: '/review', title: '历史' }
 ];
 
@@ -29,7 +28,7 @@ const isActive = (path) => route.path === path || route.path.startsWith(path + '
       <div class="topnav-inner">
         <div class="brand">
           <span class="brand-logo">ETF</span>
-          <span class="brand-sub">ETF 决策 · Gen-1 趋势启动增强</span>
+          <span class="brand-sub">ETF 仓位决策</span>
         </div>
         <nav class="topnav-menu">
           <router-link

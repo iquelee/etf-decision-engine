@@ -68,13 +68,12 @@ try {
 
   /* ==================== A 正常渲染 ==================== */
 
-  await ok('A normal：IA 七个区块按序渲染（Header → 决策 → 仓位 → Gen-1 → K 线 → 结构 → 数据质量）', async () => {
+  await ok('A normal：表头、决策、仓位、行情和数据质量按序渲染', async () => {
     const html = await renderVm(VM(LIVE()));
     const order = [
       'wb-head',            // ① 页头
       'primary-decision',   // ③ 正式决策
       'pos-grid',           // ④ 仓位三轴
-      'gen1-advisory',      // ⑤ Gen-1（降权）
       'mkline',             // ⑥ K 线
       'struct-states',      // ⑦ 结构
       '数据质量'            // ⑨ 数据质量
@@ -88,7 +87,7 @@ try {
     }
     assert.ok(html.includes('中韩半导体ETF(QDII)'), '页头应渲染标的名称');
     assert.ok(html.includes('V3 Safety Core · 安全与最终权威'), '正式决策归属必须可见');
-    assert.ok(html.includes('GEN-1 · TIMING / ADVISORY'), 'Gen-1 身份必须可见');
+    assert.doesNotMatch(html, /gen[-_ ]?[12]|反事实/i);
   });
 
   await ok('A normal：三类仓位分区渲染（建议 / 实际 / 配置标准 各带标签）', async () => {
@@ -129,77 +128,21 @@ try {
     assert.ok(seg.includes('0.25') && !seg.includes('25%'), '系数区不得出现 25%：' + seg.slice(0, 160));
   });
 
-  /* ==================== C Gen-1 Legacy Advisory（★ 专项 ⑧） ==================== */
-
-  await ok('★ C Gen-1：通道角标 = `Legacy Channel`，caveat 逐字渲染', async () => {
-    const html = await renderVm(VM(LIVE()));
-    assert.ok(html.includes('Legacy Channel'), '必须渲染 Legacy Channel 角标');
-    // ⚠️ 本断言在 M5-P8 被**修正**：原文案里写着后端字段路径 `system_runtime.gen1`，
-    //    旧断言反而**要求该字段名必须存在** —— 那是错误预期（把泄露当成规范）。
-    //    现改为：渲染新的大白话文案，并**显式要求字段名不存在**。
-    assert.ok(html.includes('当前页面使用的是历史兼容通道的数据'), 'caveat 前半句必须逐字渲染');
-    assert.ok(!html.includes('system_runtime'), '★ M5-P8：caveat ⛔ 不得出现后端字段路径');
-    assert.ok(html.includes('正式 Gen-1 契约数据。'), 'caveat 结尾必须存在');
-    assert.ok(html.includes('Legacy 通道'), '逐字段角标必须存在');
-  });
-
-  await ok('★ C Gen-1：⛔ 不得出现 canonical 自我宣称（除 caveat 否定句外）', async () => {
-    const html = await renderVm(VM(LIVE()));
-    const seg = sectionOf(html, 'gen1-advisory');
-    // caveat 里出现一次 "canonical"（否定句），⛔ 不得出现 "Canonical Channel"
-    assert.ok(!seg.includes('Canonical Channel'), '⛔ legacy 通道不得显示 Canonical Channel');
-    assert.ok(!seg.includes('isCanonical'), '⛔ 不得泄露标志位');
-  });
-
-  await ok('★ C-⑧ 视觉层级：Gen-1 区在正式决策**之后**，且**不含 hero 权重数字**', async () => {
-    const html = await renderVm(VM(LIVE()));
-    const pdAt = html.indexOf('primary-decision');
-    const g1At = html.indexOf('gen1-advisory');
-    assert.ok(pdAt > -1 && g1At > -1);
-    assert.ok(pdAt < g1At, '★ Safety Core 必须排在 Gen-1 Legacy Advisory 之前');
-
-    const g1 = sectionOf(html, 'gen1-advisory', ['mkline']);
-    assert.ok(g1.length > 0);
-    // ⛔ Gen-1 区不得使用 hero 级大数字类（那会让它看起来比正式决策更权威）
-    for (const cls of ['pd-hero-num', 'pos-num', 'wb-price-num', 'hero-action']) {
-      assert.ok(!g1.includes(cls), '⛔ Gen-1 区不得使用 ' + cls);
-    }
-    // Gen-1 区必须有降权边线类
-    assert.ok(html.includes('gen1-advisory'), 'Gen-1 区必须带自己的降权样式类');
-  });
-
-  await ok('★ C Gen-1：反事实声明与「不改变正式目标」可见', async () => {
-    const html = await renderVm(VM(LIVE()));
-    assert.ok(html.includes('不改变正式目标'));
-    assert.ok(html.includes('反事实（影子推演）'));
-  });
-
-  await ok('★★ C 守卫：Gen-1 区的**值**必须真的渲染出来（⛔ 不得只有标签没有值）', async () => {
-    const html = await renderVm(VM(LIVE()));
-    const g1 = sectionOf(html, 'gen1-advisory', ['mkline']);
-    assert.ok(g1.length > 0);
-    /**
-     * ★ 本条是**防复发守卫**：M4-P1 浏览器核验曾抓到「adapter 透传裸 Field、
-     *   组件只认 display 对象」⇒ Gen-1 整区**只剩标签、值全空**，
-     *   而当时的 SSR 断言只检查了标题/caveat ⇒ 漏检。
-     */
-    assert.ok(g1.includes('CANARY'), '权限档位必须有值（gen1_authority）');
-    assert.ok(g1.includes('DEGRADED'), '健康状态必须有值（gen1_health_status）');
-    assert.ok(g1.includes('ACTIVE'), '健康门控必须有值');
-    assert.ok(g1.includes('0.65'), '模型阈值必须有值');
-    assert.ok(g1.includes('BLOCK'), 'Safety Core 放行许可必须有值');
-    assert.ok(g1.includes('SAFETY_CORE'), '闸门判定来源必须有值');
-    assert.ok(g1.includes('S1') && g1.includes('S0'), '三段 stage 必须有值');
-    assert.ok(/gen1-eod-\d{8}/.test(g1), '运行 ID 必须有值');
-    // ⛔ 反向：不得出现 Field 形态的裸值泄漏
-    assert.ok(!g1.includes('[object Object]'), '⛔ 不得把 Field 对象直接渲染');
-  });
-
-  await ok('C Gen-1：三级全空 ⇒ 「数据未提供」（⛔ 不显示「正常/无信号/关闭」）', async () => {
-    const html = await renderVm(adaptEtfDetail(FIXTURES.m4('etf-gen1-missing.json'), null, { klineRaw: [] }));
-    assert.ok(html.includes('数据未提供'));
-    assert.ok(html.includes('No Channel'));
-    assert.ok(!html.includes('Legacy Channel'), '⛔ 无数据时不得显示通道角标');
+  await ok('首屏保留三种仓位，零调整与目标为 0 独立显示', async () => {
+    const data = LIVE();
+    data.decision.final_action = 'STRATEGIC_REDUCE';
+    data.decision.final_target = data.decision.position_gap = 0;
+    data.decision.suggested_position = 8.3;
+    const html = await renderVm(VM(data));
+    const hero = sectionOf(html, 'primary-decision', ['pos-grid']);
+    assert.match(hero, /战略减仓/);
+    assert.match(hero, /本次无需调整/);
+    assert.match(hero, /当前持仓/);
+    assert.match(hero, /本次建议执行仓位/);
+    assert.equal((hero.match(/8\.3%/g) || []).length, 2);
+    assert.match(hero, /策略目标/);
+    assert.match(hero, /0\.0%/);
+    assert.doesNotMatch(html, /gen[-_ ]?[12]|Legacy Channel|反事实/i);
   });
 
   /* ==================== D K 线 stale（★ 专项 ⑦） ==================== */
@@ -327,7 +270,6 @@ try {
     assert.ok(html.includes('K 线（kline）'));
     assert.ok(html.includes('快照（snapshot）'));
     assert.ok(html.includes('基本面（fundamental）'));
-    assert.ok(html.includes('Gen-1 可用性'));
     // K 线过期天数量化
     assert.ok(/滞后 \d+ 天/.test(html), '应渲染 K 线滞后天数');
   });
@@ -403,7 +345,7 @@ try {
      */
     assert.ok(!html.includes('>1.00<'), '⛔ 不得把缺失的系数补成 1.00');
     /** ⚠️ 切片必须止于**紧邻的下一个区块**（`gen1-advisory`）；否则会把 Gen-1 区的真值 `0` 圈进来 */
-    const seg = sectionOf(html, 'prio-risk', ['gen1-advisory', 'mkline']);
+    const seg = sectionOf(html, 'prio-risk', ['mkline']);
     assert.ok(seg.length > 0 && seg.length < html.length, '切片必须真的截断');
     assert.ok(!/>0</.test(seg), '⛔ 缺失分数不得渲染成 0');
   });

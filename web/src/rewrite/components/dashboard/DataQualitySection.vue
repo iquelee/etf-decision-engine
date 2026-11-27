@@ -21,10 +21,7 @@ defineProps({
   asOf: { type: Object, required: true },
   freshness: { type: Object, required: true },
   provenance: { type: Object, required: true },
-  lifecycle: { type: Object, required: true },
-  boundaryFields: { type: Array, required: true },
-  systemStatus: { type: Object, required: true },
-  boundaries: { type: Object, default: () => ({}) }
+  lifecycle: { type: Object, required: true }
 });
 </script>
 
@@ -64,14 +61,7 @@ defineProps({
     <div class="mt-3">
       <ProvenanceLine
         :source="provenance.source"
-        :channel-text="provenance.hasCanonicalContract ? '正式契约' : '运行时状态'"
-        :channel-note="provenance.hasCanonicalContract ? '' : 'canonical 契约未在线上部署，gen1 通道为 ' + provenance.gen1ChannelText"
         :retrieved-at="asOf.retrievedAtText"
-      />
-      <ProvenanceLine
-        :source="provenance.sourceAlt"
-        :channel-text="provenance.gen1ChannelText"
-        :channel-note="provenance.gen1ChannelNote"
       />
     </div>
 
@@ -103,42 +93,5 @@ defineProps({
 
     <LifecycleStrip :lifecycle="lifecycle" />
 
-    <hr class="divider" />
-
-    <!-- ============ 边界字段组（⛔ 整体展示 + 反例） ============ -->
-    <div class="section-head">
-      <div>
-        <div class="section-title">运行时边界字段组</div>
-        <div class="section-sub">相关但语义独立 —— ⛔ 不可互相推断，必须整体阅读。</div>
-      </div>
-    </div>
-    <div class="kv-grid">
-      <div v-for="b in boundaryFields" :key="b.key" class="kv">
-        <span class="kv-k">{{ b.label }}</span>
-        <span class="kv-v"><FieldValue :d="b.value" /></span>
-        <span class="kv-k mt-1">{{ b.counter }}</span>
-      </div>
-    </div>
-
-    <hr class="divider" />
-
-    <!-- ============ 系统运行状态（折叠） ============ -->
-    <details class="fold">
-      <summary>系统运行状态（历史兼容字段 · 默认折叠）</summary>
-      <div v-if="!systemStatus.available" class="banner mt-2">
-        <div class="banner-text">历史兼容字段：<b>数据未提供</b>（后端未下发该块）。</div>
-      </div>
-      <div v-else class="kv-grid mt-2">
-        <div v-for="it in systemStatus.items" :key="it.key" class="kv">
-          <span class="kv-k">{{ it.label }}</span>
-          <span class="kv-v"><FieldValue :d="it.d" /></span>
-        </div>
-      </div>
-      <p class="state-sub mt-2">
-        ⛔ 本块为历史兼容字段，<b>不参与权限或阶段判定</b>；真实运行权限只看契约 / runtime_status 的 Gen-1 与安全字段。
-      </p>
-    </details>
-
-    <p v-if="boundaries.gen2Note" class="state-sub mt-3">{{ boundaries.gen2Identity }} —— {{ boundaries.gen2Note }}</p>
   </section>
 </template>

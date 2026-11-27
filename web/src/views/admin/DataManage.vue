@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue';
 import { adminApi } from '../../api/request.js';
 import { formatDateTime } from '../../utils/format.js';
 import {dispatchMessage} from '../../utils/core-dispatch.js';
+import { coreFetchLogRows } from '../../utils/core-fetch-log.js';
 
 const loading = ref(true);
 const error = ref('');
@@ -29,7 +30,7 @@ async function load() {
   error.value = '';
   try {
     const res = await adminApi.fetchLog();
-    logs.value = res.list || [];
+    logs.value = coreFetchLogRows(res.list) || [];
   } catch (e) {
     error.value = e.message || String(e);
   } finally {

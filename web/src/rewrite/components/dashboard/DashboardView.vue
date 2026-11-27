@@ -14,7 +14,6 @@
  */
 import PageStateBlock from '../common/PageStateBlock.vue';
 import MarketDecisionSection from './MarketDecisionSection.vue';
-import Gen1Section from './Gen1Section.vue';
 import CardsSection from './CardsSection.vue';
 import DataQualitySection from './DataQualitySection.vue';
 import FreshnessBadge from '../domain/FreshnessBadge.vue';
@@ -73,34 +72,17 @@ const props = defineProps({
 
     <!-- ============ 正常内容 ============ -->
     <template v-else>
-      <!-- 降级提示：契约未部署 / legacy 回退时必须显式告知 -->
-      <div v-if="state.phase === 'ready-degraded'" class="banner">
-        <div class="banner-text">
-          当前为<b>降级展示</b>：{{ state.vm.provenance.gen1Channel === 'RUNTIME_STATUS'
-            ? '正式 Gen-1 契约未在线上部署，系统级 Gen-1 状态改读运行时状态。'
-            : '正式契约与运行时状态均不可读，Gen-1 相关位置显示「数据未提供」。' }}
-          <template v-if="state.vm.provenance.legacyFallbackUsed">
-            部分内容来自历史兼容字段（⛔ 不得用于权限或阶段判定）。
-          </template>
-        </div>
-      </div>
-
       <!-- 第一主区：市场环境 + 正式决策（视觉权重最高） -->
       <MarketDecisionSection
         :market="state.vm.market"
         :decision="state.vm.decision"
         :portfolio="state.vm.portfolio"
-        :boundaries="state.vm.boundaries"
       />
-
-      <!-- 第二主区：Gen-1（时机/建议，权重低于正式决策） -->
-      <Gen1Section :gen1="state.vm.gen1" :boundary-note="state.vm.boundaries.gen1Note" />
 
       <!-- 第三主区：标的 -->
       <CardsSection
         :cards="state.vm.cards"
         title="全部标的"
-        subtitle="动作与目标仓位均为 V3 Safety Core 口径；Gen-1 仅给出时机建议。"
       />
 
       <!-- 底部：数据质量 / 来源 / 生命周期 -->
@@ -109,9 +91,6 @@ const props = defineProps({
         :freshness="state.vm.freshness"
         :provenance="state.vm.provenance"
         :lifecycle="state.vm.lifecycle"
-        :boundary-fields="state.vm.boundaryFields"
-        :system-status="state.vm.systemStatus"
-        :boundaries="state.vm.boundaries"
       />
     </template>
   </div>
