@@ -203,6 +203,7 @@ const SCHEMAS = [
       max_strategic_position: { type: 'number', required: false, desc: '最大战略仓位%（硬上限）' },
       core_position: { type: 'number', required: false, desc: '实际核心仓%（成交回写，减仓地板）' },
       trade_position: { type: 'number', required: false, desc: '实际交易仓%（= current - core）' },
+      split_status: { type: 'string', required: false, desc: '实际分仓核对状态（CONFIRMED / UNCONFIRMED）' },
       suggested_core: { type: 'number', required: false, desc: '决策建议核心仓%（本次输出，仅展示）' },
       suggested_trade: { type: 'number', required: false, desc: '决策建议交易仓%（本次输出，仅展示）' },
       core_ratio_grade: { type: 'string', required: false, desc: '核心仓比例等级 S/A/B/C/D' },

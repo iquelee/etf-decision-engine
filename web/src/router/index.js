@@ -1,6 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { getToken } from '../api/request.js';
-import { ENGINE_VERSION } from '../utils/constants.js';
 
 const CoreEntry = { render: () => null };
 
@@ -68,7 +67,7 @@ router.beforeEach((to) => {
 
 router.afterEach((to) => {
   const title = to.meta && to.meta.title ? to.meta.title : '决策系统';
-  document.title = `${title} · ETF 仓位决策 ${ENGINE_VERSION}`;
+  document.title = `${title} · ETF 仓位决策 · V3 Core`;
 });
 
 export default router;

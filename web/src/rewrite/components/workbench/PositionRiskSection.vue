@@ -63,6 +63,7 @@ defineProps({
           <div class="kv"><span class="kv-k">份额</span><span class="kv-v"><FieldValue :d="position.sharesText" /></span></div>
           <div class="kv"><span class="kv-k">成本价</span><span class="kv-v"><FieldValue :d="position.avgCostText" /></span></div>
         </div>
+        <p v-if="position.splitUnconfirmed" class="state-sub mt-2">核心仓与交易仓待核对</p>
       </div>
 
       <!-- ② 本次建议与目标（decision 块）★ 仓位缺口的主位在本卡 -->
@@ -79,10 +80,10 @@ defineProps({
           <div class="pos-num-label">最终目标</div>
         </div>
         <div class="kv-grid">
-          <div class="kv"><span class="kv-k">建议核心</span><span class="kv-v">{{ decision.suggestedCoreText.text }}</span></div>
-          <div class="kv"><span class="kv-k">建议交易</span><span class="kv-v">{{ decision.suggestedTradeText.text }}</span></div>
+          <div class="kv"><span class="kv-k">发布时建议核心仓</span><span class="kv-v">{{ decision.suggestedCoreText.text }}</span></div>
+          <div class="kv"><span class="kv-k">发布时建议交易仓</span><span class="kv-v">{{ decision.suggestedTradeText.text }}</span></div>
           <div class="kv">
-            <span class="kv-k">建议仓位</span>
+            <span class="kv-k">当前建议操作后仓位</span>
             <span class="kv-v"><Fact :fact="FACT.SUGGESTED_POSITION"><FieldValue :d="decision.suggestedPositionText" /></Fact></span>
           </div>
           <div class="kv">

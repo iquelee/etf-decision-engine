@@ -138,7 +138,7 @@ try {
     assert.match(hero, /战略减仓/);
     assert.match(hero, /本次无需调整/);
     assert.match(hero, /当前持仓/);
-    assert.match(hero, /本次建议执行仓位/);
+    assert.match(hero, /建议操作后仓位/);
     assert.equal((hero.match(/8\.3%/g) || []).length, 2);
     assert.match(hero, /策略目标/);
     assert.match(hero, /0\.0%/);
@@ -160,6 +160,19 @@ try {
     assert.match(hero, /已空仓，无需卖出/);
     assert.doesNotMatch(hero, /战略减仓|8\.3%/);
     assert.match(html, /发布时动作 · 战略减仓/);
+  });
+
+  await ok('详情标明仓位已变化和分仓待核对，决策依据仍显示发布时动作', async () => {
+    const data = LIVE();
+    Object.assign(data.position, { current_position: 1.9, shares: 1400, split_status: 'UNCONFIRMED', core_position: null, trade_position: null });
+    data.decision.final_action = 'WAIT';
+    data.current_execution = { reason: 'POSITION_CHANGED' };
+    const html = await renderVm(VM(data));
+    const hero = sectionOf(html, 'pd-hero', ['<details']);
+    assert.match(hero, /待确认/);
+    assert.match(hero, /持仓已变化，待重新评估/);
+    assert.match(html, /核心仓与交易仓待核对/);
+    assert.match(html, /发布时动作 · 等待/);
   });
 
   /* ==================== D K 线 stale（★ 专项 ⑦） ==================== */

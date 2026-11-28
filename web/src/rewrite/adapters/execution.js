@@ -2,6 +2,11 @@ import { hasValue, readField } from '../domain/provenance.js';
 import { formatPercent } from '../domain/format.js';
 
 const ACTIONS = new Set(['BUILD', 'ADD', 'HOLD', 'WAIT', 'TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT']);
+const PENDING_REASON = {
+  POSITION_CHANGED: '持仓已变化，待重新评估',
+  POSITION_UNCONFIRMED: '仓位资料待核对',
+  POSITION_SPLIT_UNCONFIRMED: '核心仓与交易仓待核对'
+};
 
 // The engine's signed gap is calculated against the holding at decision time.
 // Never derive an adjustment from the mutable current holding or strategy target.
@@ -22,9 +27,22 @@ export function adaptCurrentExecution(action, suggested, gap, current, prov) {
       action: readField(current, 'action', prov),
       suggested: readField(current, 'suggested_position', prov),
       gap: readField(current, 'position_gap', prov),
-      alreadyFlat: true,
+      reason: current.reason,
       summary: { state: 'steady', text: '已空仓，无需卖出' }
     };
   }
-  return { action, suggested, gap, alreadyFlat: false, summary: executionSummary(action, suggested, gap) };
+  if (Object.hasOwn(PENDING_REASON, current?.reason)) {
+    const text = PENDING_REASON[current.reason];
+    const pending = readField({}, 'current_execution', prov);
+    return {
+      action: pending, suggested: pending, gap: pending,
+      reason: current.reason, actionText: '待确认', summary: { state: 'unknown', text }
+    };
+  }
+  return { action, suggested, gap, reason: null, summary: executionSummary(action, suggested, gap) };
+}
+
+export function currentOverAllocation(execution, publishedLabel) {
+  if (execution.reason === 'ALREADY_FLAT') return '已空仓';
+  return execution.reason ? '待核对' : publishedLabel;
 }

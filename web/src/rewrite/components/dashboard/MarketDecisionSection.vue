@@ -95,7 +95,7 @@ const dist = computed(() => ([
               </div>
               <div class="attn-nums mt-1">
                 <span>当前持仓 <b><FieldValue :d="c.display.current" /></b></span>
-                <span>本次建议执行仓位 <b><FieldValue :d="c.display.suggested" /></b></span>
+                <span>建议操作后仓位 <b><FieldValue :d="c.display.suggested" /></b></span>
                 <span>策略目标 <b><FieldValue :d="c.display.target" /></b></span>
                 <span v-if="c.display.execution.deltaText">调整 <b>{{ c.display.execution.deltaText }}</b></span>
               </div>

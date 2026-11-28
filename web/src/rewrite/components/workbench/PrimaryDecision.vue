@@ -114,7 +114,7 @@ defineProps({
         </div>
 
         <div class="pd-hero-cell">
-          <div class="pd-hero-label">本次建议执行仓位</div>
+          <div class="pd-hero-label">建议操作后仓位</div>
           <div class="pd-hero-num">
             <Fact :fact="FACT.SUGGESTED_POSITION" role="ref" :ref-to="OWNER.POSITION_RISK">{{ decision.suggestedPositionText.text }}</Fact>
           </div>

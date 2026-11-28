@@ -12,6 +12,7 @@ const db = require('./common/utils/db');
 const { COLLECTIONS, W_STATE_LABELS, D_STATE_LABELS, H_STATE_LABELS, V_STATE_LABELS, F_STATE_LABELS, C_STATE_LABELS, ACTION_LABELS, RISK_FLAG_LABELS, SECTORS, ETF_NAMES, ENGINE_VERSION } = require('./common/constants');
 const { bookFromPositions } = require('./common/utils/live-asset');
 const { readAccountLedger, readAccountSnapshots, readAccountOverview } = require('./common/utils/portfolio-account');
+const { inspectAccountPosition } = require('./common/account-position');
 const { actualHeldPosition } = require('./common/utils/review-position');
 const { computeReviewStats } = require('./common/utils/review-stats');
 const { computeCooldownDays } = require('./common/utils/cooldown');
@@ -129,11 +130,23 @@ function projectCompatSnapshot(runPortfolio, mutableLatest) {
 
 const SELL_ACTIONS = new Set(['TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT']);
 
-function currentExecution(decision, position) {
-  if (!SELL_ACTIONS.has(decision?.final_action)
-    || position?.shares !== 0 || position?.current_position !== 0) return null;
-
-  return { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' };
+function currentExecution(decision, position, shares) {
+  if (!decision?.final_action) return null;
+  const { final_action, suggested_position, position_gap } = decision;
+  const current = position.current_position;
+  if (current === 0 && shares === 0 && SELL_ACTIONS.has(final_action)) {
+    return { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' };
+  }
+  if (current == null) return { reason: 'POSITION_UNCONFIRMED' };
+  // Both strategy paths store the signed execution adjustment rounded to one decimal.
+  if (Number.isFinite(suggested_position) && Number.isFinite(position_gap)
+    && Math.abs(current - (suggested_position - position_gap)) > 0.050001) {
+    return { reason: 'POSITION_CHANGED' };
+  }
+  if (SELL_ACTIONS.has(final_action) && position.split_status === 'UNCONFIRMED') {
+    return { reason: 'POSITION_SPLIT_UNCONFIRMED' };
+  }
+  return null;
 }
 
 /** 可变轴 provenance（§8） */
@@ -336,6 +349,7 @@ async function getDashboard() {
     const pos = actualPos || {
       current_position: 0, target_position: etf.target_position || 0, max_position: etf.max_position || 30
     };
+    const accountPosition = inspectAccountPosition(actualPos);
     const stage = decision && decision.stage_summary
       ? decision.stage_summary
       : (decision ? `${decision.w_state}·${decision.d_state}·${decision.h_state}` : null);
@@ -361,7 +375,7 @@ async function getDashboard() {
       name: etf.name,
       sector: etf.sector,
       production: uiVm.production,
-      current_execution: currentExecution(decision, actualPos),
+      current_execution: currentExecution(decision, accountPosition, actualPos?.shares),
       gen1: uiVm.gen1,
       stage,
       wait_reason: waitReason,
@@ -373,7 +387,7 @@ async function getDashboard() {
       opportunity_grade: decision ? decision.opportunity_grade : null,
       risk_flag: decision ? decision.risk_flag : null,
       risk_override: decision ? decision.risk_override === true : false,
-      current_position: pos.current_position || 0,
+      current_position: accountPosition.current_position,
       target_position: decision ? decision.target_position : (pos.target_position || 0),
       target_min: decision ? decision.target_min : (pos.target_min != null ? pos.target_min : null),
       target_std: decision ? decision.target_std : (pos.target_std != null ? pos.target_std : (pos.target_position || 0)),
@@ -413,16 +427,15 @@ async function getDashboard() {
 
   // 三问：市场状态 / 最值得关注 / 最需防守
   // 动作码统一：decision.final_action 为英文 code（ADD/BUILD/HOLD/TACTICAL_REDUCE/STRATEGIC_REDUCE/EXIT/WAIT），展示走 action_label
-  const defensiveActions = ['TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT'];
   const offensiveActions = ['ADD', 'BUILD'];
-  const hasDefense = cards.some((c) => c.action && defensiveActions.indexOf(c.action) >= 0) ||
+  const hasDefense = cards.some((c) => SELL_ACTIONS.has(c.action)) ||
     cards.some((c) => c.risk_override);
   const marketStatus = hasDefense ? '防守' : '进攻';
 
   let mostWorth = null;
   let bestScore = -1;
   cards.forEach((c) => {
-    if (c.action && offensiveActions.indexOf(c.action) >= 0) {
+    if (!c.current_execution && offensiveActions.includes(c.action)) {
       if (c.opportunity_score != null && c.opportunity_score > bestScore) {
         bestScore = c.opportunity_score;
         mostWorth = c;
@@ -432,7 +445,7 @@ async function getDashboard() {
 
   let mostDefend = null;
   cards.forEach((c) => {
-    if (c.risk_override || (c.action && defensiveActions.indexOf(c.action) >= 0)) {
+    if (c.current_position > 0 && !c.current_execution && (c.risk_override || SELL_ACTIONS.has(c.action))) {
       if (!mostDefend) mostDefend = c;
     }
   });
@@ -496,6 +509,7 @@ async function getEtfList() {
     const decision = auth.available ? (auth.decision_map[etf.code] || null) : null;
     const snapshot = snapshotsArr[i];
     const pos = positions.find((p) => p.code === etf.code);
+    const accountPosition = inspectAccountPosition(pos);
     // 防守级：放量下跌/周线反转=高；放量滞涨/周线破坏=中；否则低
     let defense = null;
     if (snapshot) {
@@ -517,21 +531,21 @@ async function getEtfList() {
       opportunity_score: decision ? decision.opportunity_score : null,
       opportunity_grade: decision ? decision.opportunity_grade : null,
       defense,
-      current_position: pos ? pos.current_position || 0 : 0,
+      current_position: accountPosition.current_position,
       target_position: pos ? pos.target_position || 0 : etf.target_position || 0,
       target_min: pos ? (pos.target_min != null ? pos.target_min : null) : null,
       target_std: pos ? (pos.target_std != null ? pos.target_std : (pos.target_position || 0)) : null,
       target_max: pos ? (pos.target_max != null ? pos.target_max : (pos.max_position || 0)) : null,
       final_target: decision ? decision.final_target : null,
       suggested_position: decision ? decision.suggested_position : null,
-      current_execution: currentExecution(decision, pos),
+      current_execution: currentExecution(decision, accountPosition, pos?.shares),
       data_time: decision ? decision.decision_date : null
     });
   });
   const actionRank = { 'TACTICAL_REDUCE': 0, 'STRATEGIC_REDUCE': 1, 'EXIT': 2, 'ADD': 3, 'BUILD': 4, 'HOLD': 5, 'WAIT': 6 };
   list.sort((a, b) => {
-    const ra = a.action ? (actionRank[a.action] != null ? actionRank[a.action] : 6) : 6;
-    const rb = b.action ? (actionRank[b.action] != null ? actionRank[b.action] : 6) : 6;
+    const ra = actionRank[a.current_execution ? a.current_execution.action : a.action] ?? 6;
+    const rb = actionRank[b.current_execution ? b.current_execution.action : b.action] ?? 6;
     return ra - rb;
   });
   return {
@@ -558,6 +572,7 @@ async function getEtfDetail(code) {
   ]);
   const decision = authOne.available ? authOne.decision : null;
   if (!etf) return null;
+  const accountPosition = inspectAccountPosition(pos);
 
   // 基本面雷达明细：模板指标 + 每个指标最新 series
   const fundamentalConfigAll = await db.query(COLLECTIONS.FUNDAMENTAL_CONFIG, { code }, {
@@ -612,7 +627,7 @@ async function getEtfDetail(code) {
     snapshot,
     // 冷静期实时化：决策快照里的 cooldown_days 是生成时的历史值，展示用「北京今天」重算的当前剩余
     decision: liveDecision,
-    current_execution: currentExecution(liveDecision, pos),
+    current_execution: currentExecution(liveDecision, accountPosition, pos?.shares),
     ml_shadow,
     // PR-UI-01 review-fix：legacy 块显式声明 deprecated（权限/阶段判定只看上面三块）
     legacy: buildLegacyNotice(),
@@ -621,7 +636,7 @@ async function getEtfDetail(code) {
     system_runtime: buildSystemRuntime(runtime),
     fundamental,
     risk_events: riskEvents,
-    position: pos || { current_position: 0, target_position: etf.target_position || 0, max_position: etf.max_position || 30 },
+    position: { ...(pos || { target_position: etf.target_position || 0, max_position: etf.max_position || 30 }), ...accountPosition },
     fundamental_config: fundamentalConfig,
     fundamental_series: fundamentalSeries,
     holdings,

@@ -80,7 +80,7 @@ try {
     assert.doesNotMatch(html, /gen[-_ ]?[12]|EXCLUDED_ADVISORY|EXCLUDED_SELECTION|反事实/i);
     assert.match(html, /战略减仓/);
     assert.match(html, /本次无需调整/);
-    assert.match(html, /本次建议执行仓位/);
+    assert.match(html, /建议操作后仓位/);
     assert.match(html, /8\.3%/);
     assert.match(html, /0\.0%/);
     assert.match(html, /href="#\/etf\/513310"/);
@@ -108,6 +108,7 @@ try {
     data.cards = ['513310', '159582'].map((code, i) => ({
       ...data.cards[0], code, current_position: 0, suggest_position: i ? 7.1 : 8.3,
       final_target: 0, position_gap: -4, action: 'STRATEGIC_REDUCE',
+      over_alloc_status: '明显',
       current_execution: { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' }
     }));
     const vm = adaptDashboard(data, RS());
@@ -117,8 +118,23 @@ try {
     assert.equal(vm.decision.adjustmentCount, 0);
     assert.equal(vm.decision.attention.length, 0);
     assert.equal(vm.cards.value[0].action.value, 'STRATEGIC_REDUCE');
+    assert.ok(vm.cards.value.every((card) => card.display.overAlloc === '已空仓'));
     assert.match(html, /已空仓，无需卖出/);
     assert.doesNotMatch(html, /战略减仓|8\.3%|7\.1%/);
+  });
+
+  await ok('仓位变化后不以发布时的动作和超配指导当前账户', async () => {
+    const data = clone(FIXTURES.liveDashboard());
+    data.cards = [{
+      ...data.cards[0], current_position: 1.9, suggest_position: 10.7, position_gap: 5.7,
+      action: 'ADD', over_alloc_status: '明显', current_execution: { reason: 'POSITION_CHANGED' }
+    }];
+    const vm = adaptDashboard(data, RS());
+    const html = await renderVm(vm);
+    assert.equal(vm.decision.adjustmentCount, 0);
+    assert.equal(vm.cards.value[0].display.overAlloc, '待核对');
+    assert.match(html, /持仓已变化，待重新评估/);
+    assert.doesNotMatch(html, /10\.7%/);
   });
 
   /* ==================== C 字段为 null ==================== */

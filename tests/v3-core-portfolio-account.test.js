@@ -122,6 +122,38 @@ test('已有账户保留快照现金，日线变化和改价、改标的都按�
   assert.equal((await overview()).cash_balance, 64000);
 });
 
+test('只改备注时保留成交后的历史仓位，并且不回写账户仓位', async () => {
+  const { post, positions, trades, snapshots } = fixture({
+    trades: [{ _id: 'buy', ...trade('buy', 1000, 20), position_after: 21.6, amount: 20003 }],
+    positions: [{ code: CODE, shares: 600, current_position: 13 }]
+  });
+  const edited = await post({
+    _op: 'update', _id: 'buy', ...trade('buy', 1000, 20), position_after: 21.6, reason: '补记原因'
+  });
+  assert.equal(edited.code, 0);
+  assert.equal(edited.data.sync, null);
+  assert.equal(trades[0].reason, '补记原因');
+  assert.deepEqual([trades[0].position_after, trades[0].amount, positions[0].current_position], [21.6, 20003, 13]);
+  assert.equal(snapshots.length, 0);
+});
+
+test('全部卖出后归零实际仓位和拆分，份额变动前的拆分不当作实际值', async () => {
+  const { post, positions, trades } = fixture({
+    snapshots: [{ _id: 'cash', snapshot_date: DATE, cash_balance: 80000 }],
+    trades: [{ _id: 'buy', ...trade('buy', 1000, 20) }],
+    positions: [{ code: CODE, shares: 1000, current_position: 21.6, core_position: 12.6, trade_position: 9 }]
+  });
+  const partial = await post({ _op: 'create', ...trade('sell', 400, 22) });
+  assert.equal(partial.data.sync.position, 12.9);
+  assert.equal(positions[0].split_status, 'UNCONFIRMED');
+  const cleared = await post({ _op: 'create', ...trade('sell', 600, 22), position_after: 11 });
+  assert.equal(cleared.data.sync.manual, false);
+  assert.equal(trades.find((row) => row._id === cleared.data.id).position_after, 0);
+  const p = positions[0];
+  assert.deepEqual([p.shares, p.current_position, p.core_position, p.trade_position, p.split_status],
+    [0, 0, 0, 0, 'CONFIRMED']);
+});
+
 test('成交落库后遇到仓位写失败，现金仍可从写前基准恢复', async () => {
   const { db, post, overview, trades } = fixture({
     snapshots: [{ _id: 'legacy', snapshot_date: DATE, cash_balance: 61000 }]

@@ -166,8 +166,9 @@ ok('Case B：开关开启 ⇒ 仅 index.html 切到 Rewrite；legacy/rewrite 入
   assert.equal(outRewrite, REWRITE_SRC, 'rewrite.html 必须逐字不变');
 
   // 只换引导：其它行（含 title/description/viewport）必须保持
-  assert.ok(outIndex.includes('<title>ETF 智能仓位决策系统 V4.0 Gen-1 Advisory</title>'),
+  assert.equal(outIndex.match(/<title>.*?<\/title>/)?.[0], INDEX_SRC.match(/<title>.*?<\/title>/)?.[0],
     '根入口站名/标题不得被本变换改写');
+  assert.match(outIndex, /<title>ETF 仓位决策 · V3 Core<\/title>/);
   assert.ok(/name="viewport"/.test(outIndex), 'viewport 不得丢失');
   assert.ok(!/id="app"/.test(outIndex), '收敛后不应再残留 legacy 挂载点');
   assert.ok(!outIndex.includes('/src/main.js'), '收敛后不应再引用 legacy 入口脚本');

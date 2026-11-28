@@ -33,7 +33,7 @@
 import { provided, missing, unavailable, readField, readBlock, provenance, hasValue } from '../domain/provenance.js';
 import { FIELD_STATE, MISSING_REASON, AUTHORITY, FRESHNESS, GEN1_CHANNEL } from '../domain/enums.js';
 import { adaptDecision } from './decision.js';
-import { adaptCurrentExecution } from './execution.js';
+import { adaptCurrentExecution, currentOverAllocation } from './execution.js';
 import { adaptGen1, legacyFallback } from './gen1.js';
 import { adaptGen1ForDetail } from './gen1Detail.js';
 import { adaptKline } from './kline.js';
@@ -336,9 +336,9 @@ function adaptDecisionView(d, currentExecution) {
     /** 决策日（展示） */
     dateText: dateText(d.decisionDate),
 
-    actionText: hasValue(current.action) ? actionLabel(current.action.value) : fieldStateText(current.action.state),
+    actionText: current.actionText || (hasValue(current.action) ? actionLabel(current.action.value) : fieldStateText(current.action.state)),
     actionTone: hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
-    publishedActionText: current.alreadyFlat && hasValue(d.action) ? actionLabel(d.action.value) : null,
+    publishedActionText: current.reason && hasValue(d.action) ? actionLabel(d.action.value) : null,
 
     /* 目标与仓位（★ 建议口径，单位=百分数） */
     finalTarget: d.finalTarget,
@@ -356,7 +356,7 @@ function adaptDecisionView(d, currentExecution) {
     gapText: pctText(current.gap, 1, true),
     execution: current.summary,
     /** 来源标注（⛔ 组件不得硬编码这句话） */
-    gapNote: current.alreadyFlat ? '按登记持仓确认' : GAP_SOURCE_NOTE,
+    gapNote: current.reason === 'ALREADY_FLAT' ? '按登记持仓确认' : current.reason ? current.summary.text : GAP_SOURCE_NOTE,
     suggestedPosition: d.suggestedPosition,
     suggestedPositionText: pctText(current.suggested),
     maxPosition: d.maxPosition,
@@ -370,7 +370,7 @@ function adaptDecisionView(d, currentExecution) {
 
     overAlloc: d.overAllocStatus,
     /** ⚠️ 线上实测为**中文**「中度」⇒ 归一在 labels（⛔ 不得假设英文枚举） */
-    overAllocText: hasValue(d.overAllocStatus) ? overAllocLabel(d.overAllocStatus.value) : fieldStateText(d.overAllocStatus.state),
+    overAllocText: currentOverAllocation(current, hasValue(d.overAllocStatus) ? overAllocLabel(d.overAllocStatus.value) : fieldStateText(d.overAllocStatus.state)),
 
     cooldownDays: d.cooldownDays,
     cooldownText: scoreText(d.cooldownDays),
@@ -540,6 +540,7 @@ function adaptPositionView(p) {
     realCoreText: pctText(p.corePosition),
     realTrade: p.tradePosition,
     realTradeText: pctText(p.tradePosition),
+    splitUnconfirmed: p.splitUnconfirmed,
 
     shares: p.shares,
     sharesText: countText(p.shares),
@@ -862,6 +863,7 @@ function adaptPosition(p) {
     maxStrategicPosition: readField(p, 'max_strategic_position', P('position.max_strategic_position')),
     corePosition: readField(p, 'core_position', P('position.core_position')),
     tradePosition: readField(p, 'trade_position', P('position.trade_position')),
+    splitUnconfirmed: p.split_status === 'UNCONFIRMED',
     shares: readField(p, 'shares', P('position.shares')),
     avgCost: readField(p, 'avg_cost', P('position.avg_cost')),
     updatedAt: readField(p, 'updated_at', P('position.updated_at')),

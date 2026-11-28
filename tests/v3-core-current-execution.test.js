@@ -28,6 +28,7 @@ function fixture(position, finalAction, available = true) {
     '@cloudbase/node-sdk': { init: () => ({}) },
     './common/utils/db': db,
     './common/constants': constants,
+    './common/account-position': require('../src/common/account-position'),
     './common/utils/live-asset': require('../src/common/utils/live-asset'),
     './common/utils/portfolio-account': require('../src/common/utils/portfolio-account'),
     './common/utils/ml-shadow': {
@@ -56,30 +57,54 @@ function fixture(position, finalAction, available = true) {
       assert.equal(response.code, 0, response.message);
       return JSON.parse(JSON.stringify(response.data));
     }));
-    return [result[0].cards[0], result[1].list[0], result[2]];
+    return [result[0].cards[0], result[1].list[0], result[2], result[0].three_questions];
   };
 }
 
 test('空仓后，当前读接口统一给出等待，保留发布时卖出动作和执行值', async () => {
   for (const action of ['STRATEGIC_REDUCE', 'TACTICAL_REDUCE', 'EXIT']) {
-    const [card, list, detail] = await fixture(flat, action)();
+    const [card, list, detail, headline] = await fixture({ ...flat, core_position: 12.6, trade_position: 8.4 }, action)();
     for (const row of [card, list, detail]) assert.deepEqual(row.current_execution, wait);
     assert.equal(card.action, action);
     assert.equal(list.action, action);
     assert.equal(detail.decision.final_action, action);
     assert.equal(detail.decision.suggested_position, 8.3);
+    assert.deepEqual([detail.position.core_position, detail.position.trade_position], [0, 0]);
+    assert.equal(headline.most_defend, null);
   }
 });
 
-test('份额非零、仓位资料缺失、建仓动作或无正式决策时，保留现有口径', async () => {
-  for (const [position, action, available] of [
-    [{ ...flat, shares: 1 }, 'STRATEGIC_REDUCE', true],
-    [{ ...flat, shares: null }, 'STRATEGIC_REDUCE', true],
-    [{ ...flat, current_position: 1 }, 'STRATEGIC_REDUCE', true],
-    [null, 'STRATEGIC_REDUCE', true],
-    [flat, 'BUILD', true],
-    [flat, 'STRATEGIC_REDUCE', false]
+test('确认仓位与发布时不同时，暂停当前建议并保留归档动作', async () => {
+  for (const [position, action] of [
+    [{ ...flat, shares: 1 }, 'STRATEGIC_REDUCE'],
+    [{ ...flat, shares: 1400, current_position: 1.9, core_position: 6, trade_position: 4 }, 'WAIT'],
+    [flat, 'BUILD']
   ]) {
-    for (const row of await fixture(position, action, available)()) assert.equal(row.current_execution, null);
+    const [card, list, detail, headline] = await fixture(position, action)();
+    for (const row of [card, list, detail]) assert.deepEqual(row.current_execution, { reason: 'POSITION_CHANGED' });
+    assert.equal(detail.decision.final_action, action);
+    assert.equal(detail.position.split_status, position.shares > 0 ? 'UNCONFIRMED' : 'CONFIRMED');
+    assert.equal(headline.most_defend, null);
+    assert.equal(headline.most_worth, null);
+  }
+});
+
+test('缺行或资料矛盾时不显示空仓，匹配发布仓位时仍展示正式建议', async () => {
+  for (const position of [null, { ...flat, shares: null }, { ...flat, current_position: 1 }]) {
+    const [card, list, detail] = await fixture(position, 'EXIT')();
+    for (const row of [card, list, detail]) assert.deepEqual(row.current_execution, { reason: 'POSITION_UNCONFIRMED' });
+    assert.deepEqual([card.current_position, list.current_position, detail.position.current_position], [null, null, null]);
+  }
+  const current = { ...flat, shares: 100, current_position: 12.3, core_position: 8.3, trade_position: 4 };
+  const [card, list, detail, headline] = await fixture(current, 'STRATEGIC_REDUCE')();
+  for (const row of [card, list, detail]) assert.equal(row.current_execution, null);
+  assert.equal(headline.most_defend.code, etf.code);
+  const [pendingCard, pendingList, pendingDetail, pendingHeadline] = await fixture({ ...current, trade_position: 9 }, 'STRATEGIC_REDUCE')();
+  for (const row of [pendingCard, pendingList, pendingDetail]) {
+    assert.deepEqual(row.current_execution, { reason: 'POSITION_SPLIT_UNCONFIRMED' });
+  }
+  assert.equal(pendingHeadline.most_defend, null);
+  for (const row of (await fixture(flat, 'STRATEGIC_REDUCE', false)()).slice(0, 3)) {
+    assert.equal(row.current_execution, null);
   }
 });

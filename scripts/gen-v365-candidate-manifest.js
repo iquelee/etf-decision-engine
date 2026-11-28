@@ -41,6 +41,7 @@ const QUALIFIED_FILES = [
   'release/production-baseline.json',
   '.github/workflows/test.yml',
   'src/common/schema.js',
+  'src/common/account-position.js',
   // —— B0：身份与契约 ——
   'src/common/utils/v365-contracts.js',
 

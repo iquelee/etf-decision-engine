@@ -13,6 +13,7 @@ const filter = ref({ code: '', action: '' });
 const showModal = ref(false);
 const editing = ref(null); // null=新增，否则为编辑对象
 const form = ref({ trade_date: '', code: '', action: 'buy', shares: '', price: '', position_after: '', reason: '' });
+const overridePosition = ref(false);
 
 const account = ref(null);
 const accountLoading = ref(true);
@@ -63,15 +64,17 @@ async function loadAccount() {
 
 function openCreate() {
   editing.value = null;
+  overridePosition.value = false;
   form.value = { trade_date: new Date().toISOString().slice(0, 10), code: etfs.value.length ? etfs.value[0].code : '', action: 'buy', shares: '', price: '', position_after: '', reason: '' };
   showModal.value = true;
 }
 
 function openEdit(t) {
   editing.value = t;
+  overridePosition.value = false;
   form.value = {
     trade_date: t.trade_date, code: t.code, action: t.action,
-    shares: t.shares, price: t.price, position_after: t.position_after != null ? t.position_after : '', reason: t.reason || ''
+    shares: t.shares, price: t.price, position_after: '', reason: t.reason || ''
   };
   showModal.value = true;
 }
@@ -81,14 +84,18 @@ async function save() {
   if (!form.value.trade_date || !form.value.code || !form.value.shares || !form.value.price) {
     window.alert('日期/ETF/数量/价格必填'); return;
   }
+  if (overridePosition.value && form.value.position_after === '') {
+    window.alert('请填写手动仓位，或取消手动覆盖');
+    return;
+  }
   const body = {
     trade_date: form.value.trade_date,
     code: form.value.code,
     action: form.value.action,
     shares: Number(form.value.shares),
     price: Number(form.value.price),
-    amount: Number(form.value.shares) * Number(form.value.price),
-    position_after: form.value.position_after !== '' ? Number(form.value.position_after) : undefined,
+    position_after: overridePosition.value ? Number(form.value.position_after) : undefined,
+    position_override: overridePosition.value ? true : undefined,
     reason: form.value.reason
   };
   try {
@@ -215,10 +222,13 @@ onMounted(() => { load(); loadEtfs(); loadAccount(); });
           </div>
           <div class="form-row"><label class="form-label">数量(份) *</label><input v-model="form.shares" type="number" class="input" /></div>
           <div class="form-row"><label class="form-label">价格 *</label><input v-model="form.price" type="number" step="any" class="input" /></div>
-          <div class="form-row"><label class="form-label">操作后仓位%（选填）</label><input v-model="form.position_after" type="number" step="any" class="input" placeholder="留空则按 持仓份数×最新价÷总资金 自动计算" /></div>
+          <div class="form-row">
+            <label class="form-label"><input v-model="overridePosition" type="checkbox" /> 手动覆盖当前仓位</label>
+            <input v-if="overridePosition" v-model="form.position_after" type="number" min="0" max="100" step="any" class="input" aria-label="手动仓位百分比" placeholder="输入 0–100 的仓位百分比" />
+          </div>
         </div>
         <div class="form-row"><label class="form-label">原因 *</label><textarea v-model="form.reason" class="textarea" placeholder="必填，如：横盘缩量加仓 / 风险熔断减仓"></textarea></div>
-        <div class="text-small text-2" style="margin:-8px 0 4px">💡 留空「操作后仓位%」时，系统按「持仓份数 × 最新价 ÷ 总资金」自动算仓位并同步（需先在后台录总资金）；填了则用你填的值。</div>
+        <div class="text-small text-2" style="margin:-8px 0 4px">仓位按持仓市值 ÷ 总资产自动计算。总资产由现金余额与持仓市值相加得出。</div>
         <div class="flex gap-8 mt-12">
           <button class="btn primary" @click="save">保存</button>
           <button class="btn" @click="showModal = false">取消</button>

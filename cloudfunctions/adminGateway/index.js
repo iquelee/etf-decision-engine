@@ -13,7 +13,10 @@ const { COLLECTIONS, RISK_EVENT_TYPES, FROZEN_PARAM_KEYS, pickTradeUpdate } = re
 const fund = require('./common/utils/fundamental');
 const { validateDoc } = require('./common/schema');
 const { liveTotalAsset, positionPct, bookFromPositions } = require('./common/utils/live-asset');
-const { readAccountSnapshots, readAccountLedger, accountCheckpoint, checkpointCash, valueAccountHoldings } = require('./common/utils/portfolio-account');
+const {
+  readAccountSnapshots, readAccountLedger, accountCheckpoint, checkpointCash, valueAccountHoldings
+} = require('./common/utils/portfolio-account');
+const { projectAccountPositionSplit } = require('./common/account-position');
 const { hashPassword, verifyPassword } = require('./common/utils/admin-auth');
 const { requestId, safeErrorResponse } = require('./common/utils/gateway-errors');
 const { triggerIntelRefresh } = require('./common/utils/intel-refresh');
@@ -739,7 +742,7 @@ async function tradeCRUD(payload) {
     });
     // 仓位联动：手动 position_after 优先；分母一律用持股市值+现金
     const sync = await autoSyncPosition(code, checkpoint, { manualPosition: positionNum });
-    if (sync && sync.ok && sync.position != null && position_after == null && res && res.id) {
+    if (sync && sync.ok && sync.position != null && !sync.manual && res && res.id) {
       await db.updateById(COLLECTIONS.TRADE_LOG, res.id, { position_after: sync.position });
     }
     return ok({ id: (res && res.id) || null, created: true, sync });
@@ -764,16 +767,30 @@ async function tradeCRUD(payload) {
         if (!nextEtf || nextEtf.status === 'disabled' || nextEtf.enabled_for_api === false) throw new Error('ETF 不存在或未启用');
       }
     } catch (e) { return fail(e.message, 400); }
-    if (data.amount == null && (data.shares != null || data.price != null)) {
+    const quantityChanged = data.shares != null && data.shares !== Number(old.shares);
+    const priceChanged = data.price != null && data.price !== Number(old.price);
+    if (data.amount == null && (quantityChanged || priceChanged)) {
       data.amount = Number(data.shares ?? old.shares) * Number(data.price ?? old.price);
+    }
+    const valuationChanged = quantityChanged || priceChanged
+      || (data.amount != null && data.amount !== Number(old.amount ?? Number(old.shares) * Number(old.price)))
+      || ['code', 'action', 'trade_date'].some((key) => data[key] != null && data[key] !== old[key]);
+    // Older clients prefill the historical percentage on edit.
+    const manualPosition = data.position_after != null
+      && (payload.position_override === true || data.position_after !== Number(old.position_after ?? NaN))
+      ? data.position_after : null;
+    if (manualPosition == null) delete data.position_after;
+    if (!valuationChanged && manualPosition == null) {
+      if (Object.keys(data).length) await db.updateById(COLLECTIONS.TRADE_LOG, id, data);
+      return ok({ updated: true, sync: null });
     }
     const checkpoint = await prepareAccountCash();
     if (!checkpoint) return fail('账户现金基准待核对', 409);
     await db.updateById(COLLECTIONS.TRADE_LOG, id, data);
     const sync = await autoSyncPosition(data.code || old.code, checkpoint, {
-      previousCode: old.code, manualPosition: data.position_after
+      previousCode: old.code, manualPosition
     });
-    if (sync && sync.ok && sync.position != null && data.position_after == null) {
+    if (sync && sync.ok && sync.position != null && !sync.manual) {
       await db.updateById(COLLECTIONS.TRADE_LOG, id, { position_after: sync.position });
     }
     return ok({ updated: true, sync });
@@ -867,29 +884,32 @@ async function autoSyncPosition(code, checkpoint, { previousCode, manualPosition
   const canSync = totalAsset > 0;
   const touched = new Set([...Object.keys(mv.per), ...refreshCodes]);
   const row = mv.per[code] || { shares: 0, price: null, value: 0 };
+  const manual = manualPosition != null && row.shares > 0;
   let synced = 0;
   for (const target of touched) {
     const targetRow = mv.per[target] || { shares: 0, value: 0 };
-    const manual = target === code && manualPosition != null;
-    if (!canSync && !manual) continue;
-    const position = manual ? manualPosition : positionPct(targetRow.value, totalAsset);
+    const useManual = target === code && manual;
+    const flat = targetRow.shares === 0;
+    if (!ledger.complete || (!flat && !canSync && !useManual)) continue;
+    const position = flat ? 0 : useManual ? manualPosition : positionPct(targetRow.value, totalAsset);
+    const split = projectAccountPositionSplit(positions.find((item) => item.code === target), targetRow.shares, position);
     await db.upsert(COLLECTIONS.PORTFOLIO_POSITION,
-      { code: target, current_position: position, shares: targetRow.shares, updated_at: new Date() },
+      { code: target, current_position: position, shares: targetRow.shares, ...split, updated_at: new Date() },
       { code: target });
     synced += 1;
   }
   if (!complete) {
-    return { ok: false, manual: manualPosition != null, error: '持仓数据不全，暂无法自动估值和算仓' };
+    return { ok: false, manual, error: '持仓数据不全，暂无法自动估值和算仓' };
   }
   await persistLiveSnapshot({ totalAsset, cashYuan, holdingsMv: mv.total, cashFlow: ledger.cashFlow, pnl });
-  if (!canSync) return { ok: false, manual: manualPosition != null, error: '总资产不足以计算仓位' };
+  if (!canSync && row.shares > 0) return { ok: false, manual, error: '总资产不足以计算仓位' };
   return {
     ok: true,
-    manual: manualPosition != null,
+    manual,
     shares: row.shares,
     price: row.price,
     market_value: Math.round(row.value),
-    position: manualPosition ?? positionPct(row.value, totalAsset),
+    position: row.shares === 0 ? 0 : manual ? manualPosition : positionPct(row.value, totalAsset),
     synced_count: synced,
     total_asset: totalAsset,
     cash_balance: cashYuan,

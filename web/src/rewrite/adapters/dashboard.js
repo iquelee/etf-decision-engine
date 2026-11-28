@@ -34,7 +34,7 @@ import {
   adaptGen1, legacyFallback, hasCanonicalContract, cardGen1Field, cardProductionField
 } from './gen1.js';
 import { assess, describe as describeFreshness } from '../domain/freshness.js';
-import { adaptCurrentExecution } from './execution.js';
+import { adaptCurrentExecution, currentOverAllocation } from './execution.js';
 import { readLifecycle, readBoundaryFields } from '../domain/lifecycle.js';
 import {
   actionLabel, toneForAction, riskLabel, toneForRisk, regimeLabel, toneForRegime,
@@ -437,7 +437,7 @@ function adaptCard(c, P0) {
       code: rawTxt(readField(c, 'code', P0)).text,
       detailHref: typeof c.code === 'string' && /^\d{6}$/.test(c.code) ? '#/etf/' + c.code : null,
       name: rawTxt(readField(c, 'name', P0)).text,
-      action: hasValue(current.action) ? actionLabel(current.action.value) : fieldStateText(current.action.state),
+      action: current.actionText || (hasValue(current.action) ? actionLabel(current.action.value) : fieldStateText(current.action.state)),
       actionTone: hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
       /** 是否需关注（与 decision.attention 同判据，见 attentionOf） */
       attention: attentionOf(current.action, current.gap, riskF),
@@ -449,7 +449,7 @@ function adaptCard(c, P0) {
       band: (hasValue(minF) && hasValue(maxF))
         ? (formatPercent(minF.value, 1) + ' ~ ' + formatPercent(maxF.value, 1))
         : '数据未提供',
-      overAlloc: hasValue(overF) ? overAllocLabel(overF.value) : fieldStateText(overF.state),
+      overAlloc: currentOverAllocation(current, hasValue(overF) ? overAllocLabel(overF.value) : fieldStateText(overF.state)),
       risk: hasValue(riskF) ? riskLabel(riskF.value) : fieldStateText(riskF.state),
       riskTone: hasValue(riskF) ? toneForRisk(riskF.value) : 'muted',
       opportunity: hasValue(gradeF) ? (gradeF.value + ' · ' + score(scoreF).text + ' 分') : '数据未提供',

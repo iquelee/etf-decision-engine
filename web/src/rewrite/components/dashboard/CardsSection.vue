@@ -46,7 +46,7 @@ defineProps({
               <th class="col-name">标的</th>
               <th>当前动作</th>
               <th class="num">当前持仓</th>
-              <th class="num">建议执行仓位</th>
+              <th class="num">建议操作后仓位</th>
               <th class="num">策略目标</th>
               <th>超配</th>
               <th>机会</th>
@@ -90,7 +90,7 @@ defineProps({
           </div>
           <div class="row-nums">
             <div class="kv"><span class="kv-k">当前持仓</span><span class="kv-v"><FieldValue :d="c.display.current" /></span></div>
-            <div class="kv"><span class="kv-k">建议执行仓位</span><span class="kv-v"><FieldValue :d="c.display.suggested" strong /></span></div>
+            <div class="kv"><span class="kv-k">建议操作后仓位</span><span class="kv-v"><FieldValue :d="c.display.suggested" strong /></span></div>
             <div class="kv"><span class="kv-k">策略目标</span><span class="kv-v"><FieldValue :d="c.display.target" /></span></div>
             <div class="kv"><span class="kv-k">超配</span><span class="kv-v">{{ c.display.overAlloc }}</span></div>
             <div class="kv"><span class="kv-k">机会</span><span class="kv-v">{{ c.display.opportunity }}</span></div>
