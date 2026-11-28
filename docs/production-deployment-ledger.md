@@ -1150,3 +1150,17 @@ prepare唯一一次于北京时间14:52:50返回PREPARED，实际Node v24.11.1�
 | 实际托管变化 | 新增 14 个指纹资源，更新 `rewrite.html` 与 `index.html`，删除 0。根入口于北京时间 2026-11-28 08:26:07 核验。 |
 | 验收 | 原域 54/54 文件逐字节匹配。五只正式 ETF 切换、旧看盘深链接和移动端通过。 |
 | 证据 | 仓外 `_v3-core-review-20261027/frontend-etf-navigation-2ac4a53/DEPLOYMENT_REPORT.md` 及附带核验记录。 |
+
+---
+
+### D-029 · 2026-11-28 · V3 Core 账户估值自动化
+
+| 字段 | 值 |
+| --- | --- |
+| 授权与源码 | Owner 对完整源码和封存范围回复「批准」。源码 `75deed7fa50f60d48ab98c570a2b08be85331d96`，发布申请 SHA256 `824da562a1c350c8eb05f40a045d33f0261a183d724c7e847e0ed159c404d352`。 |
+| 前台网关 | `apiGatewayNode24` 仅更新代码。线上 ZIP SHA256 `cfa99cd9606e188ce4e4618f3cf5c10db8af7b48f9eac9b22ae565a09f1b8a44`，原包和配置均独立核对，候选文件 1798/1798 匹配。 |
+| 后台网关 | `adminGatewayNode24` 仅更新代码。线上 ZIP SHA256 `be2a936067a518b2990f12a4561c3c21262971fc808186b8dc552d452fc3dbd8`，候选文件 1825/1825 匹配。匿名读请求仍通过鉴权返回 401。 |
+| 静态托管 | 新增 27 个指纹资源，依次更新 `legacy.html`、`rewrite.html`、`index.html`，删除 0 个对象。北京时间 14:59:44 根入口上传完成，生产域 54/54 文件和根入口均匹配。 |
+| 账户验收 | 独立回放 17 笔成交。生产首页与组合接口的现金、持仓市值、总资产和持仓浮盈均匹配对账结果。后台账户估值为只读，成交录入入口可见。后台浏览器使用成交列表展示夹具，云端提交成交 0 次。 |
+| 写入恢复 | 北京时间 14:52:59 后台维护门进入 CLOSED/revision 5，18:11:52 恢复 OPEN/revision 6。恢复后两个既有网关均为 Active，后台控制记录为 ACTIVE/owner=new。 |
+| 证据 | 仓外 `_v3-core-review-20261027/portfolio-account-75deed7/DEPLOYMENT_RESULT.json` 及同目录申请、代码回读、账户对账和浏览器记录。 |
