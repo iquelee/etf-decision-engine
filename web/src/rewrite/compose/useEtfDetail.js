@@ -108,13 +108,19 @@ export function useEtfDetail(code, loader = api) {
   const emptyText = ref(EMPTY_TEXT);
   const refreshing = ref(false);
   let seq = 0;
+  let requestedCode;
 
   async function refresh() {
+    const c = typeof code === 'function' ? code() : code;
     const mine = ++seq;
+    if (c !== requestedCode) {
+      requestedCode = c;
+      phase.value = 'loading';
+      vm.value = null;
+    }
     refreshing.value = true;
     error.value = '';
     try {
-      const c = typeof code === 'function' ? code() : code;
       const next = await loadEtfDetail(c, loader);
       if (mine !== seq) return;
       vm.value = next;

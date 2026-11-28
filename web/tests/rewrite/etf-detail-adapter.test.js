@@ -9,6 +9,8 @@
  */
 import { adaptEtfDetail } from '../../src/rewrite/adapters/etfDetail.js';
 import { adaptGen1ForDetail } from '../../src/rewrite/adapters/gen1Detail.js';
+import { useEtfDetail } from '../../src/rewrite/compose/useEtfDetail.js';
+import { loadEtfNavigation } from '../../src/rewrite/compose/useEtfNavigation.js';
 import { FIELD_STATE, MISSING_REASON, GEN1_CHANNEL } from '../../src/rewrite/domain/enums.js';
 import { FIXTURES, suite, assert, assertState } from './_fixtures.js';
 
@@ -460,6 +462,47 @@ t.ok('gen1Detail 直调：三通道判定与 VM 一致', () => {
   assert.equal(adaptGen1ForDetail(LIVE(), null).channel, GEN1_CHANNEL.DECISION_LEGACY);
   assert.equal(adaptGen1ForDetail(FIXTURES.m4('etf-gen1-missing.json'), null).channel, GEN1_CHANNEL.NONE);
   assert.equal(adaptGen1ForDetail(null, null).channel, GEN1_CHANNEL.NONE);
+});
+
+const productionCodes = ['513310', '159582', '515880', '518880', '159570'];
+const navigationRows = productionCodes.map((code) => ({ code, name: ' 标的 ' + code, final_target: 25 }));
+const navigation = await loadEtfNavigation({ etfList: async () => ({
+  list: [null, ...navigationRows, { code: '159570' }, { code: 'invalid' }]
+}) });
+const emptyNavigation = await loadEtfNavigation({ etfList: async () => ({ list: [] }) });
+await assert.rejects(loadEtfNavigation({ etfList: async () => ({}) }), /标的列表暂不可用/);
+t.ok('标的切换覆盖五只正式标的，只读取代码与名称', () => {
+  assert.deepEqual(navigation, productionCodes.map((code) => ({ code, name: '标的 ' + code })));
+  assert.equal(emptyNavigation, null);
+});
+
+let currentCode = '513310';
+let finishOlderRequest;
+const detailResponse = (code) => {
+  const data = LIVE();
+  data.basic.code = code;
+  return data;
+};
+const detailState = useEtfDetail(() => currentCode, {
+  etfDetail: async (code) => code === '159582'
+    ? new Promise((resolve) => { finishOlderRequest = () => resolve(detailResponse(code)); })
+    : detailResponse(code),
+  kline: async () => [],
+  decisions: async () => []
+});
+await detailState.refresh();
+currentCode = '159582';
+const earlierSwitch = detailState.refresh();
+t.ok('切换标的期间清除上一个标的详情', () => {
+  assert.equal(detailState.state.value.phase, 'loading');
+  assert.equal(detailState.state.value.vm, null);
+});
+currentCode = '159570';
+await detailState.refresh();
+finishOlderRequest();
+await earlierSwitch;
+t.ok('连续切换时，较早响应不能覆盖当前标的', () => {
+  assert.equal(detailState.state.value.vm.identity.codeText, '159570');
 });
 
 t.done();

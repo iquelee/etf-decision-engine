@@ -3,33 +3,22 @@
  * 标的 · ETF 工作台（web/src/rewrite/views/front/EtfWorkbench.vue）
  *
  * SPEC        §4.2 前台 B · ETF 工作台（前台最重要的页面）
- * 里程碑      M4-P1 第一阶段
- *             （ViewModel + Desktop IA + Mobile IA + Primary Decision
- *              + Gen-1 Legacy Advisory + K-line stale handling）
- * 业务职责    围绕**单只 ETF** 回答：现在是什么动作 / 目标与缺口是多少 / 实际仓位在哪 /
- *             风险如何 / Gen-1 时机建议是什么（且它**只是建议**）/ 证据与数据质量如何
- * 数据来源    GET /api/etf/:code · GET /api/etf/:code/kline · GET /api/constants
- *             （全部经 compose/useEtfDetail，⛔ 本文件不触 api / adapters）
- *
- * ⛔ 实现约束（SPEC §2.2）：
- *    本文件 ⛔ 不得 import api/ 或 adapters/；⛔ 模板中不得出现后端原始字段名；
- *    ⛔ 不得自行格式化数字或拼装业务文案；⛔ 不得在此重算任何服务端已算好的值。
- * ★ 请求（全部经 compose/useEtfDetail，只读）：
- *   `/api/etf/:code`（主数据）· `/api/constants`（Gen-1 兜底）· `/api/etf/:code/kline`（K 线）
- *   · `/api/etf/:code/decisions`（历史决策，M4-P1b 起）· `/api/dashboard`（组合环境**只读引用**，M5-P1）
- * ⛔ **不**调用 `/api/etf/list`（禁止 2「跨 endpoint 偷补」的入口）。
- * ⚠️ 勘误（M5-P1）：本注释此前写「本阶段不调用 decisions（属 M7）」，与实现不符，已更正。
- * ⛔ 样式：走全局原子类与 components.css，⛔ 不在此重复声明。
+ * 里程碑      M4-P1 标的工作台
+ * 业务职责    展示所选 ETF 的正式决策、仓位、风险、行情及证据。
+ * 数据来源    详情经 useEtfDetail 读取，列表经 useEtfNavigation 读取。
+ *             列表的代码和名称用于导航，详情字段来自详情请求。
  */
 import { watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useEtfDetail } from '../../compose/useEtfDetail.js';
+import { useEtfNavigation } from '../../compose/useEtfNavigation.js';
 import DetailView from '../../components/workbench/DetailView.vue';
 import PageStateBlock from '../../components/common/PageStateBlock.vue';
 
 const route = useRoute();
 const code = () => String(route.params.code || '');
 const { state, refresh } = useEtfDetail(code);
+const { data: options, phase: navigationPhase, refresh: reloadOptions } = useEtfNavigation();
 
 // ⚠️ SSR/测试环境下不自动取数（无 window），由调用方显式 refresh
 if (typeof window !== 'undefined') {
@@ -40,13 +29,62 @@ if (typeof window !== 'undefined') {
 </script>
 
 <template>
+  <nav class="section etf-navigation" aria-label="切换标的" :aria-busy="navigationPhase === 'loading'">
+    <h2 class="section-title">切换标的</h2>
+    <p v-if="navigationPhase === 'loading'" class="state-sub" role="status">正在读取标的列表…</p>
+    <div v-else-if="navigationPhase === 'error'" class="row-wrap gap-2" role="status">
+      <span class="state-sub">标的列表读取失败</span>
+      <button type="button" class="badge outline touch" @click="reloadOptions">重试</button>
+    </div>
+    <p v-else-if="navigationPhase === 'empty'" class="state-sub" role="status">暂无可切换标的</p>
+    <ul v-else class="etf-navigation-list">
+      <li v-for="option in options" :key="option.code">
+        <RouterLink class="etf-navigation-link" :to="{ name: 'EtfWorkbench', params: { code: option.code } }">
+          <span v-if="option.name">{{ option.name }}</span>
+          <span class="etf-navigation-code">{{ option.code }}</span>
+        </RouterLink>
+      </li>
+    </ul>
+  </nav>
+
   <PageStateBlock
     v-if="state.phase !== 'ready' && state.phase !== 'ready-degraded'"
     :phase="state.phase"
     :error="state.error"
     :empty-text="state.emptyText"
-    loading-text="正在读取 /api/etf/:code、K 线与常量"
+    loading-text="正在读取所选标的的决策、行情与历史"
     @retry="refresh"
   />
   <DetailView v-else :vm="state.vm" />
 </template>
+
+<style scoped>
+.etf-navigation { margin-bottom: var(--sp-4); }
+.etf-navigation-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--sp-2);
+  padding: 0;
+  margin: var(--sp-2) 0 0;
+  list-style: none;
+}
+.etf-navigation-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  height: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  color: var(--c-text);
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+.etf-navigation-link:hover, .etf-navigation-link[aria-current='page'] {
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+}
+.etf-navigation-link[aria-current='page'] { font-weight: var(--fw-semibold); }
+.etf-navigation-code { font-size: var(--fs-11); font-variant-numeric: tabular-nums; }
+</style>
