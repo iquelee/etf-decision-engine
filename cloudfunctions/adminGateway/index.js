@@ -9,7 +9,7 @@
 const crypto = require('crypto');
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
-const { COLLECTIONS, RISK_EVENT_TYPES, FROZEN_PARAM_KEYS, pickTradeUpdate } = require('./common/constants');
+const { COLLECTIONS, DEFAULT_PARAMS, RISK_EVENT_TYPES, FROZEN_PARAM_KEYS, pickTradeUpdate } = require('./common/constants');
 const fund = require('./common/utils/fundamental');
 const { validateDoc } = require('./common/schema');
 const { liveTotalAsset, positionPct, bookFromPositions } = require('./common/utils/live-asset');
@@ -567,6 +567,33 @@ async function getEtfHoldings(code) {
 
 /* ---------- 风险事件 ---------- */
 
+async function readCorePublication() {
+  try {
+    const codes = (await db.getEtfList()).map((etf) => etf.code);
+    if (!codes.length) return null;
+    const active = await resolveAuthoritativeDatasetAdmin(codes);
+    if (!active.available || active.run_status?.status !== 'COMPLETE'
+      || !active.active_run_id || !Number.isSafeInteger(active.active_revision)
+      || !isDateStr(active.expected_trade_date)) return null;
+    return {
+      publication: { run_id: active.active_run_id, revision: active.active_revision, trade_date: active.expected_trade_date },
+      decisions: codes.map((code) => active.decision_map[code])
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function recomputeAdminDecision(request) {
+  try {
+    return await app.callFunction(request);
+  } catch (e) {
+    const denied = ['WRITER_ADMISSION_CLOSED', 'WRITER_ADMISSION_DENIED',
+      'WRITER_CALLER_BUDGET_EXHAUSTED', 'WRITER_CALLER_IDENTITY_UNAVAILABLE', 'WRITER_CONTROL_UNAVAILABLE'].includes(e.code);
+    return { error: String(e.message || e), outcome: denied ? 'FAILED' : 'UNCONFIRMED' };
+  }
+}
+
 async function postRisk(payload) {
   const { code, event_type, reason, risk_flag, risk_override, action } = payload;
   if (action === 'resolve') {
@@ -574,19 +601,19 @@ async function postRisk(payload) {
     if (!payload.resolve_reason && !reason) return fail('解除必须填写解除理由');
     const id = payload.event_id;
     if (!id) return fail('缺少 event_id');
-    await db.updateById(COLLECTIONS.RISK_EVENTS, id, {
+    const updated = await db.updateById(COLLECTIONS.RISK_EVENTS, id, {
       status: 'resolved', resolve_time: new Date(), note: payload.resolve_reason || reason
     });
+    if (!updated) return fail('风险事件不存在或登记解除失败', 404);
     // P2-2：联动重算失败落库（不静默吞错）
-    try {
-      await app.callFunction({ name: 'runDecisionEngine', data: { from: 'riskResolve' } });
-    } catch (e) {
+    const recomputed = await recomputeAdminDecision({ name: 'runDecisionEngine', data: { from: 'riskResolve' } });
+    if (recomputed?.error) {
       await db.getCollection(COLLECTIONS.FETCH_LOG).add({
         source: 'admin_trigger', fetch_time: new Date(), status: 'fail',
-        item_count: 0, error: String(e.message || e).slice(0, 200), task_name: 'runDecisionEngine(riskResolve)', duration_ms: 0
+        item_count: 0, error: recomputed.error.slice(0, 200), task_name: 'runDecisionEngine(riskResolve)', duration_ms: 0
       }).catch(() => null);
     }
-    return ok({ resolved: true });
+    return ok({ resolved: true, event_id: id, recomputed });
   }
 
   // 触发
@@ -597,7 +624,7 @@ async function postRisk(payload) {
     code,
     event_type: RISK_EVENT_TYPES[event_type] || event_type,
     risk_flag: flag,
-    // 默认不强制减仓（override=false=提醒/暂停加仓）；仅证伪/政策熔断等强信号显式勾选强制减仓
+    // RED or an explicit override enters the risk circuit-breaker branch.
     risk_override: risk_override === true,
     trigger_time: new Date(),
     resolve_time: null,
@@ -608,40 +635,50 @@ async function postRisk(payload) {
   const res = await db.getCollection(COLLECTIONS.RISK_EVENTS).add(doc);
 
   // 联动重算
-  let recomputed = null;
-  try {
-    recomputed = await app.callFunction({ name: 'runDecisionEngine', data: { from: 'riskTrigger' } });
-  } catch (e) {
-    recomputed = { error: String(e.message || e) };
-  }
-
+  const recomputed = await recomputeAdminDecision({ name: 'runDecisionEngine', data: { from: 'riskTrigger' } });
   return ok({ event_id: (res && res.id) || null, recomputed });
 }
 
 async function getRiskList() {
-  const rows = await db.query(COLLECTIONS.RISK_EVENTS, {}, {
-    orderBy: [{ field: 'trigger_time', direction: 'desc' }], limit: 200
-  });
-  return { list: rows };
+  const [rows, published] = await Promise.all([
+    db.query(COLLECTIONS.RISK_EVENTS, {}, { orderBy: [{ field: 'trigger_time', direction: 'desc' }], limit: 200 }),
+    readCorePublication()
+  ]);
+  return {
+    list: rows,
+    publication: published?.publication ?? null,
+    published_risk: published?.decisions.map(({ code, risk_flag, risk_override }) => ({ code, risk_flag, risk_override })) ?? []
+  };
 }
 
 /* ---------- 参数配置 ---------- */
 
+function paramValueType(key, stored) {
+  const raw = stored && typeof stored === 'object' && Object.hasOwn(stored, 'v') ? stored.v : stored;
+  const expected = Object.hasOwn(DEFAULT_PARAMS, key) ? (DEFAULT_PARAMS[key] ?? raw) : raw;
+  return Array.isArray(expected) ? 'array' : expected == null ? null : typeof expected;
+}
+
 async function getParams() {
-  const rows = await db.query(COLLECTIONS.PARAM_CONFIG, {}, {
-    orderBy: [{ field: 'key', direction: 'asc' }]
-  });
+  const [rows, published] = await Promise.all([
+    db.query(COLLECTIONS.PARAM_CONFIG, {}, { orderBy: [{ field: 'key', direction: 'asc' }] }),
+    readCorePublication()
+  ]);
   // 敏感凭据不下发：admin_password / admin_token 仅服务端内部使用
   return {
     list: rows
       .filter((r) => r.key !== 'admin_password' && r.key !== 'admin_token')
-      .map((r) => ({ ...r, frozen: FROZEN_PARAM_KEYS.indexOf(r.key) >= 0 }))
+      .map((r) => ({ ...r, value_type: paramValueType(r.key, r.value), frozen: FROZEN_PARAM_KEYS.indexOf(r.key) >= 0 })),
+    publication: published?.publication ?? null
   };
 }
 
 async function updateParam(payload) {
-  const { key, value } = payload;
-  if (!key || value == null) return fail('参数错误：key/value 必填');
+  const { key } = payload;
+  let { value } = payload;
+  if (typeof key !== 'string' || !key.trim() || value == null || (typeof value === 'string' && !value.trim())) {
+    return fail('参数错误：key/value 必填', 400);
+  }
   // 敏感凭据禁止直接改写（改密码走 changePassword，token 由登录/登出管理）
   if (key === 'admin_password' || key === 'admin_token') {
     return fail('敏感参数不允许直接修改，请使用修改密码功能', 403);
@@ -664,16 +701,18 @@ async function updateParam(payload) {
     volume_ratio: [0, 1], volume_ratio_mild: [0, 1], volume_ratio_high: [0, 1], volume_ratio_extreme: [0, 1],
     stagnation_atr_ratio: [0, 1]
   };
-  const rule = rangeRules[key];
-  if (rule) {
-    const num = Number(value);
-    if (Number.isNaN(num)) return fail(`参数 ${key} 必须为数字`);
-    if (num < rule[0] || num > rule[1]) {
-      return fail(`参数 ${key} 超出范围（应为 ${rule[0]}~${rule[1]}）`);
+  const rows = await db.query(COLLECTIONS.PARAM_CONFIG, { key }, { limit: 1 });
+  const type = paramValueType(key, rows[0]?.value);
+  if (type === 'boolean' && typeof value !== 'boolean') return fail(`参数 ${key} 必须为布尔值`, 400);
+  const rule = Object.hasOwn(rangeRules, key) ? rangeRules[key] : null;
+  if (rule || type === 'number') {
+    if (typeof value !== 'number' && typeof value !== 'string') return fail(`参数 ${key} 必须为数字`, 400);
+    try {
+      value = parseFiniteNumber(value, { name: key, ...(rule ? { min: rule[0], max: rule[1] } : {}) });
+    } catch (e) {
+      return fail(e.message, 400);
     }
   }
-
-  const rows = await db.query(COLLECTIONS.PARAM_CONFIG, { key }, { limit: 1 });
   let version;
   let prevValue = null;
   if (rows.length === 0) {
@@ -691,13 +730,7 @@ async function updateParam(payload) {
   }
 
   // 联动重算
-  let recomputed = null;
-  try {
-    recomputed = await app.callFunction({ name: 'runDecisionEngine', data: { from: 'paramChange' } });
-  } catch (e) {
-    recomputed = { error: String(e.message || e) };
-  }
-
+  const recomputed = await recomputeAdminDecision({ name: 'runDecisionEngine', data: { from: 'paramChange' } });
   return ok({ key, prev_value: prevValue, value: { v: value }, version, recomputed });
 }
 
