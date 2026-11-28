@@ -72,6 +72,7 @@ const QUALIFIED_FILES = [
   'src/common/utils/v365-active-read.js',
   'src/common/utils/production-history.js',
   'src/common/utils/release-identity.js',
+  'src/common/utils/portfolio-account.js',
 
   // —— B1：云函数接线 ——
   'cloudfunctions/materializeIndicators/index.js',

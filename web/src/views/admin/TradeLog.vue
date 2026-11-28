@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { api, adminApi } from '../../api/request.js';
-import { formatShares, formatPrice, formatPercent } from '../../utils/format.js';
+import { accountStatusText, formatNumber, formatShares, formatPrice, formatPercent } from '../../utils/format.js';
 import { etfName } from '../../utils/etf.js';
 
 const loading = ref(true);
@@ -14,29 +14,14 @@ const showModal = ref(false);
 const editing = ref(null); // null=新增，否则为编辑对象
 const form = ref({ trade_date: '', code: '', action: 'buy', shares: '', price: '', position_after: '', reason: '' });
 
-// 账户快照（总资产/浮盈）——前台「总览-浮盈」卡片的唯一数据源
-const snapshotForm = ref({ total_asset: '', total_pnl: '' });
-const snapshotMsg = ref('');
-const snapshotSaving = ref(false);
-async function saveSnapshot() {
-  const asset = Number(snapshotForm.value.total_asset);
-  const pnl = snapshotForm.value.total_pnl === '' ? null : Number(snapshotForm.value.total_pnl);
-  if (Number.isNaN(asset) && pnl == null) { snapshotMsg.value = '总资产或浮盈至少填一个（数字）'; return; }
-  snapshotSaving.value = true;
-  snapshotMsg.value = '';
-  try {
-    const body = {};
-    if (!Number.isNaN(asset) && snapshotForm.value.total_asset !== '') body.total_asset = asset;
-    if (pnl != null) body.total_pnl = pnl;
-    const res = await adminApi.portfolioSnapshot(body);
-    snapshotMsg.value = `已保存（${res.snapshot_date}）` +
-      (res.cash_balance != null ? ` · 现金 ${res.cash_balance} 元` : '');
-  } catch (e) {
-    snapshotMsg.value = `保存失败：${e.message || e}`;
-  } finally {
-    snapshotSaving.value = false;
-  }
-}
+const account = ref(null);
+const accountLoading = ref(true);
+const accountRows = [
+  { label: '总资产', key: 'total_asset' },
+  { label: '现金余额', key: 'cash_balance' },
+  { label: '持仓市值', key: 'holdings_mv' },
+  { label: '持仓浮盈', key: 'total_pnl' }
+];
 
 const filtered = computed(() => trades.value.filter((t) => {
   if (filter.value.code && t.code !== filter.value.code) return false;
@@ -64,14 +49,16 @@ async function loadEtfs() {
   } catch (e) { /* 忽略 */ }
 }
 
-async function loadSnapshot() {
+async function loadAccount() {
+  accountLoading.value = true;
   try {
     const d = await api.dashboard();
-    const ov = d && d.overview;
-    if (!ov) return;
-    if (ov.total_asset != null) snapshotForm.value.total_asset = ov.total_asset;
-    if (ov.total_pnl != null) snapshotForm.value.total_pnl = ov.total_pnl;
-  } catch (e) { /* 忽略 */ }
+    account.value = d?.overview ?? null;
+  } catch (e) {
+    account.value = null;
+  } finally {
+    accountLoading.value = false;
+  }
 }
 
 function openCreate() {
@@ -112,12 +99,15 @@ async function save() {
       res = await adminApi.tradeCreate(body);
     }
     showModal.value = false;
-    await load();
+    await Promise.all([load(), loadAccount()]);
     // 仓位联动结果提示（自动算仓 / 手动填 / 失败原因）
     const sync = res && res.sync;
     if (sync) {
       if (sync.ok && !sync.manual) {
-        window.alert(`已自动计算仓位：当前 ${sync.position}%（持仓 ${sync.shares} 份 × 现价 ${sync.price} ÷ 活分母 ${sync.total_asset}）`);
+        const detail = sync.shares > 0
+          ? `持仓 ${sync.shares} 份 × 现价 ${sync.price} ÷ 总资产 ${sync.total_asset}`
+          : '已无持仓';
+        window.alert(`已自动计算仓位：当前 ${sync.position}%（${detail}）`);
       } else if (sync.ok && sync.manual) {
         window.alert(`已按手动填写更新仓位：当前 ${sync.position}%`);
       } else {
@@ -132,36 +122,34 @@ async function save() {
 async function remove(t) {
   if (!window.confirm(`确认删除 ${t.trade_date} ${etfName(t.code, etfs.value)}（${t.code}） ${t.action === 'buy' ? '买入' : '卖出'} ${t.shares} 份？\n删除将影响复盘偏差统计。`)) return;
   try {
-    await adminApi.tradeDelete(t._id);
-    await load();
+    const res = await adminApi.tradeDelete(t._id);
+    await Promise.all([load(), loadAccount()]);
+    if (res?.sync?.ok === false) error.value = res.sync.error;
   } catch (e) {
     error.value = e.message || String(e);
   }
 }
 
-onMounted(() => { load(); loadEtfs(); loadSnapshot(); });
+onMounted(() => { load(); loadEtfs(); loadAccount(); });
 </script>
 
 <template>
   <div>
     <div v-if="error" class="warning-bar">{{ error }}</div>
 
-    <!-- 账户快照：前台「总览」卡片的 总资产/浮盈 数据源（原后台缺失录入入口，浮盈恒显示 —） -->
     <div class="card">
-      <div class="card-title">账户快照（总资产 / 浮盈）</div>
-      <div class="flex gap-8 mb-8" style="align-items:flex-end; flex-wrap:wrap">
-        <div>
-          <div class="field-label">总资产（元）</div>
-          <input v-model="snapshotForm.total_asset" type="number" class="input" style="width:160px" placeholder="如 100000" />
-        </div>
-        <div>
-          <div class="field-label">浮盈（元，可留空）</div>
-          <input v-model="snapshotForm.total_pnl" type="number" class="input" style="width:160px" placeholder="如 3500" />
-        </div>
-        <button class="btn primary" :disabled="snapshotSaving" @click="saveSnapshot">{{ snapshotSaving ? '保存中…' : '保存' }}</button>
-        <span v-if="snapshotMsg" class="snapshot-msg">{{ snapshotMsg }}</span>
+      <div class="card-title">账户估值</div>
+      <div v-if="accountLoading" class="muted">加载中…</div>
+      <div v-else-if="!account" class="muted">账户数据暂不可用。</div>
+      <div v-else>
+        <dl class="grid-2 mb-8">
+          <div v-for="{ label, key } in accountRows" :key="key">
+            <dt class="field-label">{{ label }}（元）</dt>
+            <dd>{{ formatNumber(account[key]) }}</dd>
+          </div>
+        </dl>
+        <p v-if="accountStatusText(account.account_status)" class="muted">{{ accountStatusText(account.account_status) }}</p>
       </div>
-      <div class="muted" style="font-size:12px">填「总资产」会按当前持股市值反推现金并落库。之后行情涨跌由引擎把总资产改成「市值+现金」，现金只随买卖变。不会改回测，也不会因为没现金而拒加仓。</div>
     </div>
 
     <div class="card">
@@ -253,7 +241,6 @@ onMounted(() => { load(); loadEtfs(); loadSnapshot(); });
   .grid-2 { grid-template-columns: 1fr; }
   .filter-bar .select { width: 100% !important; }
 }
-.snapshot-msg { font-size: 13px; color: #059669; }
 .muted { color: #9ca3af; }
 .field-label { font-size: 12px; color: var(--c-text-2); margin-bottom: 4px; }
 </style>

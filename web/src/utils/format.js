@@ -25,6 +25,15 @@ export function formatAmount(n) {
   return formatNumber(n, 2);
 }
 
+export function accountStatusText(status) {
+  switch (status) {
+    case 'valuation_incomplete': return '部分持仓缺少行情或成本，暂无法完整估值。';
+    case 'cash_unconfirmed': return '现金基准待核对。';
+    case 'unavailable': return '账户数据暂不可用。';
+    default: return '';
+  }
+}
+
 /** 价格 */
 export function formatPrice(n) {
   if (n == null || Number.isNaN(Number(n))) return '—';

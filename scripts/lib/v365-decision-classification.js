@@ -68,6 +68,7 @@ const DECISION_CALCULATION_CORE = Object.freeze([
   { file: 'src/common/utils/etf-profile.js', note: 'adjustStageFactor / profileMaxPosition' },
   { file: 'src/common/utils/position-sizing.js', note: 'computePositionTargets（目标仓位）' },
   { file: 'src/common/utils/live-asset.js', note: '实盘总资产分母（持仓市值 + 现金）⇒ 参与仓位计算' },
+  { file: 'src/common/utils/portfolio-account.js', note: '现金基准与成交净额 ⇒ 成交后的实盘仓位分母' },
 
   // ---- 各代目标引擎 ----
   { file: 'src/common/utils/v3-2-math-engine.js', note: '乘法引擎 → Target' },
@@ -280,7 +281,7 @@ const CLASSIFICATION_AUDIT = Object.freeze([
   //       `decision_relevance` 即 `classify()` 的返回值（CALC / ORCH / EXCEPTION）。
   //       机械事实（production_reachable / rde_reachable / replay_dependency）
   //       可用 `docs/V365_DECISION_DEPENDENCY_CLASSIFICATION.md` 记录的探针复现。
-  Object.freeze({ scope: 'src/common/utils/**', audited: 82, total: 82, unknown_decision_relevance: 0 })
+  Object.freeze({ scope: 'src/common/utils/**', audited: 83, total: 83, unknown_decision_relevance: 0 })
 ]);
 
 /* ------------------------------------------------------------------ *

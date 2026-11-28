@@ -227,6 +227,7 @@ const SCHEMAS = [
       snapshot_date: { type: 'string', required: true, desc: 'YYYY-MM-DD' },
       total_asset: { type: 'number', required: false, desc: '总资产（持股市值+现金）' },
       cash_balance: { type: 'number', required: false, desc: '现金余额（元，随买卖变、不随行情变）' },
+      trade_cash_flow: { type: 'number', required: false, desc: '本快照现金已计入的成交净现金流（元）' },
       holdings_mv: { type: 'number', required: false, desc: '持股市值合计（元）' },
       asset_source: { type: 'string', required: false, desc: 'live=市值+现金；manual=后台录入' },
       tech_position: { type: 'number', required: false, desc: '科技仓位%（storage+ai_network+semi_equip）' },

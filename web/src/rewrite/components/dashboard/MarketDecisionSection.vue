@@ -35,7 +35,7 @@ const moneyRows = computed(() => ([
   { label: '总资产', d: props.portfolio.money.totalAsset },
   { label: '持仓市值', d: props.portfolio.money.holdingsMv },
   { label: '现金', d: props.portfolio.money.cashBalance },
-  { label: '累计浮盈', d: props.portfolio.money.totalPnl }
+  { label: '持仓浮盈', d: props.portfolio.money.totalPnl }
 ]));
 const hasAnyMoney = computed(() => moneyRows.value.some((r) => !r.d.missing));
 
@@ -204,6 +204,7 @@ const dist = computed(() => ([
         </div>
       </div>
       <p class="state-sub mt-2">资产来源：<FieldValue :d="portfolio.assetSource" /> · 金额单位：元</p>
+      <p v-if="portfolio.accountStatusText" class="state-sub mt-2">{{ portfolio.accountStatusText }}</p>
 
       <div class="mt-3">
         <ProvenanceLine :source="market.regimeSourceText" :channel-note="market.regimeSourceNote" />

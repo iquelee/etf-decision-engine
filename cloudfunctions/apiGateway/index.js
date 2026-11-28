@@ -11,7 +11,7 @@ const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
 const { COLLECTIONS, W_STATE_LABELS, D_STATE_LABELS, H_STATE_LABELS, V_STATE_LABELS, F_STATE_LABELS, C_STATE_LABELS, ACTION_LABELS, RISK_FLAG_LABELS, SECTORS, ETF_NAMES, ENGINE_VERSION } = require('./common/constants');
 const { bookFromPositions } = require('./common/utils/live-asset');
-const { replayAverageCost, unrealizedPnl } = require('./common/utils/pnl');
+const { readAccountLedger, readAccountSnapshots, readAccountOverview } = require('./common/utils/portfolio-account');
 const { actualHeldPosition } = require('./common/utils/review-position');
 const { computeReviewStats } = require('./common/utils/review-stats');
 const { computeCooldownDays } = require('./common/utils/cooldown');
@@ -100,7 +100,7 @@ async function resolveAuthoritativeDecision(code) {
  *   - run 轴（`run_candidate_portfolio`）：snapshot_date / market_regime / strategic_cash /
  *     deployable_cash / semi_position / 诊断字段 / intended_* …
  *   - 可变轴（legacy `portfolio_snapshot` 最新）：total_asset / cash_balance / total_pnl /
- *     asset_source / auto_pnl / holdings_mv —— **用户手工维护**，其 selector 就是自身 updated_at
+ *     asset_source / auto_pnl / holdings_mv —— 账户快照，独立于决策发布
  * ⛔ 不是"大一统 snapshot"；两条轴的时间语义不同（见 provenance）。
  */
 const MUTABLE_ASSET_FIELDS = Object.freeze([
@@ -256,21 +256,6 @@ function buildWaitReason(decision) {
   return blocked.slice(0, 2).map((k) => labels[k]).join('；');
 }
 
-async function computeDashboardPnl(etfs) {
-  const raw = await db.query(COLLECTIONS.TRADE_LOG, {}, {
-    orderBy: [{ field: 'trade_date', direction: 'asc' }]
-  }).catch(() => []);
-  const holdings = replayAverageCost(raw || []);
-  const prices = {};
-  await Promise.all((etfs || []).map(async (e) => {
-    const daily = await db.query(COLLECTIONS.ETF_DAILY, { code: e.code }, {
-      orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 1
-    }).catch(() => []);
-    if (daily.length) prices[e.code] = Number(daily[0].close);
-  }));
-  return unrealizedPnl(holdings, prices);
-}
-
 /** 三问 + 账户总览 + 5 ETF 状态卡 */
 /** 运行状态单一真相（runtime_status 单文档）；读不到返回 null，调用方按 fail-open 展示兜底 */
 /**
@@ -315,12 +300,10 @@ async function getDashboard() {
   // ================= V3.6.5 Reader Migration：双轴读取 =================
   // ① Authoritative 轴（不可变 run 产物）：decision + run portfolio —— selector = active_run_pointer.run_id
   const auth = await resolveAuthoritative(etfs.map((e) => e.code));
-  // ② Mutable 轴（持续变化的现实状态）：portfolio_position + 用户维护的资产字段
-  //    ⚠️ 这里对 portfolio_snapshot 取最新**只**用于「用户维护资产字段」，不作为决策权威判据。
-  const mutableSnapshots = await db.query(COLLECTIONS.PORTFOLIO_SNAPSHOT, {}, {
-    orderBy: [{ field: 'snapshot_date', direction: 'desc' }], limit: 1 // v365-reader-allow:mutable-axis (仅取用户维护资产字段)
-  }).catch(() => []);
-  const mutableLatest = mutableSnapshots[0] || null;
+  // ② Mutable 轴：先取成交再取现金基准，避免首次记录基准时混用新成交和旧快照。
+  const ledger = await readAccountLedger(db).catch(() => null);
+  const mutableSnapshots = await readAccountSnapshots(db).catch(() => null);
+  const mutableLatest = mutableSnapshots?.[0] || null;
   // 兼容投影：run 轴供决策字段、可变轴供资产字段（⛔ 两者不是同一时间轴）
   const portSnapshot = projectCompatSnapshot(auth.available ? auth.portfolio : null, mutableLatest);
 
@@ -452,13 +435,7 @@ async function getDashboard() {
   else if (cards.some((c) => c.risk_flag === 'YELLOW')) overallRisk = '注意';
 
   const book = bookFromPositions(etfs, positions);
-  const pick = (snapVal, fallback) => (snapVal != null && !Number.isNaN(Number(snapVal)) ? snapVal : fallback);
-  let displayPnl = portSnapshot
-    ? (portSnapshot.total_pnl != null ? portSnapshot.total_pnl : portSnapshot.auto_pnl)
-    : null;
-  if (displayPnl == null) {
-    try { displayPnl = await computeDashboardPnl(etfs); } catch (e) { displayPnl = null; }
-  }
+  const { total_asset, cash_balance, ...account } = await readAccountOverview(db, mutableSnapshots, positions, ledger);
 
   return {
     engine_mode,
@@ -473,26 +450,17 @@ async function getDashboard() {
       most_worth: mostWorth ? { code: mostWorth.code, name: mostWorth.name } : null,
       most_defend: mostDefend ? { code: mostDefend.code, name: mostDefend.name } : null
     },
-    overview: portSnapshot ? {
-      total_asset: portSnapshot.total_asset,
-      cash_balance: portSnapshot.cash_balance,
-      holdings_mv: portSnapshot.holdings_mv,
-      asset_source: portSnapshot.asset_source,
-      tech_position: pick(book.tech_position, portSnapshot.tech_position),
-      gold_position: pick(book.gold_position, portSnapshot.gold_position),
-      cash_ratio: pick(book.cash_ratio, portSnapshot.cash_ratio),
-      total_pnl: displayPnl,
-      auto_pnl: portSnapshot.auto_pnl != null ? portSnapshot.auto_pnl : displayPnl,
-      snapshot_date: portSnapshot.snapshot_date,
-      market_regime: portSnapshot.market_regime,
-      etf_total: etfTotal,
-      innovation_position: innovationPosition,
-      overall_risk: overallRisk
-    } : {
+    overview: {
+      total_asset,
+      cash_balance,
+      ...account,
       tech_position: book.tech_position,
       gold_position: book.gold_position,
       cash_ratio: book.cash_ratio,
-      etf_total: etfTotal, innovation_position: innovationPosition, overall_risk: overallRisk
+      ...(portSnapshot && { snapshot_date: portSnapshot.snapshot_date, market_regime: portSnapshot.market_regime }),
+      etf_total: etfTotal,
+      innovation_position: innovationPosition,
+      overall_risk: overallRisk
     },
     cards,
     // ================= V3.6.5 Reader Migration：双轴 provenance（additive）=================
@@ -695,11 +663,10 @@ async function getPortfolio() {
   // ===== V3.6.5 Reader Migration：双轴 =====
   // ① authoritative 轴：run 产出的组合快照（market_regime / strategic_cash / deployable_cash / semi_position …）
   const auth = await resolveAuthoritative(etfs.map((e) => e.code));
-  // ② mutable 轴：用户维护的资产字段（total_asset / cash_balance / total_pnl / asset_source）
-  const mutableSnapshots = await db.query(COLLECTIONS.PORTFOLIO_SNAPSHOT, {}, {
-    orderBy: [{ field: 'snapshot_date', direction: 'desc' }], limit: 1 // v365-reader-allow:mutable-axis (仅取用户维护资产字段)
-  }).catch(() => []);
-  const snapshot = projectCompatSnapshot(auth.available ? auth.portfolio : null, mutableSnapshots[0] || null);
+  // ② mutable 轴：现金基准 + 成交和行情估值
+  const ledger = await readAccountLedger(db).catch(() => null);
+  const mutableSnapshots = await readAccountSnapshots(db).catch(() => null);
+  const snapshot = projectCompatSnapshot(auth.available ? auth.portfolio : null, mutableSnapshots?.[0] || null);
 
   const techSectors = ['storage', 'ai_network', 'semi_equip'];
   const semiSectors = ['storage', 'semi_equip'];
@@ -740,31 +707,32 @@ async function getPortfolio() {
   // 科技赛道上限从 param_config 读（缺省 65）
   const { params } = await db.getParamConfig();
   const techSectorMax = params.tech_sector_max != null ? params.tech_sector_max : 65;
+  const { total_asset, cash_balance, ...account } = await readAccountOverview(db, mutableSnapshots, positions, ledger);
 
   return {
-    summary: snapshot ? {
-      total_asset: snapshot.total_asset,
-      cash_balance: snapshot.cash_balance,
-      holdings_mv: snapshot.holdings_mv,
-      asset_source: snapshot.asset_source,
-      // 仓位类字段实时优先（portfolio_position 为用户维护的当前仓位，快照可能滞后/时序不一致）
-      cash_ratio: totalPos > 0 ? Math.round(Math.max(0, 100 - totalPos) * 10) / 10 : snapshot.cash_ratio,
-      tech_position: techTotal > 0 ? Math.round(techTotal * 10) / 10 : snapshot.tech_position,
-      semi_position: semiTotal > 0 ? Math.round(semiTotal * 10) / 10 : snapshot.semi_position,
-      gold_position: goldTotal > 0 ? Math.round(goldTotal * 10) / 10 : snapshot.gold_position,
-      drug_position: innovationPosition > 0 ? Math.round(innovationPosition * 10) / 10 : (snapshot.drug_position != null ? snapshot.drug_position : innovationPosition),
-      total_pnl: snapshot.total_pnl,
-      tech_total: techTotal,
-      semi_total: semiTotal,
-      innovation_position: innovationPosition,
-      tech_sector_max: techSectorMax,
-      strategic_cash: snapshot.strategic_cash != null ? snapshot.strategic_cash : null,
-      deployable_cash: snapshot.deployable_cash != null ? snapshot.deployable_cash : null,
-      market_regime: snapshot.market_regime || null
-    } : {
-      tech_total: techTotal, semi_total: semiTotal, innovation_position: innovationPosition,
-      tech_sector_max: techSectorMax, semi_position: semiTotal, drug_position: innovationPosition,
-      strategic_cash: null, deployable_cash: null, market_regime: null
+    summary: {
+      total_asset,
+      cash_balance,
+      ...account,
+      ...(snapshot ? {
+        // 仓位类字段实时优先（portfolio_position 为用户维护的当前仓位，快照可能滞后/时序不一致）
+        cash_ratio: totalPos > 0 ? Math.round(Math.max(0, 100 - totalPos) * 10) / 10 : snapshot.cash_ratio,
+        tech_position: techTotal > 0 ? Math.round(techTotal * 10) / 10 : snapshot.tech_position,
+        semi_position: semiTotal > 0 ? Math.round(semiTotal * 10) / 10 : snapshot.semi_position,
+        gold_position: goldTotal > 0 ? Math.round(goldTotal * 10) / 10 : snapshot.gold_position,
+        drug_position: innovationPosition > 0 ? Math.round(innovationPosition * 10) / 10 : (snapshot.drug_position != null ? snapshot.drug_position : innovationPosition),
+        tech_total: techTotal,
+        semi_total: semiTotal,
+        innovation_position: innovationPosition,
+        tech_sector_max: techSectorMax,
+        strategic_cash: snapshot.strategic_cash != null ? snapshot.strategic_cash : null,
+        deployable_cash: snapshot.deployable_cash != null ? snapshot.deployable_cash : null,
+        market_regime: snapshot.market_regime || null
+      } : {
+        tech_total: techTotal, semi_total: semiTotal, innovation_position: innovationPosition,
+        tech_sector_max: techSectorMax, semi_position: semiTotal, drug_position: innovationPosition,
+        strategic_cash: null, deployable_cash: null, market_regime: null
+      })
     },
     rows,
     tech_sector_max: techSectorMax,

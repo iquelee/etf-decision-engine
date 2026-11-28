@@ -166,7 +166,7 @@ onMounted(load);
           <div class="stat-card"><div class="stat-label">科技仓位</div><div class="stat-value">{{ formatPercent(data.overview.tech_position) }}</div></div>
           <div class="stat-card"><div class="stat-label">黄金仓位</div><div class="stat-value">{{ formatPercent(data.overview.gold_position) }}</div></div>
           <div class="stat-card"><div class="stat-label">创新药仓位</div><div class="stat-value">{{ formatPercent(data.overview.innovation_position) }}</div></div>
-          <div class="stat-card"><div class="stat-label">浮盈</div><div class="stat-value">{{ reveal.pnl ? formatAmount(data.overview.total_pnl) : maskAmount(data.overview.total_pnl) }} <button class="eye-btn" @click="toggleReveal('pnl')">{{ reveal.pnl ? '隐藏' : '显示' }}</button></div></div>
+          <div class="stat-card"><div class="stat-label">持仓浮盈</div><div class="stat-value">{{ reveal.pnl ? formatAmount(data.overview.total_pnl) : maskAmount(data.overview.total_pnl) }} <button class="eye-btn" @click="toggleReveal('pnl')">{{ reveal.pnl ? '隐藏' : '显示' }}</button></div></div>
         </div>
       </div>
 

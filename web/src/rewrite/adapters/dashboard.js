@@ -49,6 +49,7 @@ import { opportunityLevel, CHAIN_COLLAPSE_AFTER } from '../domain/thresholds.js'
 import { formatPercent, formatDate, formatDateTime, formatRatio, formatProbability, formatAmount } from '../domain/format.js';
 /** ★ 展示映射统一实现在 domain/display.js（M4 起 M3/M4 共用；⛔ 不得再在 adapter 内私有实现） */
 import { disp, dispTri, pctText, scoreText, dateText, dateTimeText, rawText } from '../domain/display.js';
+import { accountStatusText } from '../../utils/format.js';
 
 const SRC = 'api:/api/dashboard';
 const SRC_ALT = 'api:/api/constants';
@@ -326,6 +327,7 @@ function adaptPortfolio(o) {
     /** 组合 ETF 总仓位（后端下发，⛔ 不由前端求和） */
     etfTotal: pct(readField(o, 'etf_total', P0)),
     assetSource: rawTxt(readField(o, 'asset_source', P0)),
+    accountStatusText: accountStatusText(o?.account_status),
 
     /**
      * 金额（单位：元，SPEC 附录 A.2）。

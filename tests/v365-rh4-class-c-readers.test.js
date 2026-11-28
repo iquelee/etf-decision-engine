@@ -24,6 +24,7 @@ const REPO = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
 const API_GW = 'cloudfunctions/apiGateway/index.js';
+const PORTFOLIO_ACCOUNT = 'src/common/utils/portfolio-account.js';
 const COOLDOWN = 'src/common/utils/cooldown.js';
 const SHADOW_INT = 'cloudfunctions/runIntegratedShadowEod/index.js';
 const SHADOW_GEN1 = 'cloudfunctions/runGen1ShadowEod/index.js';
@@ -230,7 +231,9 @@ const ok = (n, d) => { pass++; console.log(`[PASS] ${n}${d ? ' — ' + d : ''}`)
 {
   assert.strictEqual(typeof AR.scanForbiddenReadsDetailed, 'function',
     '必须提供 scanForbiddenReadsDetailed（标记感知扫描）');
-  const files = [API_GW, COOLDOWN, SHADOW_INT, SHADOW_GEN1];
+  const files = [API_GW, PORTFOLIO_ACCOUNT, COOLDOWN, SHADOW_INT, SHADOW_GEN1];
+  const accountScan = AR.scanForbiddenReadsDetailed(read(PORTFOLIO_ACCOUNT), PORTFOLIO_ACCOUNT);
+  assert.strictEqual(accountScan.declared_ignored, 1, '首页和组合页共用同一个带可变轴标记的现金基准读点');
 
   // 「带外登记」的文件：其读点已由 CLASS_C_READ_POINTS 显式登记，
   // ⛔ 但这些文件**不可改**（CALC / Gen-1 Lock）⇒ 无法在源码内标记
@@ -251,7 +254,7 @@ const ok = (n, d) => { pass++; console.log(`[PASS] ${n}${d ? ' — ' + d : ''}`)
       `⛔ ${f} 必须零**未声明**违规（同行标记 ∨ 带外登记）：`
       + real.map((h) => `L${h.line} ${h.pattern}`).join(', '));
   }
-  assert.ok(declared + outOfBandCovered >= 5,
+  assert.ok(declared + outOfBandCovered >= 4,
     `⚠️ 豁免数必须如实统计（⛔ 防"静默豁免"）；实测 同行标记=${declared} 带外登记=${outOfBandCovered}`);
   ok('H-09 标记感知扫描零未声明违规',
     `违规=0 · 同行标记=${declared} · 带外登记=${outOfBandCovered}`);

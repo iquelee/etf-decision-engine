@@ -12,11 +12,8 @@ const db = require('./common/utils/db');
 const { COLLECTIONS, RISK_EVENT_TYPES, FROZEN_PARAM_KEYS, pickTradeUpdate } = require('./common/constants');
 const fund = require('./common/utils/fundamental');
 const { validateDoc } = require('./common/schema');
-const { replayAverageCost, unrealizedPnl } = require('./common/utils/pnl');
-const {
-  cashDeltaFromTrade, snapshotHoldingsMv, resolveCashYuan,
-  holdingsMarketValue, liveTotalAsset, positionPct, roundMoney, bookFromPositions
-} = require('./common/utils/live-asset');
+const { liveTotalAsset, positionPct, bookFromPositions } = require('./common/utils/live-asset');
+const { readAccountSnapshots, readAccountLedger, accountCheckpoint, checkpointCash, valueAccountHoldings } = require('./common/utils/portfolio-account');
 const { hashPassword, verifyPassword } = require('./common/utils/admin-auth');
 const { requestId, safeErrorResponse } = require('./common/utils/gateway-errors');
 const { triggerIntelRefresh } = require('./common/utils/intel-refresh');
@@ -730,23 +727,18 @@ async function tradeCRUD(payload) {
       if (amount != null) amountNum = parseFiniteNumber(amount, { name: 'amount', min: 0, max: 1e15 });
       if (position_after != null) positionNum = parseFiniteNumber(position_after, { name: 'position_after', min: 0, max: 100 });
     } catch (e) { return fail(e.message, 400); }
+    if (!['buy', 'sell'].includes(tradeAction)) return fail('action 必须为 buy 或 sell', 400);
+    const checkpoint = await prepareAccountCash();
+    if (!checkpoint) return fail('账户现金基准待核对', 409);
     const fillAmt = amountNum != null ? amountNum : sharesNum * priceNum;
     const res = await db.getCollection(COLLECTIONS.TRADE_LOG).add({
       trade_date, code, action: tradeAction, shares: sharesNum, price: priceNum,
       amount: fillAmt,
       reason: reason || '', decision_id: decision_id || '', position_after: positionNum,
-      add_mode: add_mode || ''
+      add_mode: add_mode || '', created_at: new Date()
     });
-    const cashDelta = cashDeltaFromTrade({ action: tradeAction, amount: fillAmt });
     // 仓位联动：手动 position_after 优先；分母一律用持股市值+现金
-    let sync = null;
-    if (position_after != null) {
-      await syncPosition(code, position_after);
-      sync = await autoSyncPosition(code, { cashDelta, skipPosition: true });
-      sync = { ...(sync || {}), ok: true, manual: true, position: positionNum };
-    } else {
-      sync = await autoSyncPosition(code, { cashDelta });
-    }
+    const sync = await autoSyncPosition(code, checkpoint, { manualPosition: positionNum });
     if (sync && sync.ok && sync.position != null && position_after == null && res && res.id) {
       await db.updateById(COLLECTIONS.TRADE_LOG, res.id, { position_after: sync.position });
     }
@@ -765,26 +757,24 @@ async function tradeCRUD(payload) {
       if (data.price != null) data.price = parseFiniteNumber(data.price, { name: 'price', min: Number.EPSILON, max: 1e9 });
       if (data.amount != null) data.amount = parseFiniteNumber(data.amount, { name: 'amount', min: 0, max: 1e15 });
       if (data.position_after != null) data.position_after = parseFiniteNumber(data.position_after, { name: 'position_after', min: 0, max: 100 });
+      if (data.action != null && !['buy', 'sell'].includes(data.action)) throw new Error('action 必须为 buy 或 sell');
       if (data.code != null) {
         if (!/^[0-9]{6}$/.test(String(data.code))) throw new Error('code 必须为 6 位 ETF 代码');
         const nextEtf = await db.getEtf(data.code);
         if (!nextEtf || nextEtf.status === 'disabled' || nextEtf.enabled_for_api === false) throw new Error('ETF 不存在或未启用');
       }
     } catch (e) { return fail(e.message, 400); }
+    if (data.amount == null && (data.shares != null || data.price != null)) {
+      data.amount = Number(data.shares ?? old.shares) * Number(data.price ?? old.price);
+    }
+    const checkpoint = await prepareAccountCash();
+    if (!checkpoint) return fail('账户现金基准待核对', 409);
     await db.updateById(COLLECTIONS.TRADE_LOG, id, data);
-    const merged = Object.assign({}, old || {}, data);
-    const cashDelta = cashDeltaFromTrade(merged) - cashDeltaFromTrade(old);
-    let sync = null;
-    const code = old.code;
-    if (payload.position_after != null) {
-      await syncPosition(code, payload.position_after);
-      sync = await autoSyncPosition(code, { cashDelta, skipPosition: true });
-      sync = { ...(sync || {}), ok: true, manual: true, position: Number(payload.position_after) };
-    } else if (code) {
-      sync = await autoSyncPosition(code, { cashDelta });
-      if (sync && sync.ok && sync.position != null && payload.position_after == null) {
-        await db.updateById(COLLECTIONS.TRADE_LOG, id, { position_after: sync.position });
-      }
+    const sync = await autoSyncPosition(data.code || old.code, checkpoint, {
+      previousCode: old.code, manualPosition: data.position_after
+    });
+    if (sync && sync.ok && sync.position != null && data.position_after == null) {
+      await db.updateById(COLLECTIONS.TRADE_LOG, id, { position_after: sync.position });
     }
     return ok({ updated: true, sync });
   }
@@ -792,44 +782,38 @@ async function tradeCRUD(payload) {
     const id = payload._id;
     if (!id) return fail('缺少 _id');
     const old = await db.getById(COLLECTIONS.TRADE_LOG, id);
+    if (!old) return ok({ deleted: true, sync: null });
+    const checkpoint = await prepareAccountCash();
+    if (!checkpoint) return fail('账户现金基准待核对', 409);
     await db.removeById(COLLECTIONS.TRADE_LOG, id);
-    let sync = null;
-    if (old && old.code) {
-      sync = await autoSyncPosition(old.code, { cashDelta: -cashDeltaFromTrade(old) });
-    }
+    const sync = await autoSyncPosition(old.code, checkpoint);
     return ok({ deleted: true, sync });
   }
   return fail('未知 action');
 }
 
-/** 仓位联动：把 position_after 回写到 portfolio_position.current_position（upsert，仅更新该字段） */
-async function syncPosition(code, positionAfter) {
-  if (!code || positionAfter == null || Number.isNaN(Number(positionAfter))) return;
-  await db.upsert(COLLECTIONS.PORTFOLIO_POSITION,
-    { code, current_position: Number(positionAfter), updated_at: new Date() },
-    { code });
-}
-
-async function latestClose(code) {
-  const daily = await db.query(COLLECTIONS.ETF_DAILY, { code }, {
-    orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 1
-  });
-  return daily.length > 0 ? Number(daily[0].close) : null;
-}
-
-async function loadLiveHoldings() {
-  const raw = await db.query(COLLECTIONS.TRADE_LOG, {}, {
-    orderBy: [{ field: 'trade_date', direction: 'asc' }]
-  }).catch(() => []);
-  const holdings = replayAverageCost(raw || []);
-  const prices = {};
-  const codes = Object.keys(holdings);
-  await Promise.all(codes.map(async (c) => {
-    if (!holdings[c] || holdings[c].shares <= 0) return;
-    prices[c] = await latestClose(c);
-  }));
-  const mv = holdingsMarketValue(holdings, prices);
-  return { holdings, prices, mv };
+/** Persist the opening cash/flow pair before the first trade can change the ledger. */
+async function prepareAccountCash() {
+  const [snaps, ledger, positions] = await Promise.all([
+    readAccountSnapshots(db),
+    readAccountLedger(db),
+    db.query(COLLECTIONS.PORTFOLIO_POSITION, {})
+  ]);
+  const checkpoint = accountCheckpoint(snaps, ledger, positions);
+  if (!checkpoint || checkpoint.recorded) return checkpoint;
+  const cashFields = { cash_balance: checkpoint.cash, trade_cash_flow: checkpoint.flow };
+  if (checkpoint.snapshot) {
+    if (await db.updateById(COLLECTIONS.PORTFOLIO_SNAPSHOT, checkpoint.snapshot._id, cashFields) !== 1) {
+      throw new Error('账户现金基准保存失败');
+    }
+  } else {
+    const snapshotDate = beijingDateStr();
+    await db.upsert(COLLECTIONS.PORTFOLIO_SNAPSHOT, {
+      ...cashFields, snapshot_date: snapshotDate, total_asset: checkpoint.cash,
+      holdings_mv: 0, total_pnl: 0, auto_pnl: 0, asset_source: 'live', updated_at: new Date()
+    }, { snapshot_date: snapshotDate });
+  }
+  return checkpoint;
 }
 
 async function persistLiveSnapshot(book) {
@@ -844,31 +828,19 @@ async function persistLiveSnapshot(book) {
     prev = snaps.length ? snaps[0] : null;
   }
   const keep = (key) => (exist && exist[key] != null ? exist[key] : (prev && prev[key] != null ? prev[key] : null));
-  const liveBook = book.liveRefresh && book.bookPct ? book.bookPct : null;
-  let bookPct = liveBook;
-  if (!bookPct) {
-    try {
-      const etfs = await db.getEtfList();
-      const positions = await db.query(COLLECTIONS.PORTFOLIO_POSITION, {});
-      bookPct = bookFromPositions(etfs, positions);
-    } catch (e) {
-      bookPct = null;
-    }
-  }
-  const pickBook = (key, fallbackKey) => {
-    if (liveBook && liveBook[key] != null) return liveBook[key];
-    const kept = keep(fallbackKey || key);
-    if (kept != null) return kept;
-    return bookPct && bookPct[key] != null ? bookPct[key] : null;
-  };
+  const bookPct = await Promise.all([db.getEtfList(), db.query(COLLECTIONS.PORTFOLIO_POSITION, {})])
+    .then(([etfs, positions]) => bookFromPositions(etfs, positions))
+    .catch(() => null);
+  const pickBook = (key) => bookPct?.[key] ?? keep(key);
   await db.upsert(COLLECTIONS.PORTFOLIO_SNAPSHOT, {
     snapshot_date: snapshotDate,
     total_asset: book.totalAsset,
     cash_balance: book.cashYuan,
+    trade_cash_flow: book.cashFlow,
     holdings_mv: book.holdingsMv,
     asset_source: 'live',
-    total_pnl: keep('total_pnl'),
-    auto_pnl: keep('auto_pnl'),
+    total_pnl: book.pnl,
+    auto_pnl: book.pnl,
     tech_position: pickBook('tech_position'),
     gold_position: pickBook('gold_position'),
     semi_position: keep('semi_position'),
@@ -882,102 +854,43 @@ async function persistLiveSnapshot(book) {
   }, { snapshot_date: snapshotDate });
 }
 
-/** 按活分母重算全部持仓%；skipCode 为手动录入仓位%、不覆盖该票。 */
-async function syncAllLivePositions(mv, totalAsset, skipCode) {
-  const synced = [];
-  for (const code of Object.keys(mv.per || {})) {
-    if (skipCode && code === skipCode) continue;
-    const row = mv.per[code];
-    const pos = positionPct(row.value, totalAsset);
-    if (pos == null) continue;
-    await db.upsert(COLLECTIONS.PORTFOLIO_POSITION,
-      { code, current_position: pos, shares: row.shares, updated_at: new Date() },
-      { code });
-    synced.push({ code, current_position: pos, shares: row.shares });
-  }
-  return synced;
-}
-
-/**
- * 自动算仓：持仓份数 × 最新价 ÷（全市场值 + 现金）。
- * 现金粘在元上，本笔成交用 cashDelta 计入。skipPosition 时保留该票手动%，其余票仍按活分母重算%。
- */
-async function autoSyncPosition(code, opts) {
-  const cashDelta = opts && opts.cashDelta != null ? Number(opts.cashDelta) : 0;
-  const skipPosition = !!(opts && opts.skipPosition);
+/** 用同一套估值和现金基准更新仓位。 */
+async function autoSyncPosition(code, checkpoint, { previousCode, manualPosition } = {}) {
   if (!code) return { ok: false, error: '缺少代码' };
-
-  const { holdings, prices, mv } = await loadLiveHoldings();
-  const h = holdings[code];
-  const shares = h ? Math.round(Math.max(0, h.shares) * 100) / 100 : 0;
-  if (!skipPosition && shares <= 0 && !h && !cashDelta) {
-    return { ok: false, error: '该 ETF 暂无操作记录，自动算仓未生效（保留原仓位）' };
+  const [ledger, positions] = await Promise.all([
+    readAccountLedger(db), db.query(COLLECTIONS.PORTFOLIO_POSITION, {})
+  ]);
+  const refreshCodes = new Set([code, previousCode].filter(Boolean));
+  const { mv, complete, pnl } = await valueAccountHoldings(db, ledger, positions.filter((p) => !refreshCodes.has(p.code)));
+  const cashYuan = checkpointCash(checkpoint, ledger);
+  const totalAsset = liveTotalAsset(complete ? mv.total : null, cashYuan);
+  const canSync = totalAsset > 0;
+  const touched = new Set([...Object.keys(mv.per), ...refreshCodes]);
+  const row = mv.per[code] || { shares: 0, price: null, value: 0 };
+  let synced = 0;
+  for (const target of touched) {
+    const targetRow = mv.per[target] || { shares: 0, value: 0 };
+    const manual = target === code && manualPosition != null;
+    if (!canSync && !manual) continue;
+    const position = manual ? manualPosition : positionPct(targetRow.value, totalAsset);
+    await db.upsert(COLLECTIONS.PORTFOLIO_POSITION,
+      { code: target, current_position: position, shares: targetRow.shares, updated_at: new Date() },
+      { code: target });
+    synced += 1;
   }
-
-  let price = prices[code];
-  if (price == null || !(price > 0)) price = await latestClose(code);
-  if (!skipPosition && shares > 0 && (price == null || price <= 0)) {
-    return { ok: false, error: '暂无该 ETF 最新价，无法自动算仓' };
+  if (!complete) {
+    return { ok: false, manual: manualPosition != null, error: '持仓数据不全，暂无法自动估值和算仓' };
   }
-
-  const snaps = await db.query(COLLECTIONS.PORTFOLIO_SNAPSHOT, {}, {
-    orderBy: [{ field: 'snapshot_date', direction: 'desc' }], limit: 30
-  });
-  const lastWithCash = snaps.find((s) => s.cash_balance != null && !Number.isNaN(Number(s.cash_balance)));
-  const lastWithAsset = snaps.find((s) => s.total_asset != null && Number(s.total_asset) > 0);
-  if (!lastWithCash && !lastWithAsset) {
-    return { ok: false, error: '未录入总资金，无法自动算仓（请先在后台录总资金，或手动填操作后仓位%）' };
-  }
-  const seedSnap = lastWithCash || lastWithAsset;
-  const cashYuan = resolveCashYuan({
-    cashBalance: lastWithCash ? lastWithCash.cash_balance : seedSnap.cash_balance,
-    seedTotalAsset: lastWithAsset ? lastWithAsset.total_asset : seedSnap.total_asset,
-    lastHoldingsMv: snapshotHoldingsMv(seedSnap),
-    currentHoldingsMv: mv.total,
-    cashDelta
-  });
-  const totalAsset = liveTotalAsset(mv.total, cashYuan);
-  if (totalAsset == null || totalAsset <= 0) {
-    return { ok: false, error: '无法计算活分母（持股市值+现金）' };
-  }
-
-  const skipCode = skipPosition ? code : null;
-  const synced = await syncAllLivePositions(mv, totalAsset, skipCode);
-
-  let position;
-  if (!skipPosition) {
-    const row = mv.per[code] || { shares, price, value: shares * (price > 0 ? price : 0) };
-    position = positionPct(row.value, totalAsset);
-    if (position != null) {
-      await db.upsert(COLLECTIONS.PORTFOLIO_POSITION,
-        { code, current_position: position, shares: row.shares, updated_at: new Date() },
-        { code });
-    }
-  } else {
-    const rows = await db.query(COLLECTIONS.PORTFOLIO_POSITION, { code }, { limit: 1 });
-    position = rows.length ? rows[0].current_position : undefined;
-  }
-
-  let bookPct = null;
-  try {
-    const etfs = await db.getEtfList();
-    const positions = await db.query(COLLECTIONS.PORTFOLIO_POSITION, {});
-    bookPct = bookFromPositions(etfs, positions);
-  } catch (e) {
-    bookPct = null;
-  }
-  await persistLiveSnapshot({
-    totalAsset, cashYuan, holdingsMv: mv.total, bookPct, liveRefresh: !!bookPct
-  });
-
-  const row = mv.per[code] || { shares, price, value: shares * (price > 0 ? price : 0) };
+  await persistLiveSnapshot({ totalAsset, cashYuan, holdingsMv: mv.total, cashFlow: ledger.cashFlow, pnl });
+  if (!canSync) return { ok: false, manual: manualPosition != null, error: '总资产不足以计算仓位' };
   return {
     ok: true,
+    manual: manualPosition != null,
     shares: row.shares,
-    price: row.price || price,
+    price: row.price,
     market_value: Math.round(row.value),
-    position: skipPosition ? position : position,
-    synced_count: synced.length,
+    position: manualPosition ?? positionPct(row.value, totalAsset),
+    synced_count: synced,
     total_asset: totalAsset,
     cash_balance: cashYuan,
     holdings_mv: mv.total
@@ -1021,60 +934,6 @@ async function getFetchLog(from, to) {
     return true;
   });
   return { list: filtered };
-}
-
-/* ---------- 组合快照（手动维护总资产/浮盈） ---------- */
-
-async function savePortfolioSnapshot(payload) {
-  const { total_asset, total_pnl } = payload;
-  if (total_asset == null && total_pnl == null) return fail('参数错误：total_asset/total_pnl 至少传一个');
-  let totalAssetNum = null;
-  let totalPnlNum = null;
-  try {
-    if (total_asset != null) totalAssetNum = parseFiniteNumber(total_asset, { name: 'total_asset', min: Number.EPSILON, max: 1e15 });
-    if (total_pnl != null) totalPnlNum = parseFiniteNumber(total_pnl, { name: 'total_pnl', min: -1e15, max: 1e15 });
-  } catch (e) { return fail(e.message, 400); }
-  const snapshotDate = beijingDateStr();
-  const existRows = await db.query(COLLECTIONS.PORTFOLIO_SNAPSHOT, { snapshot_date: snapshotDate }, { limit: 1 });
-  const exist = existRows.length > 0 ? existRows[0] : null;
-  const positions = await db.query(COLLECTIONS.PORTFOLIO_POSITION, {});
-  const etfs = await db.getEtfList().catch(() => []);
-  const bookPct = bookFromPositions(etfs, positions);
-  let cashBalance = exist && exist.cash_balance != null ? exist.cash_balance : null;
-  let holdingsMv = exist && exist.holdings_mv != null ? exist.holdings_mv : null;
-  let assetSource = exist && exist.asset_source ? exist.asset_source : 'manual';
-  let resolvedAsset = totalAssetNum != null ? totalAssetNum : (exist && exist.total_asset != null ? exist.total_asset : null);
-  let autoPnl = exist && exist.auto_pnl != null ? exist.auto_pnl : null;
-  if (totalAssetNum != null) {
-    try {
-      const live = await loadLiveHoldings();
-      holdingsMv = live.mv.total != null ? live.mv.total : 0;
-      autoPnl = unrealizedPnl(live.holdings, live.prices);
-    } catch (e) {
-      holdingsMv = holdingsMv != null ? holdingsMv : 0;
-    }
-    cashBalance = roundMoney(totalAssetNum - Number(holdingsMv || 0));
-    resolvedAsset = totalAssetNum;
-    assetSource = 'manual';
-  }
-  const resolvedPnl = totalPnlNum != null ? totalPnlNum
-    : (exist && exist.total_pnl != null ? exist.total_pnl : autoPnl);
-  await db.upsert(COLLECTIONS.PORTFOLIO_SNAPSHOT, {
-    snapshot_date: snapshotDate,
-    total_asset: resolvedAsset,
-    cash_balance: cashBalance,
-    holdings_mv: holdingsMv,
-    asset_source: assetSource,
-    total_pnl: resolvedPnl,
-    auto_pnl: autoPnl,
-    tech_position: bookPct.tech_position,
-    gold_position: bookPct.gold_position,
-    drug_position: bookPct.drug_position,
-    cash_ratio: bookPct.cash_ratio,
-    positions: positions.map((p) => ({ code: p.code, position: p.current_position || 0 })),
-    updated_at: new Date()
-  }, { snapshot_date: snapshotDate });
-  return ok({ snapshot_date: snapshotDate, saved: true, cash_balance: cashBalance, holdings_mv: holdingsMv });
 }
 
 /* ---------- Gen-1 健康受控恢复（C-2：DEGRADED → OK） ---------- */
@@ -1348,8 +1207,7 @@ exports.main = async (event = {}, context = {}) => {
     if (path === '/api/admin/gen2/shadow') return ok(await getGen2SelectionShadow(query));
     // GET /api/admin/integrated-shadow（只读 Integrated Shadow 反事实观察，WP7）
     if (path === '/api/admin/integrated-shadow') return ok(await getIntegratedShadow(query));
-    // POST /api/admin/portfolio/snapshot
-    if (path === '/api/admin/portfolio/snapshot') return savePortfolioSnapshot(body);
+    if (path === '/api/admin/portfolio/snapshot') return fail('账户金额已改为自动计算', 410);
     // GET/POST /api/admin/trade
     if (path === '/api/admin/trade') {
       return method === 'POST' ? tradeCRUD(body) : ok((await tradeCRUD({ action: 'list' })).data);

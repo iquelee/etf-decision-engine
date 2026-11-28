@@ -167,9 +167,7 @@ export const adminApi = {
     if (to) params.set('to', to);
     const q = params.toString();
     return adminRequest(`/api/admin/fetchlog${q ? '?' + q : ''}`);
-  },
-  // 账户快照（总资产/浮盈）
-  portfolioSnapshot: (body) => adminRequest('/api/admin/portfolio/snapshot', { method: 'POST', body })
+  }
 };
 
 export default { api, adminApi };

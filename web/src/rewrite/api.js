@@ -198,9 +198,7 @@ export const admin = {
   trades: () => call(ADMIN_BASE, '/api/admin/trade', { auth: true }),
   tradeCreate: (body) => call(ADMIN_BASE, '/api/admin/trade', { method: 'POST', body: { ...body, _op: 'create' }, auth: true }),
   tradeUpdate: (body) => call(ADMIN_BASE, '/api/admin/trade', { method: 'POST', body: { ...body, _op: 'update' }, auth: true }),
-  tradeDelete: (id) => call(ADMIN_BASE, '/api/admin/trade', { method: 'POST', body: { _id: id, _op: 'delete' }, auth: true }),
-
-  portfolioSnapshot: (body) => call(ADMIN_BASE, '/api/admin/portfolio/snapshot', { method: 'POST', body, auth: true })
+  tradeDelete: (id) => call(ADMIN_BASE, '/api/admin/trade', { method: 'POST', body: { _id: id, _op: 'delete' }, auth: true })
 };
 
 export default { api, admin };

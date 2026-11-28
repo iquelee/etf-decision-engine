@@ -1,0 +1,150 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const Module = require('node:module');
+const path = require('node:path');
+const { test } = require('node:test');
+const { COLLECTIONS } = require('../src/common/constants');
+const { readAccountSnapshots, readAccountLedger, readAccountOverview } = require('../src/common/utils/portfolio-account');
+
+const CODE = '513310';
+const OTHER = '515880';
+const DATE = '2026-11-27';
+const trade = (action, shares, price) => ({ trade_date: DATE, code: CODE, action, shares, price });
+
+function fixture({ snapshots = [], trades = [], positions = [], prices = { [CODE]: 22, [OTHER]: 25 } } = {}) {
+  const tables = {
+    [COLLECTIONS.PORTFOLIO_SNAPSHOT]: snapshots,
+    [COLLECTIONS.TRADE_LOG]: trades,
+    [COLLECTIONS.PORTFOLIO_POSITION]: positions,
+    [COLLECTIONS.ETF_DAILY]: Object.entries(prices).map(([code, close]) => ({ code, close, trade_date: DATE })),
+    [COLLECTIONS.PARAM_CONFIG]: [{ key: 'admin_token', value: { v: 'fixture-token' } }]
+  };
+  let nextId = 1;
+  const matches = (row, where) => Object.entries(where).every(([k, v]) => row[k] === v);
+  const db = {
+    async query(table, where = {}, { orderBy = [], limit, offset = 0 } = {}) {
+      const rows = tables[table].filter((r) => matches(r, where));
+      for (const { field, direction } of orderBy) {
+        rows.sort((a, b) => (direction === 'desc' ? -1 : 1)
+          * String(a[field] ?? '').localeCompare(String(b[field] ?? '')));
+      }
+      return structuredClone(rows.slice(offset, limit == null ? undefined : offset + limit));
+    },
+    async getEtf(code) { return { code }; },
+    async getEtfList() { return [CODE, OTHER].map((code) => ({ code })); },
+    async getById(table, id) { return structuredClone(tables[table].find((r) => r._id === id)); },
+    async updateById(table, id, data) {
+      const row = tables[table].find((r) => r._id === id);
+      if (!row) return 0;
+      Object.assign(row, data);
+      return 1;
+    },
+    async removeById(table, id) {
+      const rows = tables[table];
+      const index = rows.findIndex((r) => r._id === id);
+      if (index >= 0) rows.splice(index, 1);
+    },
+    async upsert(table, data, where) {
+      const row = tables[table].find((r) => matches(r, where));
+      if (row) Object.assign(row, data);
+      else await this.getCollection(table).add(data);
+    },
+    getCollection(table) {
+      return { async add(data) {
+        const id = 'new-' + nextId++;
+        tables[table].push({ ...data, _id: id });
+        return { id };
+      } };
+    }
+  };
+
+  const filename = path.resolve(__dirname, '../cloudfunctions/adminGateway/index.js');
+  const gateway = new Module(filename, module);
+  gateway.filename = filename;
+  gateway.require = (id) => {
+    if (id === '@cloudbase/node-sdk') return { init: () => ({}) };
+    if (id === './common/utils/db') return db;
+    if (id === './common/utils/intel-refresh') return {};
+    if (id.startsWith('./common/')) return require(path.resolve(__dirname, '../src', id));
+    return require(id);
+  };
+  gateway._compile(fs.readFileSync(filename, 'utf8'), filename);
+  const post = (body, route = 'trade') => gateway.exports.main({
+    httpMethod: 'POST', path: '/api/admin/' + route, headers: { 'x-admin-token': 'fixture-token' }, body
+  });
+  const overview = async () => {
+    const ledger = await readAccountLedger(db);
+    return readAccountOverview(db, await readAccountSnapshots(db), positions, ledger);
+  };
+  return { db, post, overview, snapshots, trades, positions, quotes: tables[COLLECTIONS.ETF_DAILY] };
+}
+
+test('首笔成交初始化 10 万，买入、部分卖出和删除成交自动更新账户', async () => {
+  const { post, overview, snapshots, positions } = fixture();
+  const before = await overview();
+  assert.deepEqual([before.total_asset, before.cash_balance, before.holdings_mv, before.total_pnl], [100000, 100000, 0, 0]);
+  assert.equal(snapshots.length, 0, '查询不写快照');
+  const bought = await post({ _op: 'create', ...trade('buy', 1000, 20) });
+  assert.equal(bought.code, 0);
+  assert.deepEqual([bought.data.sync.total_asset, bought.data.sync.cash_balance, bought.data.sync.position], [102000, 80000, 21.6]);
+  assert.equal(snapshots[0].trade_cash_flow, -20000);
+  assert.equal(snapshots[0].total_pnl, 2000);
+  const sold = await post({ _op: 'create', ...trade('sell', 400, 22) });
+  const afterSell = await overview();
+  assert.deepEqual([afterSell.total_asset, afterSell.cash_balance, afterSell.total_pnl], [102000, 88800, 1200]);
+  await post({ _op: 'delete', _id: sold.data.id });
+  await post({ _op: 'delete', _id: bought.data.id });
+  await post({ _op: 'delete', _id: bought.data.id });
+  const afterDelete = await overview();
+  assert.deepEqual([afterDelete.total_asset, afterDelete.cash_balance, afterDelete.total_pnl, positions[0].shares], [100000, 100000, 0, 0]);
+});
+
+test('已有账户保留快照现金，日线变化和改价、改标的都按同一基准计算', async () => {
+  const { post, overview, quotes, positions } = fixture({
+    snapshots: [{ _id: 'legacy', snapshot_date: DATE, cash_balance: 65000, holdings_mv: 22000, total_pnl: 9500 }],
+    trades: [{ _id: 'buy', ...trade('buy', 1000, 20) }],
+    positions: [{ code: CODE, shares: 1000, current_position: 25 }]
+  });
+  assert.equal((await overview()).total_pnl, 2000);
+  quotes[0].close = 23;
+  const updatedQuote = await overview();
+  assert.deepEqual([updatedQuote.total_asset, updatedQuote.cash_balance, updatedQuote.total_pnl], [88000, 65000, 3000]);
+  assert.equal(positions[0].current_position, 25, '查看估值不写策略使用的仓位');
+  const edited = await post({ _op: 'update', _id: 'buy', code: OTHER, price: 21, position_after: 32 });
+  assert.equal(edited.data.sync.manual, true);
+  const updatedTrade = await overview();
+  assert.deepEqual([updatedTrade.total_asset, updatedTrade.cash_balance, updatedTrade.total_pnl], [89000, 64000, 4000]);
+  assert.equal(positions.find((p) => p.code === CODE).shares, 0);
+  assert.equal(positions.find((p) => p.code === OTHER).current_position, 32);
+  assert.equal((await post({ total_asset: 100000 }, 'portfolio/snapshot')).code, 410);
+  assert.equal((await overview()).cash_balance, 64000);
+});
+
+test('成交落库后遇到仓位写失败，现金仍可从写前基准恢复', async () => {
+  const { db, post, overview, trades } = fixture({
+    snapshots: [{ _id: 'legacy', snapshot_date: DATE, cash_balance: 61000 }]
+  });
+  const upsert = db.upsert.bind(db);
+  db.upsert = async (table, ...rest) => {
+    if (table === COLLECTIONS.PORTFOLIO_POSITION) throw new Error('fixture position write failed');
+    return upsert(table, ...rest);
+  };
+  await assert.rejects(post({ _op: 'create', ...trade('buy', 1000, 20) }), /fixture position write failed/);
+  assert.equal(trades.length, 1);
+  assert.equal((await overview()).cash_balance, 41000);
+  db.upsert = upsert;
+  await post({ _op: 'update', _id: trades[0]._id, price: 21 });
+  assert.equal((await overview()).cash_balance, 40000);
+});
+
+test('有历史但没有现金基准时不注入 10 万，缺价也不按零市值估算', async () => {
+  const historical = fixture({ trades: [{ _id: 'buy', ...trade('buy', 1000, 20) }] });
+  assert.equal((await historical.overview()).account_status, 'cash_unconfirmed');
+  assert.equal((await historical.post({ _op: 'create', ...trade('buy', 1, 20) })).code, 409);
+  const missing = fixture({ snapshots: [{ cash_balance: 60000 }], trades: [trade('buy', 1000, 20)], prices: {} });
+  const account = await missing.overview();
+  assert.equal(account.account_status, 'valuation_incomplete');
+  assert.deepEqual([account.cash_balance, account.total_asset, account.holdings_mv, account.total_pnl], [60000, null, null, null]);
+});

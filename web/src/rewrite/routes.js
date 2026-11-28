@@ -38,7 +38,7 @@ export const ADMIN_NAV = Object.freeze([
     { path: '/admin/risk', title: '风险事件' }
   ] },
   { group: '执行', items: [
-    { path: '/admin/trade', title: '操作记录与账户快照' }
+    { path: '/admin/trade', title: '操作记录与账户估值' }
   ] }
 ]);
 
@@ -102,7 +102,7 @@ export const routes = [
       { path: 'fundamental', name: 'AdminFundamental', component: CoreOperationEntry, meta: { title: '基本面录入', zone: 'admin' } },
       { path: 'param', name: 'AdminParam', component: CoreOperationEntry, meta: { title: '参数配置', zone: 'admin' } },
       { path: 'risk', name: 'AdminRisk', component: CoreOperationEntry, meta: { title: '风险事件', zone: 'admin' } },
-      { path: 'trade', name: 'AdminTrade', component: CoreOperationEntry, meta: { title: '操作记录与账户快照', zone: 'admin' } },
+      { path: 'trade', name: 'AdminTrade', component: CoreOperationEntry, meta: { title: '操作记录与账户估值', zone: 'admin' } },
       { path: 'password', name: 'AdminPassword', component: CoreOperationEntry, meta: { title: '修改密码', zone: 'admin' } }
     ]
   },
