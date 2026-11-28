@@ -145,6 +145,23 @@ try {
     assert.doesNotMatch(html, /gen[-_ ]?[12]|Legacy Channel|反事实/i);
   });
 
+  await ok('标的首屏展示当前等待，发布时的减仓动作仍可查阅', async () => {
+    const data = LIVE();
+    Object.assign(data.position, { current_position: 0, shares: 0 });
+    Object.assign(data.decision, { final_action: 'STRATEGIC_REDUCE', final_target: 0, suggested_position: 8.3, position_gap: -4 });
+    data.current_execution = { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' };
+    const vm = VM(data);
+    const html = await renderVm(vm);
+    const hero = sectionOf(html, 'pd-hero', ['<details']);
+    assert.equal(vm.decision.action.value, 'STRATEGIC_REDUCE');
+    assert.equal(vm.decision.suggestedPosition.value, 8.3);
+    assert.equal(vm.decision.suggestedPositionText.text, '0.0%');
+    assert.match(hero, /等待/);
+    assert.match(hero, /已空仓，无需卖出/);
+    assert.doesNotMatch(hero, /战略减仓|8\.3%/);
+    assert.match(html, /发布时动作 · 战略减仓/);
+  });
+
   /* ==================== D K 线 stale（★ 专项 ⑦） ==================== */
 
   await ok('★ D-⑦ K 线滞后：置顶 banner 渲染，日期来自实际数据', async () => {

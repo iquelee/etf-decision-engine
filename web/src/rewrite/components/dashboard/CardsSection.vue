@@ -44,7 +44,7 @@ defineProps({
           <thead>
             <tr>
               <th class="col-name">标的</th>
-              <th>动作</th>
+              <th>当前动作</th>
               <th class="num">当前持仓</th>
               <th class="num">建议执行仓位</th>
               <th class="num">策略目标</th>

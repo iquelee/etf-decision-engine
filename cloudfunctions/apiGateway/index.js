@@ -127,6 +127,15 @@ function projectCompatSnapshot(runPortfolio, mutableLatest) {
   return out;
 }
 
+const SELL_ACTIONS = new Set(['TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT']);
+
+function currentExecution(decision, position) {
+  if (!SELL_ACTIONS.has(decision?.final_action)
+    || position?.shares !== 0 || position?.current_position !== 0) return null;
+
+  return { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' };
+}
+
 /** 可变轴 provenance（§8） */
 async function mutableStateProvenance(positions) {
   const rows = positions || [];
@@ -323,7 +332,8 @@ async function getDashboard() {
   const cards = [];
   for (const etf of etfs) {
     const decision = decisionsMap[etf.code];
-    const pos = positions.find((p) => p.code === etf.code) || {
+    const actualPos = positions.find((p) => p.code === etf.code);
+    const pos = actualPos || {
       current_position: 0, target_position: etf.target_position || 0, max_position: etf.max_position || 30
     };
     const stage = decision && decision.stage_summary
@@ -351,6 +361,7 @@ async function getDashboard() {
       name: etf.name,
       sector: etf.sector,
       production: uiVm.production,
+      current_execution: currentExecution(decision, actualPos),
       gen1: uiVm.gen1,
       stage,
       wait_reason: waitReason,
@@ -513,6 +524,7 @@ async function getEtfList() {
       target_max: pos ? (pos.target_max != null ? pos.target_max : (pos.max_position || 0)) : null,
       final_target: decision ? decision.final_target : null,
       suggested_position: decision ? decision.suggested_position : null,
+      current_execution: currentExecution(decision, pos),
       data_time: decision ? decision.decision_date : null
     });
   });
@@ -600,6 +612,7 @@ async function getEtfDetail(code) {
     snapshot,
     // 冷静期实时化：决策快照里的 cooldown_days 是生成时的历史值，展示用「北京今天」重算的当前剩余
     decision: liveDecision,
+    current_execution: currentExecution(liveDecision, pos),
     ml_shadow,
     // PR-UI-01 review-fix：legacy 块显式声明 deprecated（权限/阶段判定只看上面三块）
     legacy: buildLegacyNotice(),

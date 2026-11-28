@@ -103,6 +103,24 @@ try {
     assert.doesNotMatch(missing, /1 只标的建议调整/);
   });
 
+  await ok('已空仓的历史减仓只显示当前等待，并从待调整列表移除', async () => {
+    const data = clone(FIXTURES.liveDashboard());
+    data.cards = ['513310', '159582'].map((code, i) => ({
+      ...data.cards[0], code, current_position: 0, suggest_position: i ? 7.1 : 8.3,
+      final_target: 0, position_gap: -4, action: 'STRATEGIC_REDUCE',
+      current_execution: { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' }
+    }));
+    const vm = adaptDashboard(data, RS());
+    const html = await renderVm(vm);
+    assert.equal(vm.decision.counts.wait, 2);
+    assert.equal(vm.decision.counts.reduce, 0);
+    assert.equal(vm.decision.adjustmentCount, 0);
+    assert.equal(vm.decision.attention.length, 0);
+    assert.equal(vm.cards.value[0].action.value, 'STRATEGIC_REDUCE');
+    assert.match(html, /已空仓，无需卖出/);
+    assert.doesNotMatch(html, /战略减仓|8\.3%|7\.1%/);
+  });
+
   /* ==================== C 字段为 null ==================== */
 
   await ok('C canonical 字段为 null：渲染「字段缺失」，⛔ 不显示 0 或空', async () => {

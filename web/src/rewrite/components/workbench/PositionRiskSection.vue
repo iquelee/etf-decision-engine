@@ -93,7 +93,7 @@ defineProps({
         <!-- ★ M5-P1：仓位缺口的**主位**（「正式决策」区只作引用位） -->
         <div class="kv-grid mt-2">
           <div class="kv">
-            <span class="kv-k">仓位缺口（正式决策值）</span>
+            <span class="kv-k">{{ decision.publishedActionText ? '当前调整量' : '仓位缺口（正式决策值）' }}</span>
             <span class="kv-v">
               <Fact :fact="FACT.POSITION_GAP">
                 {{ decision.gapText.text }}

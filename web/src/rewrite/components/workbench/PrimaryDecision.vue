@@ -75,7 +75,7 @@ defineProps({
     -->
     <div v-if="!decision.available" class="kv-grid mb-3">
       <div class="kv">
-        <span class="kv-k">动作</span>
+        <span class="kv-k">当前动作</span>
         <span class="kv-v"><Fact :fact="FACT.ACTION">{{ decision.actionText }}</Fact></span>
       </div>
       <div class="kv">
@@ -92,7 +92,7 @@ defineProps({
       <!-- ★ 主行：动作 + 最终目标（**主位**）· 缺口（**引用位**）· 风险旗标（主位） -->
       <div class="pd-hero">
         <div class="pd-hero-main">
-          <div class="pd-hero-label">动作</div>
+          <div class="pd-hero-label">当前动作</div>
           <div class="pd-hero-value">
             <Fact :fact="FACT.ACTION">
               <!-- ★ M5-P8：此处⛔不得绑定 `code` —— 它是 adapter 的 Field 对象，
@@ -146,6 +146,7 @@ defineProps({
 
       <details class="fold mt-3">
         <summary>查看评分与决策依据</summary>
+        <p v-if="decision.publishedActionText" class="state-sub mt-2">发布时动作 · {{ decision.publishedActionText }}</p>
         <hr class="divider" />
 
       <!-- 五维评分（点数，⛔ 不显总分）★ 主位（仅本区持有） -->

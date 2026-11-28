@@ -34,7 +34,7 @@ import {
   adaptGen1, legacyFallback, hasCanonicalContract, cardGen1Field, cardProductionField
 } from './gen1.js';
 import { assess, describe as describeFreshness } from '../domain/freshness.js';
-import { executionSummary } from './execution.js';
+import { adaptCurrentExecution } from './execution.js';
 import { readLifecycle, readBoundaryFields } from '../domain/lifecycle.js';
 import {
   actionLabel, toneForAction, riskLabel, toneForRisk, regimeLabel, toneForRegime,
@@ -229,7 +229,7 @@ function adaptMarket(headline, overview, tq) {
 
 function adaptDecisionSection(cards, headline, gen1) {
   /**
-   * ⚠️ `counts` 是**动作分类计数**（把 `cards[].action` 按类别点数），属 UI 聚合，
+   * ⚠️ `counts` 是**当前动作分类计数**，属 UI 聚合，
    *    ⛔ 不是后端字段、⛔ 不是仓位数字。
    */
   const counts = { total: cards.length, reduce: 0, hold: 0, add: 0, wait: 0, other: 0 };
@@ -238,7 +238,8 @@ function adaptDecisionSection(cards, headline, gen1) {
   let gapKnown = 0;
 
   for (const c of cards) {
-    const code = hasValue(c.action) ? c.action.value : null;
+    const { action, gap } = c.currentExecution;
+    const code = hasValue(action) ? action.value : null;
     if (code === 'TACTICAL_REDUCE' || code === 'STRATEGIC_REDUCE' || code === 'EXIT') counts.reduce += 1;
     else if (code === 'HOLD') counts.hold += 1;
     else if (code === 'ADD' || code === 'BUILD') counts.add += 1;
@@ -248,9 +249,9 @@ function adaptDecisionSection(cards, headline, gen1) {
     const bc = hasValue(c.bindingConstraint) ? c.bindingConstraint.value : null;
     if (bc && bc !== 'none') constraints.add(bc);
 
-    if (hasValue(c.positionGap)) {
+    if (hasValue(gap)) {
       gapKnown += 1;
-      if (Number(c.positionGap.value) > 0) cardsWithGap += 1;
+      if (Number(gap.value) > 0) cardsWithGap += 1;
     }
   }
 
@@ -268,7 +269,7 @@ function adaptDecisionSection(cards, headline, gen1) {
     adjustmentCount: cards.filter((c) => c.display.execution.state === 'adjust').length,
     unconfirmedCount: cards.filter((c) => c.display.execution.state === 'unknown').length,
     /** 需要动作的标的（非 WAIT/HOLD，或存在仓位缺口，或 RED 风险） */
-    attention: Object.freeze(cards.filter((c) => isAttention(c))),
+    attention: Object.freeze(cards.filter((c) => c.display.attention)),
     /** 绑定约束（多标的取并集；`none` 不计入） */
     bindingConstraints: Object.freeze([...constraints]),
     bindingConstraintText: constraints.size ? [...constraints].join(' / ') : '无',
@@ -308,10 +309,6 @@ function attentionOf(actionF, gapF, riskF) {
   if (hasValue(gapF) && Number(gapF.value) > 0) return true;
   if (hasValue(riskF) && String(riskF.value).toUpperCase() === 'RED') return true;
   return false;
-}
-
-function isAttention(c) {
-  return attentionOf(c.action, c.positionGap, c.riskFlag);
 }
 
 /* ==================== 组合仓位 ==================== */
@@ -387,6 +384,7 @@ function adaptCard(c, P0) {
   const ftF = readField(c, 'final_target', P0);
   const gapF = readField(c, 'position_gap', P0);
   const suggestedF = readField(c, 'suggest_position', P0);
+  const current = adaptCurrentExecution(actionF, suggestedF, gapF, c.current_execution, P('cards.current_execution'));
   const minF = readField(c, 'target_min', P0);
   const maxF = readField(c, 'target_max', P0);
   const sectorF = readField(c, 'sector', P0);
@@ -412,6 +410,7 @@ function adaptCard(c, P0) {
     riskOverride: readField(c, 'risk_override', P0),
     currentPosition: curF,
     suggestedPosition: suggestedF,
+    currentExecution: current,
     /** ★ 单位 = 仓位百分比（SPEC 附录 A.1） */
     finalTarget: ftF,
     targetStd: readField(c, 'target_std', P0),
@@ -438,15 +437,15 @@ function adaptCard(c, P0) {
       code: rawTxt(readField(c, 'code', P0)).text,
       detailHref: typeof c.code === 'string' && /^\d{6}$/.test(c.code) ? '#/etf/' + c.code : null,
       name: rawTxt(readField(c, 'name', P0)).text,
-      action: hasValue(actionF) ? actionLabel(actionF.value) : fieldStateText(actionF.state),
-      actionTone: hasValue(actionF) ? toneForAction(actionF.value) : 'muted',
+      action: hasValue(current.action) ? actionLabel(current.action.value) : fieldStateText(current.action.state),
+      actionTone: hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
       /** 是否需关注（与 decision.attention 同判据，见 attentionOf） */
-      attention: attentionOf(actionF, gapF, riskF),
+      attention: attentionOf(current.action, current.gap, riskF),
       current: pct(curF),
-      suggested: pct(suggestedF),
-      execution: executionSummary(actionF, suggestedF, gapF),
+      suggested: pct(current.suggested),
+      execution: current.summary,
       target: pct(ftF),
-      gap: pct(gapF, 1, true),
+      gap: pct(current.gap, 1, true),
       band: (hasValue(minF) && hasValue(maxF))
         ? (formatPercent(minF.value, 1) + ' ~ ' + formatPercent(maxF.value, 1))
         : '数据未提供',

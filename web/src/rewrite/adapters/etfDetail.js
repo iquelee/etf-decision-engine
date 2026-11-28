@@ -33,7 +33,7 @@
 import { provided, missing, unavailable, readField, readBlock, provenance, hasValue } from '../domain/provenance.js';
 import { FIELD_STATE, MISSING_REASON, AUTHORITY, FRESHNESS, GEN1_CHANNEL } from '../domain/enums.js';
 import { adaptDecision } from './decision.js';
-import { executionSummary } from './execution.js';
+import { adaptCurrentExecution } from './execution.js';
 import { adaptGen1, legacyFallback } from './gen1.js';
 import { adaptGen1ForDetail } from './gen1Detail.js';
 import { adaptKline } from './kline.js';
@@ -123,7 +123,7 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
     marketRegime: adaptMarketRegime(options.marketRaw),
 
     /* ---- ① 正式决策（V3 Safety Core · 唯一权威层） ---- */
-    decision: adaptDecisionView(decision),
+    decision: adaptDecisionView(decision, data?.current_execution),
 
     /* ---- ② 实际持仓（⛔ ≠ decision 的建议值） ---- */
     position: adaptPositionView(position),
@@ -314,10 +314,11 @@ function adaptIdentity(basic, snapshot, rt) {
 
 /* ==================== ② 正式决策（V3 Safety Core） ==================== */
 
-function adaptDecisionView(d) {
+function adaptDecisionView(d, currentExecution) {
   // ⚠️ decision 不可用时 `adaptDecision` 只返回 `{available,reason,action}` ⇒ 其余键不存在。
   //    必须返回**同形状的全缺失骨架**（⛔ 不让组件读到 undefined，⛔ 不让适配器抛异常）。
   if (!d || d.available !== true) return emptyDecisionView(d);
+  const current = adaptCurrentExecution(d.action, d.suggestedPosition, d.positionGap, currentExecution, P('current_execution'));
   const chainHidden = d.chain && d.chain.hiddenCount ? chainHiddenSummary(d.chain.hiddenCount, d.chain.total) : '';
   return Object.freeze({
     /**
@@ -335,8 +336,9 @@ function adaptDecisionView(d) {
     /** 决策日（展示） */
     dateText: dateText(d.decisionDate),
 
-    actionText: hasValue(d.action) ? actionLabel(d.action.value) : fieldStateText(d.action.state),
-    actionTone: hasValue(d.action) ? toneForAction(d.action.value) : 'muted',
+    actionText: hasValue(current.action) ? actionLabel(current.action.value) : fieldStateText(current.action.state),
+    actionTone: hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
+    publishedActionText: current.alreadyFlat && hasValue(d.action) ? actionLabel(d.action.value) : null,
 
     /* 目标与仓位（★ 建议口径，单位=百分数） */
     finalTarget: d.finalTarget,
@@ -349,14 +351,14 @@ function adaptDecisionView(d) {
       /** 区间整串（缺失时由 pctText 各自标注，⛔ 不伪造数字） */
       rangeText: `${pctText(d.targetBand.min).text} ~ ${pctText(d.targetBand.max).text}`
     }),
-    /** ⛔ 服务端已算（`max(0, final_target − suggested)`）⇒ 只展示，⛔ 不重算 */
+    /** 保留发布时的缺口，页面展示服务端提供的当前调整量。 */
     gap: d.positionGap,
-    gapText: pctText(d.positionGap, 1, true),
-    execution: executionSummary(d.action, d.suggestedPosition, d.positionGap),
+    gapText: pctText(current.gap, 1, true),
+    execution: current.summary,
     /** 来源标注（⛔ 组件不得硬编码这句话） */
-    gapNote: GAP_SOURCE_NOTE,
+    gapNote: current.alreadyFlat ? '按登记持仓确认' : GAP_SOURCE_NOTE,
     suggestedPosition: d.suggestedPosition,
-    suggestedPositionText: pctText(d.suggestedPosition),
+    suggestedPositionText: pctText(current.suggested),
     maxPosition: d.maxPosition,
     maxPositionText: pctText(d.maxPosition),
 
@@ -429,6 +431,7 @@ function emptyDecisionView(d) {
     action: (d && d.action) || m('final_action'),
     actionText: fieldStateText(((d && d.action) || m('final_action')).state),
     actionTone: 'muted',
+    publishedActionText: null,
 
     finalTarget: m('final_target'),
     finalTargetText: pctText(m('final_target')),
