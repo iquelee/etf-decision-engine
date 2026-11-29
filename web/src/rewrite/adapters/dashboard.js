@@ -34,7 +34,8 @@ import {
   adaptGen1, legacyFallback, hasCanonicalContract, cardGen1Field, cardProductionField
 } from './gen1.js';
 import { assess, describe as describeFreshness } from '../domain/freshness.js';
-import { adaptCurrentExecution, currentOverAllocation } from './execution.js';
+import { adaptCurrentExecution, actualPositionText, currentOverAllocation, executionPositionText } from './execution.js';
+import { adaptProduction } from './production.js';
 import { readLifecycle, readBoundaryFields } from '../domain/lifecycle.js';
 import {
   actionLabel, toneForAction, riskLabel, toneForRisk, regimeLabel, toneForRegime,
@@ -48,7 +49,7 @@ import {
 import { opportunityLevel, CHAIN_COLLAPSE_AFTER } from '../domain/thresholds.js';
 import { formatPercent, formatDate, formatDateTime, formatRatio, formatProbability, formatAmount } from '../domain/format.js';
 /** ★ 展示映射统一实现在 domain/display.js（M4 起 M3/M4 共用；⛔ 不得再在 adapter 内私有实现） */
-import { disp, dispTri, pctText, scoreText, dateText, dateTimeText, rawText } from '../domain/display.js';
+import { disp, dispTri, pctText, scoreText, dateText, dateTimeText, rawText, withMissingText } from '../domain/display.js';
 import { accountStatusText } from '../../utils/format.js';
 
 const SRC = 'api:/api/dashboard';
@@ -79,7 +80,9 @@ export function adaptDashboard(data, runtimeStatus = null, meta = {}) {
   const tq = empty ? null : data.three_questions;
   const retrievedAt = meta && meta.retrievedAt ? meta.retrievedAt : null;
 
-  const headline = adaptHeadline(overview, tq);
+  const production = adaptProduction(data);
+  const hasFormalBatch = !empty && (!Object.hasOwn(data, 'authority') || production !== null);
+  const headline = adaptHeadline(hasFormalBatch ? overview : null, hasFormalBatch ? tq : null);
   const cardsField = adaptCards(empty ? null : data.cards);
   const cards = hasValue(cardsField) ? cardsField.value : [];
   const gen1 = adaptGen1Section(data, runtimeStatus);
@@ -97,13 +100,15 @@ export function adaptDashboard(data, runtimeStatus = null, meta = {}) {
     headline,
 
     /* ---- 第一主区：市场环境 ---- */
-    market: adaptMarket(headline, overview, tq),
+    market: adaptMarket(headline, overview, hasFormalBatch ? tq : null, !!production),
+    production,
+    formalUnavailable: !hasFormalBatch,
 
     /* ---- 第一主区：正式决策 / 风险 ---- */
     decision: adaptDecisionSection(cards, headline, gen1),
 
     /* ---- 组合仓位 / 账户（金额默认遮罩由 UI 负责）---- */
-    portfolio: adaptPortfolio(overview),
+    portfolio: adaptPortfolio(overview, cards),
     account: adaptAccount(overview),
 
     /* ---- 第三主区：标的 ---- */
@@ -187,7 +192,16 @@ function adaptHeadline(overview, tq) {
 
 /* ==================== 市场环境 ==================== */
 
-function adaptMarket(headline, overview, tq) {
+function marketSelection(field, raw, verified, emptyLabel) {
+  const display = disp(field, (item) => item?.name || item?.code || '');
+  if (verified && raw === null) return { ...display, text: emptyLabel, missing: false, reason: null, reasonText: '' };
+  if (!display.text || (!display.missing && typeof field.value !== 'object')) {
+    return { ...display, text: '暂无法确认', missing: true };
+  }
+  return withMissingText(display, '暂无法确认');
+}
+
+function adaptMarket(headline, overview, tq, verified) {
   const regime = headline.marketRegime;
   const regimeCode = hasValue(regime) ? regime.value : null;
   const risk = headline.risk;
@@ -214,10 +228,10 @@ function adaptMarket(headline, overview, tq) {
     riskTone: hasValue(risk) ? toneForRisk(risk.value) : 'muted',
 
     mostWorth: headline.mostWorth,
-    mostWorthText: rawTxt(headline.mostWorth),
+    mostWorthText: marketSelection(headline.mostWorth, tq?.most_worth, verified, '暂无关注标的'),
 
     mostDefend: mdBlock,
-    mostDefendLabel: mdValue ? (mdValue.name || mdValue.code || '') : fieldStateText(mdBlock.state),
+    mostDefendLabel: marketSelection(mdBlock, tq?.most_defend, verified, '暂无已确认的防守标的').text,
     mostDefendCode: mdValue ? (mdValue.code || '') : '',
 
     /** 组合是否超配（历史字段；线上 `overview` 无此键 ⇒ 显式 MISSING，⛔ 不虚构） */
@@ -313,9 +327,15 @@ function attentionOf(actionF, gapF, riskF) {
 
 /* ==================== 组合仓位 ==================== */
 
-function adaptPortfolio(o) {
+function adaptPortfolio(o, cards) {
   const P0 = P('overview');
+  const positionUnknownCount = cards.filter((c) => !hasValue(c.currentPosition)).length;
+  const positionComplete = cards.length > 0 && positionUnknownCount === 0;
+  const hasKnownPosition = cards.length > positionUnknownCount;
   return Object.freeze({
+    positionUnknownCount,
+    positionComplete,
+    hasKnownPosition,
     /** 现金比例（百分比） */
     cashRatio: pct(readField(o, 'cash_ratio', P0)),
     techPosition: pct(readField(o, 'tech_position', P0)),
@@ -441,18 +461,18 @@ function adaptCard(c, P0) {
       actionTone: hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
       /** 是否需关注（与 decision.attention 同判据，见 attentionOf） */
       attention: attentionOf(current.action, current.gap, riskF),
-      current: pct(curF),
-      suggested: pct(current.suggested),
+      current: actualPositionText(curF),
+      suggested: executionPositionText(current.suggested, current),
       execution: current.summary,
       target: pct(ftF),
-      gap: pct(current.gap, 1, true),
+      gap: executionPositionText(current.gap, current, true),
       band: (hasValue(minF) && hasValue(maxF))
         ? (formatPercent(minF.value, 1) + ' ~ ' + formatPercent(maxF.value, 1))
         : '数据未提供',
       overAlloc: currentOverAllocation(current, hasValue(overF) ? overAllocLabel(overF.value) : fieldStateText(overF.state)),
       risk: hasValue(riskF) ? riskLabel(riskF.value) : fieldStateText(riskF.state),
       riskTone: hasValue(riskF) ? toneForRisk(riskF.value) : 'muted',
-      opportunity: hasValue(gradeF) ? (gradeF.value + ' · ' + score(scoreF).text + ' 分') : '数据未提供',
+      opportunity: [hasValue(gradeF) ? gradeF.value : '', hasValue(scoreF) ? score(scoreF).text + ' 分' : ''].filter(Boolean).join(' · ') || '暂无机会评级',
       opportunityTone: level.tone,
       stageText: hasValue(stageTextF) ? String(stageTextF.value) : fieldStateText(stageTextF.state),
       trendStageText: hasValue(stageCodeF) ? ('阶段 ' + stageCodeF.value) : fieldStateText(stageCodeF.state),

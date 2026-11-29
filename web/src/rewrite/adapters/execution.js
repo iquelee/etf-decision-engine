@@ -1,7 +1,13 @@
 import { hasValue, readField } from '../domain/provenance.js';
 import { formatPercent } from '../domain/format.js';
+import { pctText, withMissingText } from '../domain/display.js';
 
 const ACTIONS = new Set(['BUILD', 'ADD', 'HOLD', 'WAIT', 'TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT']);
+const PENDING_LABEL = {
+  POSITION_CHANGED: '待重新评估',
+  POSITION_UNCONFIRMED: '待核对持仓',
+  POSITION_SPLIT_UNCONFIRMED: '待核对分仓'
+};
 const PENDING_REASON = {
   POSITION_CHANGED: '持仓已变化，待重新评估',
   POSITION_UNCONFIRMED: '仓位资料待核对',
@@ -40,6 +46,15 @@ export function adaptCurrentExecution(action, suggested, gap, current, prov) {
     };
   }
   return { action, suggested, gap, reason: null, summary: executionSummary(action, suggested, gap) };
+}
+
+export function executionPositionText(field, execution, signed = false) {
+  return withMissingText(pctText(field, 1, signed),
+    PENDING_LABEL[execution.reason] || '待确认', execution.summary.text);
+}
+
+export function actualPositionText(field) {
+  return withMissingText(pctText(field), '待核对', '当前持仓资料不足，请核对登记记录。');
 }
 
 export function currentOverAllocation(execution, publishedLabel) {

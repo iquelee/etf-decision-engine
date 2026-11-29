@@ -69,7 +69,7 @@ t.ok('市场环境：枚举优先（defensive → 防守），risk 走 overall_r
   assert.equal(vm.market.riskLabel, '正常');
   assert.equal(vm.market.riskTone, 'good');
   assert.equal(vm.market.mostDefendLabel, '中韩半导体ETF(QDII)');
-  assert.equal(vm.market.mostWorthText.text, '字段缺失', '线上 most_worth = null ⇒ NULL_IN_CONTRACT');
+  assert.equal(vm.market.mostWorthText.text, '暂无法确认', '旧响应没有正式批次证据，不能把 null 当成已确定无标的');
   assert.equal(vm.market.mostWorthText.reason, MISSING_REASON.NULL_IN_CONTRACT);
 });
 

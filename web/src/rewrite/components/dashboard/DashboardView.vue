@@ -77,6 +77,7 @@ const props = defineProps({
         :market="state.vm.market"
         :decision="state.vm.decision"
         :portfolio="state.vm.portfolio"
+        :formal-unavailable="state.vm.formalUnavailable"
       />
 
       <!-- 第三主区：标的 -->
@@ -90,7 +91,7 @@ const props = defineProps({
         :as-of="state.vm.asOf"
         :freshness="state.vm.freshness"
         :provenance="state.vm.provenance"
-        :lifecycle="state.vm.lifecycle"
+        :production="state.vm.production"
       />
     </template>
   </div>

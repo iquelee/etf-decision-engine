@@ -33,7 +33,7 @@
 import { provided, missing, unavailable, readField, readBlock, provenance, hasValue } from '../domain/provenance.js';
 import { FIELD_STATE, MISSING_REASON, AUTHORITY, FRESHNESS, GEN1_CHANNEL } from '../domain/enums.js';
 import { adaptDecision } from './decision.js';
-import { adaptCurrentExecution, currentOverAllocation } from './execution.js';
+import { adaptCurrentExecution, actualPositionText, currentOverAllocation, executionPositionText } from './execution.js';
 import { adaptGen1, legacyFallback } from './gen1.js';
 import { adaptGen1ForDetail } from './gen1Detail.js';
 import { adaptKline } from './kline.js';
@@ -44,7 +44,7 @@ import { adaptIntelligence } from './intelligence.js';
 import { adaptDecisionHistory } from './decisionHistory.js';
 import { assess, describe, isSeverelyStale, staleDays } from '../domain/freshness.js';
 import {
-  pctText, ratioText, scoreText, priceText, countText, dateText, dateTimeText, rawText, factorText
+  pctText, ratioText, scoreText, priceText, countText, dateText, dateTimeText, rawText, factorText, withMissingText
 } from '../domain/display.js';
 import {
   actionLabel, toneForAction, riskLabel, toneForRisk, normalizeRisk, stateLabel, sectorLabel,
@@ -353,12 +353,12 @@ function adaptDecisionView(d, currentExecution) {
     }),
     /** 保留发布时的缺口，页面展示服务端提供的当前调整量。 */
     gap: d.positionGap,
-    gapText: pctText(current.gap, 1, true),
+    gapText: executionPositionText(current.gap, current, true),
     execution: current.summary,
     /** 来源标注（⛔ 组件不得硬编码这句话） */
     gapNote: current.reason === 'ALREADY_FLAT' ? '按登记持仓确认' : current.reason ? current.summary.text : GAP_SOURCE_NOTE,
     suggestedPosition: d.suggestedPosition,
-    suggestedPositionText: pctText(current.suggested),
+    suggestedPositionText: executionPositionText(current.suggested, current),
     maxPosition: d.maxPosition,
     maxPositionText: pctText(d.maxPosition),
 
@@ -501,6 +501,7 @@ function emptyDecisionView(d) {
 /* ==================== ③ 实际持仓（≠ 建议） ==================== */
 
 function adaptPositionView(p) {
+  const flat = p.currentPosition.value === 0 && p.shares.value === 0;
   return Object.freeze({
     /**
      * ★★ 先**原样展开 M2 的字段**（⛔ 零回归）：`currentPosition` / `band` / `maxPosition` /
@@ -517,7 +518,7 @@ function adaptPositionView(p) {
 
     available: p.available,
     currentPosition: p.currentPosition,
-    currentPositionText: pctText(p.currentPosition),
+    currentPositionText: actualPositionText(p.currentPosition),
 
     /** 配置的标准目标带（⛔ ≠ decision.targetBand） */
     configBand: Object.freeze({
@@ -537,15 +538,16 @@ function adaptPositionView(p) {
 
     /** ★ 实际核心/交易（⛔ 与 decision 的建议值区分显示） */
     realCore: p.corePosition,
-    realCoreText: pctText(p.corePosition),
+    realCoreText: withMissingText(pctText(p.corePosition), '待核对'),
     realTrade: p.tradePosition,
-    realTradeText: pctText(p.tradePosition),
+    realTradeText: withMissingText(pctText(p.tradePosition), '待核对'),
     splitUnconfirmed: p.splitUnconfirmed,
 
     shares: p.shares,
-    sharesText: countText(p.shares),
+    sharesText: withMissingText(countText(p.shares), '待核对'),
     avgCost: p.avgCost,
-    avgCostText: priceText(p.avgCost),
+    avgCostText: withMissingText(priceText(p.avgCost), flat ? '空仓' : '暂无成本记录',
+      flat ? '当前没有持仓成本。' : '尚无可核实的持仓成本。'),
     grade: p.grade,
     updatedAt: p.updatedAt,
     updatedAtText: dateTimeText(p.updatedAt)
@@ -734,7 +736,7 @@ function adaptStructure(s) {
       sidewayDays: readField(s, 'sideway_days', P('snapshot.sideway_days')),
       sidewayDaysText: scoreText(readField(s, 'sideway_days', P('snapshot.sideway_days'))),
       sidewayRange: readField(s, 'sideway_range', P('snapshot.sideway_range')),
-      sidewayRangeText: pctText(readField(s, 'sideway_range', P('snapshot.sideway_range'))),
+      sidewayRangeText: withMissingText(pctText(readField(s, 'sideway_range', P('snapshot.sideway_range'))), '暂无振幅'),
       ma20Slope: readField(s, 'ma20_slope', P('snapshot.ma20_slope')),
       ma20SlopeText: pctText(readField(s, 'ma20_slope', P('snapshot.ma20_slope')), 2, true),
       score: readField(s, 'consolidation_score', P('snapshot.consolidation_score')),

@@ -35,24 +35,20 @@ defineProps({
     <SectionHeader
       eyebrow="防守雷达"
       title="防守状态与风险"
-      :subtitle="defense.readonlyNote"
     >
-      <template #actions>
+      <template v-if="defense.available" #actions>
         <ToneBadge
-          :text="defense.available ? defense.levelLabel : '数据未提供'"
+          :text="defense.levelLabel"
           :tone="defense.available ? defense.levelTone : 'muted'"
           dot
         />
       </template>
     </SectionHeader>
 
-    <p class="state-sub mb-3">{{ defense.scopeNote }}</p>
-
     <!-- 防守不可用：⛔ 不显示 0 分 / ⛔ 不显示 1.00 -->
     <div v-if="!defense.available" class="banner mb-3">
       <div class="banner-text">
-        防守<b>数据未提供</b>（后端未下发防守族）。
-        ⛔ 本页<b>不会</b>按周线状态或放量字段自行推算防守等级。
+        当前暂无防守评估。
       </div>
     </div>
 
@@ -64,7 +60,6 @@ defineProps({
           <div class="def-hero-value">
             <Fact :fact="FACT.DEFENSE_STATE">
               <span class="def-level" :class="'text-tone-' + defense.levelTone">{{ defense.levelLabel }}</span>
-              <span class="def-level-raw">level = {{ defense.levelNumber === null ? '—' : defense.levelNumber }}</span>
             </Fact>
           </div>
           <div class="def-hero-note">原因：{{ defense.reasonText }}</div>

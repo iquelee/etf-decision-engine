@@ -46,7 +46,10 @@ export const ADMIN_HOME = '/admin/production';
 
 const FrontLayout = () => import('./layouts/FrontLayout.vue');
 const AdminLayout = () => import('./layouts/AdminLayout.vue');
-const CoreOperationEntry = () => import('./views/admin/CoreOperationEntry.vue');
+
+export function legacyAdminFormHref(route) {
+  return route.meta.legacyForm ? './legacy.html#' + route.fullPath : null;
+}
 
 /** 旧 URL 兼容跳转（SPEC §11.5）：⛔ 这些是 redirect，不是业务页 */
 export const LEGACY_REDIRECTS = Object.freeze([
@@ -99,11 +102,11 @@ export const routes = [
       { path: 'gen2', redirect: '/admin/production' },
       { path: 'production', name: 'AdminProduction', component: () => import('./views/admin/ProductionState.vue'), meta: { title: 'V3 Core 生产状态', zone: 'admin' } },
       { path: 'data', name: 'AdminData', component: () => import('./views/admin/DataManage.vue'), meta: { title: '数据源与抓取', zone: 'admin' } },
-      { path: 'fundamental', name: 'AdminFundamental', component: CoreOperationEntry, meta: { title: '基本面录入', zone: 'admin' } },
-      { path: 'param', name: 'AdminParam', component: CoreOperationEntry, meta: { title: '参数配置', zone: 'admin' } },
-      { path: 'risk', name: 'AdminRisk', component: CoreOperationEntry, meta: { title: '风险事件', zone: 'admin' } },
-      { path: 'trade', name: 'AdminTrade', component: CoreOperationEntry, meta: { title: '操作记录与账户估值', zone: 'admin' } },
-      { path: 'password', name: 'AdminPassword', component: CoreOperationEntry, meta: { title: '修改密码', zone: 'admin' } }
+      { path: 'fundamental', name: 'AdminFundamental', meta: { title: '基本面录入', zone: 'admin', legacyForm: true } },
+      { path: 'param', name: 'AdminParam', meta: { title: '参数配置', zone: 'admin', legacyForm: true } },
+      { path: 'risk', name: 'AdminRisk', meta: { title: '风险事件', zone: 'admin', legacyForm: true } },
+      { path: 'trade', name: 'AdminTrade', meta: { title: '操作记录与账户估值', zone: 'admin', legacyForm: true } },
+      { path: 'password', name: 'AdminPassword', meta: { title: '修改密码', zone: 'admin', legacyForm: true } }
     ]
   },
 

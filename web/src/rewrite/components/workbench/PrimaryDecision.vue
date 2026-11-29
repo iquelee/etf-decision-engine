@@ -53,15 +53,12 @@ defineProps({
       title="本次仓位建议"
       :subtitle="boundaries.safetyCoreIdentity"
     >
-      <template #actions>
-        <ToneBadge text="最终权威" tone="accent" small />
-      </template>
     </SectionHeader>
 
     <!-- 决策不可用：整块显式缺失（⛔ 不显示 0 / —） -->
     <div v-if="!decision.available" class="banner mb-3">
       <div class="banner-text">
-        正式决策<b>数据未提供</b>（decision 块缺失）。本页不会用历史值或其它接口推算本次决策。
+        当前暂无可用的正式决策。
       </div>
     </div>
 

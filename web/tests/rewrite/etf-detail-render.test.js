@@ -263,9 +263,10 @@ try {
     }
   });
 
-  await ok('F 缺失清单：数据质量区渲染 missingItems', async () => {
+  await ok('F 数据诊断默认折叠，正常页面显示具体的行情状态', async () => {
     const html = await renderVm(VM(LIVE()));
-    assert.ok(html.includes('显式缺失 / 未提供'));
+    assert.match(html, /<details class="fold mt-3"><summary>查看数据来源与诊断<\/summary>/);
+    assert.match(html, /暂无溢价行情/);
     assert.ok(html.includes('风险 · 溢价率'), '溢价率恒 null 应出现在缺失清单');
     assert.ok(html.includes('后端下发了该字段但值为 null'), '必须给出缺失原因');
   });
@@ -296,10 +297,9 @@ try {
 
   await ok('G 数据质量：各域新鲜度并列且独立渲染', async () => {
     const html = await renderVm(VM(LIVE()));
-    assert.ok(html.includes('决策（decision）'));
-    assert.ok(html.includes('K 线（kline）'));
-    assert.ok(html.includes('快照（snapshot）'));
-    assert.ok(html.includes('基本面（fundamental）'));
+    for (const label of ['决策', 'K 线', '快照', '基本面']) {
+      assert.match(html, new RegExp('class="kv-k">' + label + '</span>'));
+    }
     // K 线过期天数量化
     assert.ok(/滞后 \d+ 天/.test(html), '应渲染 K 线滞后天数');
   });
@@ -350,7 +350,7 @@ try {
     const html = await renderVm(VM(LIVE()));
     assert.ok(html.includes('防守雷达'));
     assert.ok(html.includes('轻度防守'), '等级中文（由 domain 映射，⛔ 前端不分档）');
-    assert.ok(html.includes('level = 1'), '必须展示后端原始档位数字');
+    assert.doesNotMatch(html, /level = 1/, '主界面只展示档位含义');
     assert.ok(html.includes('趋势破坏'), '后端原因');
     assert.ok(html.includes('分数 0~100'), '分数量纲说明');
     assert.ok(html.includes('乘性系数 0.50 ~ 1.00'), '系数量纲说明');

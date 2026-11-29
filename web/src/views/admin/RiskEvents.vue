@@ -43,7 +43,8 @@ function riskFlagLabel(flag) {
 function riskFlagTone(flag) {
   if (flag === 'RED') return 'bad';
   if (flag === 'YELLOW') return 'warn';
-  return 'good';
+  if (flag === 'GREEN' || flag === 'NORMAL') return 'good';
+  return '';
 }
 
 async function load() {
@@ -51,10 +52,12 @@ async function load() {
   error.value = '';
   try {
     const res = await adminApi.riskList();
-    events.value = res.list || [];
+    if (!Array.isArray(res?.list)) throw new Error('风险事件返回异常。');
+    events.value = res.list;
     publication.value = res.publication ?? null;
     publishedRisk.value = res.published_risk ?? [];
   } catch (e) {
+    events.value = [];
     publication.value = null;
     publishedRisk.value = [];
     error.value = e.message || String(e);
@@ -138,7 +141,7 @@ onMounted(() => { load(); loadEtfs(); });
           <li v-for="risk in publishedRisk" :key="risk.code">
             {{ etfName(risk.code, etfs) }}
             <span class="badge" :class="riskFlagTone(usesCircuitBreaker(risk) ? 'RED' : risk.risk_flag)">
-              {{ usesCircuitBreaker(risk) ? '风险熔断' : risk.risk_flag ? riskFlagLabel(risk.risk_flag) : '未提供' }}
+              {{ usesCircuitBreaker(risk) ? '风险熔断' : risk.risk_flag ? riskFlagLabel(risk.risk_flag) : '待核对' }}
             </span>
           </li>
         </ul>
@@ -223,7 +226,7 @@ onMounted(() => { load(); loadEtfs(); });
           </tr>
         </tbody>
       </table>
-      <div v-else class="empty">暂无风险事件</div>
+      <div v-else class="empty">{{ error ? '暂无法确认风险事件记录。' : '暂无风险事件记录。' }}</div>
     </div>
   </div>
 </template>

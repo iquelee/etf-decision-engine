@@ -6,7 +6,7 @@
  * 路由**数据**在 ./routes.js（纯数据，可被 Node 测试直接 import）。
  */
 import { createRouter, createWebHashHistory } from 'vue-router';
-import { routes, ADMIN_HOME } from './routes.js';
+import { routes, ADMIN_HOME, legacyAdminFormHref } from './routes.js';
 import { isAuthed, installUnauthorizedRedirect } from './compose/useSession.js';
 
 const router = createRouter({
@@ -32,7 +32,14 @@ router.beforeEach((to) => {
   return true;
 });
 
-router.afterEach((to) => {
+router.afterEach((to, _from, failure) => {
+  if (failure) return;
+  // Finish the hash navigation before replacing the document.
+  const formHref = legacyAdminFormHref(to);
+  if (formHref) {
+    window.location.replace(formHref);
+    return;
+  }
   const t = (to.meta && to.meta.title) || '决策系统';
   document.title = `${t} · ETF 仓位决策`;
 });

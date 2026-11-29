@@ -44,8 +44,8 @@ const trades = computed(() => (data.value?.trades || []).filter((row) => !filter
             </select>
           </label>
         </div>
-        <p v-if="!data.decisionsAvailable" class="state-sub">历史决策数据未提供。</p>
-        <p v-else-if="!decisions.length" class="state-sub">当前条件下暂无决策记录。</p>
+        <p v-if="!data.decisionsAvailable" class="state-sub">暂无法确认该范围的历史决策。</p>
+        <p v-else-if="!decisions.length" class="state-sub">{{ data.incomplete ? '当前条件下暂无已核验的决策记录。' : '当前条件下暂无决策记录。' }}</p>
         <div v-else class="core-table">
           <table class="tbl">
             <thead><tr><th>决策日</th><th>标的</th><th>正式动作</th><th>记录仓位</th><th>建议执行</th><th>策略目标</th></tr></thead>
@@ -62,7 +62,7 @@ const trades = computed(() => (data.value?.trades || []).filter((row) => !filter
 
     <section v-if="phase === 'ready'" class="section">
       <SectionHeader title="登记操作" />
-      <p v-if="!data.tradesAvailable" class="state-sub">登记操作数据未提供。</p>
+      <p v-if="!data.tradesAvailable" class="state-sub">暂无法确认登记操作。</p>
       <p v-else-if="!trades.length" class="state-sub">当前日期和标的范围内暂无登记操作。</p>
       <div v-else class="core-table">
         <table class="tbl">

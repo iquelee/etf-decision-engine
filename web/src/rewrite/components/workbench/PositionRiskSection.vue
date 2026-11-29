@@ -37,18 +37,14 @@ defineProps({
   <section class="section prio-position">
     <SectionHeader
       eyebrow="仓位与风险"
-      title="实际 / 建议 / 目标（三个不同轴）"
-      subtitle="本区刻意分区显示：同名数字在 decision 与 position 两块中语义不同，⛔ 不得合并。"
+      title="持仓、建议与配置"
     />
-
-    <p class="state-sub mb-3">{{ boundaries.positionRiskScopeNote }}</p>
 
     <div class="pos-grid">
       <!-- ① 实际持仓（position 块） -->
       <div class="pos-card">
         <div class="pos-card-head">
           <span class="pos-card-kind">{{ position.kindLabel }}</span>
-          <span class="pos-card-src">position 块</span>
         </div>
         <div class="pos-card-note">{{ position.kindNote }}</div>
         <div class="pos-card-main">
@@ -63,14 +59,14 @@ defineProps({
           <div class="kv"><span class="kv-k">份额</span><span class="kv-v"><FieldValue :d="position.sharesText" /></span></div>
           <div class="kv"><span class="kv-k">成本价</span><span class="kv-v"><FieldValue :d="position.avgCostText" /></span></div>
         </div>
-        <p v-if="position.splitUnconfirmed" class="state-sub mt-2">核心仓与交易仓待核对</p>
+        <p v-if="position.currentPositionText.missing" class="state-sub mt-2">请在后台「操作记录与账户估值」核对登记份额。</p>
+        <p v-else-if="position.splitUnconfirmed" class="state-sub mt-2">核心仓与交易仓待核对。</p>
       </div>
 
       <!-- ② 本次建议与目标（decision 块）★ 仓位缺口的主位在本卡 -->
       <div class="pos-card">
         <div class="pos-card-head">
           <span class="pos-card-kind">{{ boundaries.positionKinds.suggested }}</span>
-          <span class="pos-card-src">decision 块</span>
         </div>
         <div class="pos-card-note">{{ boundaries.positionKindNotes.suggested }}</div>
         <div class="pos-card-main">
@@ -98,7 +94,7 @@ defineProps({
             <span class="kv-v">
               <Fact :fact="FACT.POSITION_GAP">
                 {{ decision.gapText.text }}
-                <span class="text-11" style="color:var(--c-text-3)"> · {{ decision.gapNote }}</span>
+                <span v-if="!decision.gapText.missing" class="text-11" style="color:var(--c-text-3)"> · {{ decision.gapNote }}</span>
               </Fact>
             </span>
           </div>
@@ -109,7 +105,6 @@ defineProps({
       <div class="pos-card">
         <div class="pos-card-head">
           <span class="pos-card-kind">{{ position.configBand.kindLabel }}</span>
-          <span class="pos-card-src">position / basic 块</span>
         </div>
         <div class="pos-card-note">{{ position.configBand.kindNote }}</div>
         <div class="pos-card-main">

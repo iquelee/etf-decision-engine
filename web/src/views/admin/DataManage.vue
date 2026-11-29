@@ -30,8 +30,10 @@ async function load() {
   error.value = '';
   try {
     const res = await adminApi.fetchLog();
-    logs.value = coreFetchLogRows(res.list) || [];
+    if (!Array.isArray(res?.list)) throw new Error('抓取日志返回异常。');
+    logs.value = coreFetchLogRows(res.list);
   } catch (e) {
+    logs.value = [];
     error.value = e.message || String(e);
   } finally {
     loading.value = false;
@@ -143,14 +145,14 @@ onMounted(load);
             <td>{{ formatDateTime(l.fetch_time) }}</td>
             <td>{{ l.source }}</td>
             <td><span class="badge" :class="logTone(l.status)">{{ logStatusLabel(l.status) }}</span></td>
-            <td>{{ l.item_count }}</td>
+            <td>{{ l.item_count ?? '未记录' }}</td>
             <td>{{ l.task_name || '—' }}</td>
-            <td>{{ l.duration_ms || '—' }}</td>
+            <td>{{ l.duration_ms ?? '未记录' }}</td>
             <td class="text-small text-2">{{ l.error || '—' }}</td>
           </tr>
         </tbody>
       </table>
-      <div v-else class="empty">暂无抓取日志</div>
+      <div v-else class="empty">{{ error ? '暂无法确认抓取日志。' : '暂无抓取日志。' }}</div>
     </div>
   </div>
 </template>

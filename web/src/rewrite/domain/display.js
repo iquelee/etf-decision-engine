@@ -42,6 +42,11 @@ export function disp(field, formatter) {
   return { field, text, missing: false, reason: null, reasonText: '' };
 }
 
+/** Give an unavailable value a label appropriate to its business context. */
+export function withMissingText(display, text, reasonText = display.reasonText) {
+  return display.missing ? { ...display, text, reasonText } : display;
+}
+
 /**
  * 三态布尔（true / false / **null**）—— ⛔ 不得把 null 压成 false。
  * 依据：`system_runtime.gen2.production_write` 线上实测为 `null`。

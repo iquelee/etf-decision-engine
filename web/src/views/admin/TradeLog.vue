@@ -8,6 +8,7 @@ const loading = ref(true);
 const error = ref('');
 const trades = ref([]);
 const etfs = ref([]);
+const etfListFailed = ref(false);
 
 const filter = ref({ code: '', action: '' });
 const showModal = ref(false);
@@ -17,6 +18,7 @@ const overridePosition = ref(false);
 
 const account = ref(null);
 const accountLoading = ref(true);
+const accountReadFailed = ref(false);
 const accountRows = [
   { label: '总资产', key: 'total_asset' },
   { label: '现金余额', key: 'cash_balance' },
@@ -35,8 +37,10 @@ async function load() {
   error.value = '';
   try {
     const res = await adminApi.tradeList();
-    trades.value = res.list || [];
+    if (!Array.isArray(res?.list)) throw new Error('操作记录返回异常。');
+    trades.value = res.list;
   } catch (e) {
+    trades.value = [];
     error.value = e.message || String(e);
   } finally {
     loading.value = false;
@@ -44,19 +48,25 @@ async function load() {
 }
 
 async function loadEtfs() {
+  etfListFailed.value = false;
   try {
     const res = await api.etfList();
-    etfs.value = res.list || [];
-  } catch (e) { /* 忽略 */ }
+    if (!Array.isArray(res?.list)) throw new Error('标的列表返回异常。');
+    etfs.value = res.list;
+  } catch (e) {
+    etfListFailed.value = true;
+  }
 }
 
 async function loadAccount() {
   accountLoading.value = true;
+  accountReadFailed.value = false;
   try {
     const d = await api.dashboard();
     account.value = d?.overview ?? null;
   } catch (e) {
     account.value = null;
+    accountReadFailed.value = true;
   } finally {
     accountLoading.value = false;
   }
@@ -147,12 +157,13 @@ onMounted(() => { load(); loadEtfs(); loadAccount(); });
     <div class="card">
       <div class="card-title">账户估值</div>
       <div v-if="accountLoading" class="muted">加载中…</div>
-      <div v-else-if="!account" class="muted">账户数据暂不可用。</div>
+      <div v-else-if="accountReadFailed" class="muted" role="status"><span>账户估值读取失败。</span> <button class="btn" @click="loadAccount">重试</button></div>
+      <div v-else-if="!account" class="muted">账户估值暂无法确认。</div>
       <div v-else>
         <dl class="grid-2 mb-8">
           <div v-for="{ label, key } in accountRows" :key="key">
             <dt class="field-label">{{ label }}（元）</dt>
-            <dd>{{ formatNumber(account[key]) }}</dd>
+            <dd>{{ account[key] == null ? '暂无法估算' : formatNumber(account[key]) }}</dd>
           </div>
         </dl>
         <p v-if="accountStatusText(account.account_status)" class="muted">{{ accountStatusText(account.account_status) }}</p>
@@ -162,9 +173,10 @@ onMounted(() => { load(); loadEtfs(); loadAccount(); });
     <div class="card">
       <div class="card-title flex-between">
         操作记录
-        <button class="btn primary" @click="openCreate">新增操作</button>
+        <button class="btn primary" :disabled="!etfs.length" @click="openCreate">新增操作</button>
       </div>
 
+      <p v-if="etfListFailed" class="text-small text-2" role="status">标的列表读取失败。 <button class="btn" @click="loadEtfs">重试</button></p>
       <div class="filter-bar flex gap-8 mb-8">
         <select v-model="filter.code" class="select" style="width:220px">
           <option value="">全部 ETF</option>
@@ -198,7 +210,7 @@ onMounted(() => { load(); loadEtfs(); loadAccount(); });
           </tr>
         </tbody>
       </table>
-      <div v-else class="empty">暂无操作记录</div>
+      <div v-else class="empty">{{ error ? '暂无法确认操作记录。' : '当前条件下暂无操作记录。' }}</div>
     </div>
 
     <!-- 弹窗 -->

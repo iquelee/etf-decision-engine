@@ -35,9 +35,11 @@ async function load() {
   error.value = '';
   try {
     const res = await adminApi.params();
-    list.value = (res.list || []).filter((item) => !/^(?:ml_|gen[12](?:_|$))/i.test(item.key || ''));
+    if (!Array.isArray(res?.list)) throw new Error('参数列表返回异常。');
+    list.value = res.list.filter((item) => !/^(?:ml_|gen[12](?:_|$))/i.test(item.key || ''));
     return res.publication ?? null;
   } catch (e) {
+    list.value = [];
     error.value = e.message || String(e);
   } finally {
     loading.value = false;
@@ -157,7 +159,7 @@ onMounted(load);
           </tr>
         </tbody>
       </table>
-      <div v-else class="empty">暂无参数</div>
+      <div v-else class="empty">{{ error ? '暂无法确认参数记录。' : '暂无参数。' }}</div>
     </div>
   </div>
 </template>

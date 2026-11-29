@@ -19,12 +19,12 @@ import ActionBadge from '../domain/ActionBadge.vue';
 import RiskBadge from '../domain/RiskBadge.vue';
 import ToneBadge from '../domain/ToneBadge.vue';
 import FieldValue from '../domain/FieldValue.vue';
-import ProvenanceLine from '../domain/ProvenanceLine.vue';
 
 const props = defineProps({
   market: { type: Object, required: true },
   decision: { type: Object, required: true },
-  portfolio: { type: Object, required: true }
+  portfolio: { type: Object, required: true },
+  formalUnavailable: { type: Boolean, default: false }
 });
 
 /** 金额遮罩：**默认隐藏**（owner 既定隐私默认），仅本页会话内可显隐。 */
@@ -56,19 +56,19 @@ const dist = computed(() => ([
         eyebrow="正式决策 · V3 Safety Core"
         title="本次仓位建议"
       >
-        <template #actions>
+        <template v-if="!formalUnavailable" #actions>
           <RiskBadge :text="'风险 · ' + decision.riskLabel" :tone="decision.riskTone" />
         </template>
       </SectionHeader>
 
+      <p v-if="formalUnavailable" role="status" class="state-sub">当前正式决策暂无法确认。</p>
       <!-- 动作分布（⛔ 计数，不是仓位数字） -->
-      <div class="dist">
+      <div v-if="!formalUnavailable" class="dist">
         <ToneBadge v-for="d in dist" :key="d.k" :text="d.k + ' ' + d.v" tone="outline" small />
-        <ToneBadge v-if="decision.counts.other" :text="'其它 ' + decision.counts.other" tone="outline" small />
       </div>
 
       <!-- 需要动作的标的 -->
-      <div class="mt-3">
+      <div v-if="!formalUnavailable" class="mt-3">
         <div class="section-title mb-2">
           {{ decision.adjustmentCount ? decision.adjustmentCount + ' 只标的建议调整' : '暂无已确认的调整建议' }}
           <span v-if="decision.unconfirmedCount" class="state-sub"> · {{ decision.unconfirmedCount }} 只执行仓位待确认</span>
@@ -123,56 +123,43 @@ const dist = computed(() => ([
         </div>
       </div>
 
-      <hr class="divider" />
-
-      <div class="kv-grid">
-        <div class="kv">
-          <span class="kv-k">组合目标合计</span>
-          <span class="kv-v"><FieldValue :d="{ text: decision.targetTotal.text, missing: true, reasonText: decision.targetTotal.reasonText }" /></span>
-          <span class="kv-k mt-1">{{ decision.targetTotal.note }}</span>
-        </div>
-        <div class="kv">
-          <span class="kv-k">绑定约束</span>
-          <span class="kv-v">{{ decision.bindingConstraintText }}</span>
-        </div>
-      </div>
+      <p v-if="decision.bindingConstraints.length" class="state-sub mt-3">
+        仓位约束 · {{ decision.bindingConstraintText }}
+      </p>
     </section>
 
     <!-- ============ 市场环境 ============ -->
     <section class="section">
-      <SectionHeader eyebrow="市场环境" title="系统怎么看市场">
-        <template #actions>
-          <ToneBadge :text="market.regimeIsFallback ? '展示兜底' : '后端枚举'" tone="outline" small />
-        </template>
-      </SectionHeader>
+      <SectionHeader eyebrow="市场环境" title="系统怎么看市场" />
 
-      <div class="hero-top mb-3">
+      <p v-if="formalUnavailable" class="state-sub">等待正式批次确认市场和标的状态。</p>
+      <div v-else class="hero-top mb-3">
         <span class="hero-action" :class="'text-tone-' + market.regimeTone">{{ market.regimeLabel }}</span>
-        <ToneBadge v-if="market.statusText.text && !market.statusText.missing" :text="'后端描述：' + market.statusText.text" tone="outline" small />
+        <ToneBadge v-if="market.statusText.text && !market.statusText.missing" :text="market.statusText.text" tone="outline" small />
       </div>
 
       <div class="kv-grid">
-        <div class="kv">
-          <span class="kv-k">风险事件状态</span>
+        <div v-if="!formalUnavailable" class="kv">
+          <span class="kv-k">标的风险汇总</span>
           <span class="kv-v"><RiskBadge :text="market.riskLabel" :tone="market.riskTone" /></span>
         </div>
-        <div class="kv">
+        <div v-if="!formalUnavailable" class="kv">
           <span class="kv-k">需防守标的</span>
           <span class="kv-v">{{ market.mostDefendLabel }}</span>
         </div>
-        <div class="kv">
+        <div v-if="!formalUnavailable" class="kv">
           <span class="kv-k">值得关注</span>
           <span class="kv-v"><FieldValue :d="market.mostWorthText" /></span>
         </div>
-        <div class="kv">
-          <span class="kv-k">组合 ETF 仓位</span>
+        <div v-if="portfolio.hasKnownPosition" class="kv">
+          <span class="kv-k">{{ portfolio.positionComplete ? '组合 ETF 仓位' : '已核对的 ETF 仓位' }}</span>
           <span class="kv-v"><FieldValue :d="portfolio.etfTotal" strong /></span>
         </div>
-        <div class="kv">
+        <div v-if="portfolio.positionComplete" class="kv">
           <span class="kv-k">现金比例</span>
           <span class="kv-v"><FieldValue :d="portfolio.cashRatio" /></span>
         </div>
-        <div class="kv">
+        <div v-if="portfolio.positionComplete" class="kv">
           <span class="kv-k">科技 / 黄金 / 创新药</span>
           <span class="kv-v">
             <FieldValue :d="portfolio.techPosition" /> ·
@@ -183,6 +170,10 @@ const dist = computed(() => ([
       </div>
 
       <hr class="divider" />
+
+      <p v-if="portfolio.positionUnknownCount" class="state-sub mb-2">
+        {{ portfolio.positionUnknownCount }} 只标的持仓待核对，完整仓位和现金比例待确认。
+      </p>
 
       <div class="row-between mb-2">
         <span class="kv-k">组合金额（默认隐藏）</span>
@@ -198,17 +189,14 @@ const dist = computed(() => ([
         <div v-for="r in moneyRows" :key="r.label" class="kv">
           <span class="kv-k">{{ r.label }}</span>
           <span class="kv-v">
-            <template v-if="r.d.missing"><FieldValue :d="r.d" /></template>
+            <template v-if="r.d.missing">暂无法估算</template>
             <template v-else>{{ moneyVisible ? r.d.text : '••••' }}</template>
           </span>
         </div>
       </div>
-      <p class="state-sub mt-2">资产来源：<FieldValue :d="portfolio.assetSource" /> · 金额单位：元</p>
+      <p v-if="!portfolio.assetSource.missing" class="state-sub mt-2">资产来源 · {{ portfolio.assetSource.text }}</p>
       <p v-if="portfolio.accountStatusText" class="state-sub mt-2">{{ portfolio.accountStatusText }}</p>
 
-      <div class="mt-3">
-        <ProvenanceLine :source="market.regimeSourceText" :channel-note="market.regimeSourceNote" />
-      </div>
     </section>
   </div>
 </template>

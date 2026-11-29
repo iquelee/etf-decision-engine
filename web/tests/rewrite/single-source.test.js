@@ -283,11 +283,11 @@ try {
     }
   });
 
-  await ok('★ 各区块的边界自述必须渲染（承载什么 / 只引用什么）', async () => {
+  await ok('★ 各区块使用业务标题，保留各自的主要信息', async () => {
     const html = await renderVm(VM(LIVE()));
     assert.ok(html.includes('建议操作后仓位'), '首屏引用建议操作后仓位');
-    assert.ok(html.includes('本区承载仓位四轴'), '仓位区边界自述');
-    assert.ok(html.includes('本区承载防守等级'), '防守区边界自述');
+    assert.match(html, /持仓、建议与配置/);
+    assert.match(html, /防守状态与风险/);
     assert.ok(html.includes('本区承载机会分'), '机会区边界自述');
   });
 
