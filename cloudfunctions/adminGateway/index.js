@@ -12,11 +12,11 @@ const db = require('./common/utils/db');
 const { COLLECTIONS, DEFAULT_PARAMS, RISK_EVENT_TYPES, FROZEN_PARAM_KEYS, pickTradeUpdate } = require('./common/constants');
 const fund = require('./common/utils/fundamental');
 const { validateDoc } = require('./common/schema');
-const { liveTotalAsset, positionPct, bookFromPositions } = require('./common/utils/live-asset');
+const { liveTotalAsset, positionPct } = require('./common/utils/live-asset');
 const {
   readAccountSnapshots, readAccountLedger, accountCheckpoint, checkpointCash, valueAccountHoldings
 } = require('./common/utils/portfolio-account');
-const { projectAccountPositionSplit } = require('./common/account-position');
+const { projectAccountPositionSplit, bookFromRegisteredPositions } = require('./common/account-position');
 const { hashPassword, verifyPassword } = require('./common/utils/admin-auth');
 const { requestId, safeErrorResponse } = require('./common/utils/gateway-errors');
 const { triggerIntelRefresh } = require('./common/utils/intel-refresh');
@@ -879,9 +879,9 @@ async function persistLiveSnapshot(book) {
   }
   const keep = (key) => (exist && exist[key] != null ? exist[key] : (prev && prev[key] != null ? prev[key] : null));
   const bookPct = await Promise.all([db.getEtfList(), db.query(COLLECTIONS.PORTFOLIO_POSITION, {})])
-    .then(([etfs, positions]) => bookFromPositions(etfs, positions))
+    .then(([etfs, positions]) => bookFromRegisteredPositions(etfs, positions))
     .catch(() => null);
-  const pickBook = (key) => bookPct?.[key] ?? keep(key);
+  const pickBook = (key) => bookPct ? bookPct[key] : keep(key);
   await db.upsert(COLLECTIONS.PORTFOLIO_SNAPSHOT, {
     snapshot_date: snapshotDate,
     total_asset: book.totalAsset,
@@ -893,7 +893,7 @@ async function persistLiveSnapshot(book) {
     auto_pnl: book.pnl,
     tech_position: pickBook('tech_position'),
     gold_position: pickBook('gold_position'),
-    semi_position: keep('semi_position'),
+    semi_position: pickBook('semi_position'),
     drug_position: pickBook('drug_position'),
     cash_ratio: pickBook('cash_ratio'),
     strategic_cash: keep('strategic_cash'),
@@ -926,9 +926,15 @@ async function autoSyncPosition(code, checkpoint, { previousCode, manualPosition
     if (!ledger.complete || (!flat && !canSync && !useManual)) continue;
     const position = flat ? 0 : useManual ? manualPosition : positionPct(targetRow.value, totalAsset);
     const split = projectAccountPositionSplit(positions.find((item) => item.code === target), targetRow.shares, position);
-    await db.upsert(COLLECTIONS.PORTFOLIO_POSITION,
-      { code: target, current_position: position, shares: targetRow.shares, ...split, updated_at: new Date() },
-      { code: target });
+    const avgCost = ledger.holdings[target]?.avgCost;
+    await db.upsert(COLLECTIONS.PORTFOLIO_POSITION, {
+      code: target,
+      current_position: position,
+      shares: targetRow.shares,
+      avg_cost: !flat && Number.isFinite(avgCost) && avgCost > 0 ? avgCost : null,
+      ...split,
+      updated_at: new Date()
+    }, { code: target });
     synced += 1;
   }
   if (!complete) {

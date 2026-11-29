@@ -40,6 +40,9 @@ const {
 const { buildShadowDailyEntry, summarizeEntry } = require('./common/utils/shadow-v3-log.js');
 const indicators = require('./common/utils/indicators');
 const { replayAverageCost } = require('./common/utils/pnl');
+// >>> v365-orch-zone: account_state
+const { inspectAccountPosition } = require('./common/account-position');
+// <<< v365-orch-zone: account_state
 const { snapshotHoldingsMv, resolveCashYuan, liveTotalAsset } = require('./common/utils/live-asset');
 const { indicatorSignal, layerOf, syncFundamentalConfigs, pickLatestSeries } = require('./common/utils/fundamental');
 const { computeCooldownDays } = require('./common/utils/cooldown');
@@ -1128,18 +1131,10 @@ exports.main = async (event = {}, context = {}) => {
           detail: p.fundamental.detail || {}, updated_at: new Date()
         }, { code: etf.code });
 
-        // 回写 portfolio_position：核心/交易仓 + 慢变量状态
-        // 拆分 suggested（决策建议）与 actual（实际持仓，由成交回写维护）：
-        // - suggested_core/suggested_trade = 决策输出（本次建议的目标拆分，仅作展示）
-        // - core_position/trade_position = 实际核心/交易仓（成交回写），决策不覆盖，仅初始化兜底
-        const actualCore = p.position.core_position != null ? p.position.core_position
-          : Math.min(result.core_position != null ? result.core_position : 0, p.position.current_position || 0);
-        const actualTrade = p.position.trade_position != null ? p.position.trade_position
-          : Math.max(0, (p.position.current_position || 0) - actualCore);
+        // >>> v365-orch-zone: account_state
+        // Store the decision and slow state without writing account-owned fields.
         await db.upsert(COLLECTIONS.PORTFOLIO_POSITION, {
           code: etf.code,
-          core_position: actualCore,
-          trade_position: actualTrade,
           suggested_core: result.core_position,
           suggested_trade: result.trade_position,
           core_ratio_grade: p.coreResolved.core_ratio_grade,
@@ -1155,6 +1150,7 @@ exports.main = async (event = {}, context = {}) => {
           slow_break_history: p.position.slow_break_history || [],
           updated_at: new Date()
         }, { code: etf.code });
+        // <<< v365-orch-zone: account_state
 
         if (runV3Path && result.shadow_targets) {
           shadowItems.push({
@@ -1278,6 +1274,9 @@ exports.main = async (event = {}, context = {}) => {
     // 直接写会与用户最新登记的当前仓位不一致（如科技仓位只算到部分 ETF）。重新读取后汇总，保证快照=实时仓位。
     const freshPositions = await db.query(COLLECTIONS.PORTFOLIO_POSITION, {});
     const freshPortfolio = await getPortfolioSummary(etfs, freshPositions, marketRegime, globalSignals, merged);
+    // >>> v365-orch-zone: account_state
+    const freshByCode = new Map(freshPositions.map((row) => [row.code, row]));
+    // <<< v365-orch-zone: account_state
 
     // ---- V3.6.1 R1 只读诊断（缺陷 #7）：Market Regime 单一真相 ----
     // 事实：决策路径用 v3MarketEnv.market_regime（V3 环境引擎，runV3Path 时写回 portfolio），
@@ -1346,20 +1345,26 @@ exports.main = async (event = {}, context = {}) => {
       ml_challenger_model_id: merged.ml_challenger_model_id || 'HVT-A-ET-20260830',
       intended_tech_position: Math.round(intendedTech * 10) / 10,
       intended_semi_position: Math.round(intendedSemi * 10) / 10,
+      // >>> v365-orch-zone: account_state
       positions: intendedPositions.map((p) => {
         const pnlInfo = autoPnl.perEtf[p.code] || {};
+        const row = freshByCode.get(p.code);
+        const actual = inspectAccountPosition(row);
+        const shares = actual.current_position !== null && Number.isFinite(row?.shares) ? row.shares : null;
+        const valued = shares > 0 && shares === pnlInfo.shares && pnlInfo.value > 0;
         return {
           code: p.code,
-          position: p.current_position || 0,
+          position: actual.current_position,
           suggested_position: p.suggested_position,
-          value: pnlInfo.value != null ? pnlInfo.value : null,
-          shares: pnlInfo.shares != null ? pnlInfo.shares : null,
-          avg_cost: pnlInfo.avg_cost != null ? pnlInfo.avg_cost : null,
-          pnl: pnlInfo.pnl != null ? pnlInfo.pnl : null,
-          core: p.core_position != null ? p.core_position : null,
-          trade: p.trade_position != null ? p.trade_position : null
+          value: shares === 0 ? 0 : valued ? pnlInfo.value : null,
+          shares,
+          avg_cost: shares > 0 && shares === pnlInfo.shares && pnlInfo.avg_cost > 0 ? pnlInfo.avg_cost : null,
+          pnl: shares === 0 ? 0 : valued ? pnlInfo.pnl : null,
+          core: actual.core_position,
+          trade: actual.trade_position
         };
       })
+      // <<< v365-orch-zone: account_state
     };
 
     // >>> v365-orch-zone: lifecycle_writer

@@ -55,7 +55,7 @@ const ETF_SEED = [
   }
 ];
 
-/** 仓位初值（current 暂设 0，待用户确认实际持仓）
+/** 观察标的及仓位配置初值。实际份额由账户初始化状态确定。
  *  V2.0.1 三档目标：target_min / target_std / target_max / max_strategic_position
  *  迁移规则：旧 target_position→target_std、旧 max_position→target_max 且 max_strategic_position=旧 max_position、target_min=target_std−5 */
 const POSITION_SEED = [
@@ -104,27 +104,31 @@ const FUNDAMENTAL_CONFIG_SEED = FUNDAMENTAL_TEMPLATES.concat(
   }))
 );
 
-async function seedCollection(name, docs, uniqueKey, label) {
+async function seedCollection(name, docs, uniqueKey, label, { insertOnly = false } = {}) {
   const col = dbUtil.getCollection(name, envId);
   let ok = 0;
-  let skip = 0;
+  let updated = 0;
+  let preserved = 0;
   for (const doc of docs) {
     const where = {};
     Object.keys(uniqueKey).forEach((k) => { where[k] = doc[k]; });
     const found = await col.where(where).limit(1).get();
     if (found.data && found.data.length > 0) {
-      // 已存在则更新（保留 _id）
+      if (insertOnly) {
+        preserved += 1;
+        continue;
+      }
       const id = found.data[0]._id;
       const data = { ...doc };
       delete data._id;
       await col.doc(id).update(data);
-      skip += 1;
+      updated += 1;
     } else {
       await col.add({ ...doc });
       ok += 1;
     }
   }
-  console.log(`  ✅ ${label}：新增 ${ok}，更新 ${skip}`);
+  console.log(`  ✅ ${label}：新增 ${ok}，更新 ${updated}，保留 ${preserved}`);
 }
 
 async function main() {
@@ -132,7 +136,19 @@ async function main() {
   cloudbase.init({ env: envId });
 
   await seedCollection(COLLECTIONS.ETF_BASIC, ETF_SEED, { code: 'code' }, 'etf_basic（5 只 ETF）');
-  await seedCollection(COLLECTIONS.PORTFOLIO_POSITION, POSITION_SEED, { code: 'code' }, 'portfolio_position（仓位初值）');
+  const accountRows = await Promise.all([
+    COLLECTIONS.PORTFOLIO_POSITION, COLLECTIONS.TRADE_LOG, COLLECTIONS.PORTFOLIO_SNAPSHOT
+  ].map((name) => dbUtil.query(name, {}, { limit: 1 }, envId)));
+  const newAccount = accountRows.every((rows) => rows.length === 0);
+  const initialPositions = POSITION_SEED.map((row) => ({
+    ...row,
+    shares: newAccount ? 0 : null,
+    core_position: newAccount ? 0 : null,
+    trade_position: newAccount ? 0 : null,
+    split_status: newAccount ? 'CONFIRMED' : 'UNCONFIRMED'
+  }));
+  await seedCollection(COLLECTIONS.PORTFOLIO_POSITION, initialPositions, { code: 'code' },
+    'portfolio_position（仓位初值）', { insertOnly: true });
   await seedCollection(COLLECTIONS.PARAM_CONFIG, PARAM_SEED, { key: 'key' }, 'param_config（阈值初值）');
   await seedCollection(COLLECTIONS.FUNDAMENTAL_CONFIG, FUNDAMENTAL_CONFIG_SEED, { code: 'code', indicator: 'indicator' }, 'fundamental_config（雷达模板）');
 

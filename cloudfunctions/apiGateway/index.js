@@ -10,9 +10,8 @@
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
 const { COLLECTIONS, W_STATE_LABELS, D_STATE_LABELS, H_STATE_LABELS, V_STATE_LABELS, F_STATE_LABELS, C_STATE_LABELS, ACTION_LABELS, RISK_FLAG_LABELS, SECTORS, ETF_NAMES, ENGINE_VERSION } = require('./common/constants');
-const { bookFromPositions } = require('./common/utils/live-asset');
 const { readAccountLedger, readAccountSnapshots, readAccountOverview } = require('./common/utils/portfolio-account');
-const { inspectAccountPosition } = require('./common/account-position');
+const { inspectAccountPosition, bookFromRegisteredPositions } = require('./common/account-position');
 const { actualHeldPosition } = require('./common/utils/review-position');
 const { computeReviewStats } = require('./common/utils/review-stats');
 const { computeCooldownDays } = require('./common/utils/cooldown');
@@ -451,14 +450,11 @@ async function getDashboard() {
   });
 
   // 账户总览补字段
-  const etfTotal = cards.reduce((s, c) => s + (c.current_position || 0), 0);
-  const innovationCard = cards.find((c) => c.code === '159570');
-  const innovationPosition = innovationCard ? innovationCard.current_position || 0 : 0;
   let overallRisk = '正常';
   if (cards.some((c) => c.risk_override || c.risk_flag === 'RED')) overallRisk = '高风险';
   else if (cards.some((c) => c.risk_flag === 'YELLOW')) overallRisk = '注意';
 
-  const book = bookFromPositions(etfs, positions);
+  const book = bookFromRegisteredPositions(etfs, positions);
   const { total_asset, cash_balance, ...account } = await readAccountOverview(db, mutableSnapshots, positions, ledger);
 
   return {
@@ -482,8 +478,8 @@ async function getDashboard() {
       gold_position: book.gold_position,
       cash_ratio: book.cash_ratio,
       ...(portSnapshot && { snapshot_date: portSnapshot.snapshot_date, market_regime: portSnapshot.market_regime }),
-      etf_total: etfTotal,
-      innovation_position: innovationPosition,
+      etf_total: book.etf_total,
+      innovation_position: book.drug_position,
       overall_risk: overallRisk
     },
     cards,
@@ -636,7 +632,11 @@ async function getEtfDetail(code) {
     system_runtime: buildSystemRuntime(runtime),
     fundamental,
     risk_events: riskEvents,
-    position: { ...(pos || { target_position: etf.target_position || 0, max_position: etf.max_position || 30 }), ...accountPosition },
+    position: {
+      ...(pos || { target_position: etf.target_position || 0, max_position: etf.max_position || 30 }),
+      ...accountPosition,
+      avg_cost: pos?.shares === 0 ? null : pos?.avg_cost ?? null
+    },
     fundamental_config: fundamentalConfig,
     fundamental_series: fundamentalSeries,
     holdings,
@@ -696,39 +696,27 @@ async function getPortfolio() {
   const mutableSnapshots = await readAccountSnapshots(db).catch(() => null);
   const snapshot = projectCompatSnapshot(auth.available ? auth.portfolio : null, mutableSnapshots?.[0] || null);
 
-  const techSectors = ['storage', 'ai_network', 'semi_equip'];
-  const semiSectors = ['storage', 'semi_equip'];
-  let techTotal = 0;
-  let semiTotal = 0;
-  let goldTotal = 0;
-  let totalPos = 0;
-  let innovationPosition = 0;
+  const book = bookFromRegisteredPositions(etfs, positions);
   const rows = positions.map((p) => {
     const etf = etfs.find((e) => e.code === p.code);
-    const sector = etf ? etf.sector : '';
-    if (techSectors.indexOf(sector) >= 0) techTotal += p.current_position || 0;
-    if (semiSectors.indexOf(sector) >= 0) semiTotal += p.current_position || 0;
-    if (sector === 'gold') goldTotal += p.current_position || 0;
-    totalPos += p.current_position || 0;
-    if (p.code === '159570') innovationPosition = p.current_position || 0;
-    const overMax = (p.current_position || 0) > (p.target_max != null ? p.target_max : (p.max_position || 0));
-    const addSpace = Math.max(0, (p.target_std != null ? p.target_std : (p.target_position || 0)) - (p.current_position || 0));
+    const actual = inspectAccountPosition(p);
+    const current = actual.current_position;
+    const max = p.target_max ?? p.max_position ?? 0;
+    const target = p.target_std ?? p.target_position ?? 0;
     return {
       code: p.code,
       name: etf ? etf.name : p.code,
-      sector,
-      current_position: p.current_position || 0,
+      sector: etf?.sector || '',
+      ...actual,
       target_position: p.target_position || 0,
       max_position: p.max_position || 0,
       target_min: p.target_min != null ? p.target_min : null,
       target_std: p.target_std != null ? p.target_std : (p.target_position || 0),
       target_max: p.target_max != null ? p.target_max : (p.max_position || 0),
       max_strategic_position: p.max_strategic_position != null ? p.max_strategic_position : (p.max_position || 0),
-      core_position: p.core_position != null ? p.core_position : null,
-      trade_position: p.trade_position != null ? p.trade_position : null,
       core_ratio_grade: p.core_ratio_grade || null,
-      add_space: addSpace,
-      over_max: overMax
+      add_space: current == null ? null : Math.max(0, target - current),
+      over_max: current == null ? null : current > max
     };
   });
 
@@ -742,25 +730,14 @@ async function getPortfolio() {
       total_asset,
       cash_balance,
       ...account,
-      ...(snapshot ? {
-        // 仓位类字段实时优先（portfolio_position 为用户维护的当前仓位，快照可能滞后/时序不一致）
-        cash_ratio: totalPos > 0 ? Math.round(Math.max(0, 100 - totalPos) * 10) / 10 : snapshot.cash_ratio,
-        tech_position: techTotal > 0 ? Math.round(techTotal * 10) / 10 : snapshot.tech_position,
-        semi_position: semiTotal > 0 ? Math.round(semiTotal * 10) / 10 : snapshot.semi_position,
-        gold_position: goldTotal > 0 ? Math.round(goldTotal * 10) / 10 : snapshot.gold_position,
-        drug_position: innovationPosition > 0 ? Math.round(innovationPosition * 10) / 10 : (snapshot.drug_position != null ? snapshot.drug_position : innovationPosition),
-        tech_total: techTotal,
-        semi_total: semiTotal,
-        innovation_position: innovationPosition,
-        tech_sector_max: techSectorMax,
-        strategic_cash: snapshot.strategic_cash != null ? snapshot.strategic_cash : null,
-        deployable_cash: snapshot.deployable_cash != null ? snapshot.deployable_cash : null,
-        market_regime: snapshot.market_regime || null
-      } : {
-        tech_total: techTotal, semi_total: semiTotal, innovation_position: innovationPosition,
-        tech_sector_max: techSectorMax, semi_position: semiTotal, drug_position: innovationPosition,
-        strategic_cash: null, deployable_cash: null, market_regime: null
-      })
+      ...book,
+      tech_total: book.tech_position,
+      semi_total: book.semi_position,
+      innovation_position: book.drug_position,
+      tech_sector_max: techSectorMax,
+      strategic_cash: snapshot?.strategic_cash ?? null,
+      deployable_cash: snapshot?.deployable_cash ?? null,
+      market_regime: snapshot?.market_regime ?? null
     },
     rows,
     tech_sector_max: techSectorMax,

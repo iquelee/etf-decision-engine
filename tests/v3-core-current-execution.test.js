@@ -51,13 +51,13 @@ function fixture(position, finalAction, available = true) {
   vm.runInNewContext(source, { exports, console, require: (id) => modules[id] || {} }, { filename: 'apiGateway/index.js' });
 
   return async () => {
-    const paths = ['/api/dashboard', '/api/etf/list', `/api/etf/${etf.code}`];
+    const paths = ['/api/dashboard', '/api/etf/list', `/api/etf/${etf.code}`, '/api/portfolio'];
     const result = await Promise.all(paths.map(async (path) => {
       const response = await exports.main({ httpMethod: 'GET', path });
       assert.equal(response.code, 0, response.message);
       return JSON.parse(JSON.stringify(response.data));
     }));
-    return [result[0].cards[0], result[1].list[0], result[2], result[0].three_questions];
+    return [result[0].cards[0], result[1].list[0], result[2], result[0].three_questions, result[3], result[0].overview];
   };
 }
 
@@ -107,4 +107,25 @@ test('缺行或资料矛盾时不显示空仓，匹配发布仓位时仍展示�
   for (const row of (await fixture(flat, 'STRATEGIC_REDUCE', false)()).slice(0, 3)) {
     assert.equal(row.current_execution, null);
   }
+});
+
+test('组合接口和标的接口对已空仓、缺份额和分仓异常使用同一口径', async () => {
+  const stale = { ...flat, core_position: 9, trade_position: 6, avg_cost: 2 };
+  const [, , flatDetail, , flatBook, flatOverview] = await fixture(stale, 'WAIT')();
+  assert.deepEqual([flatBook.rows[0].current_position, flatBook.rows[0].core_position, flatBook.rows[0].trade_position], [0, 0, 0]);
+  assert.equal(flatDetail.position.avg_cost, null);
+  assert.equal(flatBook.summary.cash_ratio, 100);
+  assert.equal(flatOverview.cash_ratio, 100);
+
+  const [, , , , missingBook, missingOverview] = await fixture({ ...stale, shares: undefined }, 'WAIT')();
+  assert.equal(missingBook.rows[0].current_position, null);
+  assert.equal(missingBook.rows[0].add_space, null);
+  assert.equal(missingBook.rows[0].over_max, null);
+  assert.equal(missingBook.summary.tech_total, null);
+  assert.equal(missingOverview.etf_total, null);
+  assert.equal(missingOverview.cash_ratio, null);
+
+  const [, , , , heldBook] = await fixture({ ...stale, shares: 1400, current_position: 1.9 }, 'WAIT')();
+  assert.deepEqual([heldBook.rows[0].current_position, heldBook.rows[0].core_position, heldBook.rows[0].trade_position,
+    heldBook.rows[0].split_status], [1.9, null, null, 'UNCONFIRMED']);
 });

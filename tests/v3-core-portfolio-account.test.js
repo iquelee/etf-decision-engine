@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const Module = require('node:module');
 const path = require('node:path');
+const vm = require('node:vm');
 const { test } = require('node:test');
 const { COLLECTIONS } = require('../src/common/constants');
 const { readAccountSnapshots, readAccountLedger, readAccountOverview } = require('../src/common/utils/portfolio-account');
@@ -145,13 +146,15 @@ test('全部卖出后归零实际仓位和拆分，份额变动前的拆分不�
   });
   const partial = await post({ _op: 'create', ...trade('sell', 400, 22) });
   assert.equal(partial.data.sync.position, 12.9);
-  assert.equal(positions[0].split_status, 'UNCONFIRMED');
+  assert.deepEqual([positions[0].core_position, positions[0].trade_position, positions[0].split_status], [null, null, 'UNCONFIRMED']);
+  assert.equal(positions[0].avg_cost, 20);
   const cleared = await post({ _op: 'create', ...trade('sell', 600, 22), position_after: 11 });
   assert.equal(cleared.data.sync.manual, false);
   assert.equal(trades.find((row) => row._id === cleared.data.id).position_after, 0);
   const p = positions[0];
   assert.deepEqual([p.shares, p.current_position, p.core_position, p.trade_position, p.split_status],
     [0, 0, 0, 0, 'CONFIRMED']);
+  assert.equal(p.avg_cost, null);
 });
 
 test('成交落库后遇到仓位写失败，现金仍可从写前基准恢复', async () => {
@@ -179,4 +182,45 @@ test('有历史但没有现金基准时不注入 10 万，缺价也不按零市�
   const account = await missing.overview();
   assert.equal(account.account_status, 'valuation_incomplete');
   assert.deepEqual([account.cash_balance, account.total_asset, account.holdings_mv, account.total_pnl], [60000, null, null, null]);
+});
+
+test('引擎写建议时不回写旧实仓，快照读取最新已登记仓位', async () => {
+  const filename = path.resolve(__dirname, '../cloudfunctions/runDecisionEngine/index.js');
+  const source = fs.readFileSync(filename, 'utf8');
+  const sections = [...source.matchAll(/\/\/ >>> v365-orch-zone: account_state([\s\S]*?)\/\/ <<< v365-orch-zone: account_state/g)]
+    .map((entry) => entry[1]);
+  const write = sections.find((section) => section.includes('db.upsert'));
+  const snapshot = sections.find((section) => section.includes('positions: intendedPositions.map'));
+  assert.ok(write && snapshot);
+
+  const stale = { code: CODE, current_position: 15, shares: 300, core_position: 9, trade_position: 6 };
+  const writes = [];
+  await vm.runInNewContext('(async () => {' + write + '})()', {
+    db: { upsert: async (collection, data) => { writes.push({ collection, data }); } },
+    COLLECTIONS,
+    etf: { code: CODE },
+    result: { core_position: 9, trade_position: 6 },
+    p: { position: stale, coreResolved: {} }
+  });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].collection, COLLECTIONS.PORTFOLIO_POSITION);
+  assert.equal(writes[0].data.suggested_core, 9);
+  assert.equal(writes[0].data.suggested_trade, 6);
+  for (const key of ['shares', 'current_position', 'avg_cost', 'core_position', 'trade_position', 'split_status']) {
+    assert.equal(Object.hasOwn(writes[0].data, key), false, key);
+  }
+
+  const snapshotRows = vm.runInNewContext('({' + snapshot + '}).positions', {
+    freshByCode: new Map([
+      [CODE, { ...stale, shares: 0, current_position: 0 }],
+      [OTHER, { ...stale, code: OTHER, shares: undefined, current_position: 0 }]
+    ]),
+    intendedPositions: [{ ...stale, suggested_position: 15 }, { ...stale, code: OTHER, suggested_position: 0 }],
+    autoPnl: { perEtf: {} },
+    inspectAccountPosition: require('../src/common/account-position').inspectAccountPosition
+  });
+  const [flat, unknown] = JSON.parse(JSON.stringify(snapshotRows));
+  assert.deepEqual([flat.position, flat.shares, flat.core, flat.trade, flat.avg_cost, flat.value, flat.suggested_position],
+    [0, 0, 0, 0, null, 0, 15]);
+  assert.deepEqual([unknown.position, unknown.shares, unknown.core, unknown.trade, unknown.value], [null, null, null, null, null]);
 });
