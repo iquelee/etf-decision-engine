@@ -18,7 +18,7 @@ const t = suite('etf-detail-adapter.test');
 
 const LIVE = () => FIXTURES.m4('etf-normal.json');
 const K60 = () => FIXTURES.m4('kline-live60.json');
-const REAL = '2026-09-30T20:00:00.000Z';
+const REAL = '2026-09-29T20:00:00+08:00';
 const val = (f) => (f && (f.state === FIELD_STATE.PROVIDED || f.state === FIELD_STATE.STALE) ? f.value : null);
 
 /** 完整 ViewModel（带 kline） */
@@ -415,11 +415,11 @@ t.ok('malformed：⛔ 不抛异常；脏字段降级为显式状态或原值', (
 });
 
 t.ok('stale：决策与快照都过期 ⇒ freshness=STALE（文案与「无时间戳」不同）', () => {
-  const vm = adaptEtfDetail(FIXTURES.m4('etf-stale.json'), null, { klineRaw: [] });
+  const vm = adaptEtfDetail(FIXTURES.m4('etf-stale.json'), null, { klineRaw: [], retrievedAt: REAL });
   assert.equal(vm.freshness.decision.level, 'STALE');
   assert.equal(vm.freshness.snapshot.level, 'STALE');
   assert.notEqual(vm.freshness.decision.text, '无时间戳');
-  assert.ok(vm.freshness.decision.text.includes('过期'));
+  assert.equal(vm.freshness.decision.text, '数据滞后');
 });
 
 t.ok('空输入 / null / 非对象：不抛异常且 available=false', () => {

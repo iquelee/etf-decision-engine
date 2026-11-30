@@ -143,7 +143,7 @@ defineProps({
 
       <details class="fold mt-3">
         <summary>查看评分与决策依据</summary>
-        <p v-if="decision.publishedActionText" class="state-sub mt-2">发布时动作 · {{ decision.publishedActionText }}</p>
+        <p v-if="decision.publishedActionText" class="state-sub mt-2">当时策略动作 · {{ decision.publishedActionText }}</p>
         <hr class="divider" />
 
       <!-- 五维评分（点数，⛔ 不显总分）★ 主位（仅本区持有） -->

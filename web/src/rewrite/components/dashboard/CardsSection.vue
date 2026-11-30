@@ -64,6 +64,7 @@ defineProps({
               <td>
                 <ActionBadge :text="c.display.action" :tone="c.display.actionTone" small />
                 <div class="state-sub">{{ c.display.execution.text }}</div>
+                <div v-if="c.display.publishedActionText" class="state-sub">当时策略动作 · {{ c.display.publishedActionText }}</div>
               </td>
               <td class="num"><FieldValue :d="c.display.current" /></td>
               <td class="num"><FieldValue :d="c.display.suggested" strong /></td>
@@ -98,6 +99,7 @@ defineProps({
           </div>
           <p class="state-sub mt-2">{{ c.display.stageText }}</p>
           <p class="state-sub">{{ c.display.execution.text }} · 数据时点 {{ c.display.dataTime }}</p>
+          <p v-if="c.display.publishedActionText" class="state-sub">当时策略动作 · {{ c.display.publishedActionText }}</p>
         </article>
       </div>
     </template>

@@ -227,7 +227,7 @@ try {
     data.overview.snapshot_date = '2020-01-01';
     const vm = adaptDashboard(data, { decision_date: '2020-01-01' }, { retrievedAt: REAL });
     const html = await renderVm(vm, 'ready-degraded');
-    assert.ok(html.includes('数据已过期'), '过期必须显式提示');
+    assert.ok(html.includes('数据滞后'), '过期必须显式提示');
     assert.ok(html.includes('freshness stale'), '过期状态需要有独立样式钩子（可测）');
   });
 
@@ -237,7 +237,7 @@ try {
     const vm = adaptDashboard(data, null, { retrievedAt: REAL });
     const html = await renderVm(vm, 'ready-degraded');
     assert.ok(html.includes('无时间戳'));
-    assert.ok(!html.includes('数据已过期'));
+    assert.ok(!html.includes('数据滞后'));
   });
 
   /* ==================== 页面级状态：loading / error / empty ==================== */

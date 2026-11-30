@@ -56,11 +56,11 @@ defineProps({
         <div class="kv-grid">
           <div class="kv"><span class="kv-k">核心（实际）</span><span class="kv-v">{{ position.realCoreText.text }}</span></div>
           <div class="kv"><span class="kv-k">交易（实际）</span><span class="kv-v">{{ position.realTradeText.text }}</span></div>
-          <div class="kv"><span class="kv-k">份额</span><span class="kv-v"><FieldValue :d="position.sharesText" /></span></div>
+          <div class="kv"><span class="kv-k">已登记份额</span><span class="kv-v"><FieldValue :d="position.sharesText" /></span></div>
           <div class="kv"><span class="kv-k">成本价</span><span class="kv-v"><FieldValue :d="position.avgCostText" /></span></div>
         </div>
         <p v-if="position.currentPositionText.missing" class="state-sub mt-2">请在后台「操作记录与账户估值」核对登记份额。</p>
-        <p v-else-if="position.splitUnconfirmed" class="state-sub mt-2">核心仓与交易仓待核对。</p>
+        <p v-else-if="position.splitUnconfirmed" class="state-sub mt-2">实际仓位已登记，核心仓与交易仓待核对。</p>
       </div>
 
       <!-- ② 本次建议与目标（decision 块）★ 仓位缺口的主位在本卡 -->

@@ -1,6 +1,7 @@
 <script setup>
 import SectionHeader from '../SectionHeader.vue';
 import ToneBadge from '../domain/ToneBadge.vue';
+import FreshnessBadge from '../domain/FreshnessBadge.vue';
 
 defineProps({
   vm: { type: Object, required: true }
@@ -19,11 +20,11 @@ const freshTone = (level) => (level === 'FRESH' ? 'good' : level === 'STALE' ? '
     <div class="kv-grid">
       <div class="kv">
         <span class="kv-k">决策</span>
-        <span class="kv-v"><ToneBadge :text="vm.freshness.decision.text" :tone="freshTone(vm.freshness.decision.level)" small /></span>
+        <span class="kv-v"><FreshnessBadge :freshness="vm.freshness.decision" /></span>
       </div>
       <div class="kv">
         <span class="kv-k">快照</span>
-        <span class="kv-v"><ToneBadge :text="vm.freshness.snapshot.text" :tone="freshTone(vm.freshness.snapshot.level)" small /></span>
+        <span class="kv-v"><FreshnessBadge :freshness="vm.freshness.snapshot" /></span>
       </div>
       <div class="kv">
         <span class="kv-k">K 线</span>
@@ -37,11 +38,8 @@ const freshTone = (level) => (level === 'FRESH' ? 'good' : level === 'STALE' ? '
       <div class="kv">
         <span class="kv-k">{{ vm.marketRegime.title }}</span>
         <span class="kv-v">
-          <ToneBadge
-            :text="vm.marketRegime.available ? vm.marketRegime.freshness.text : '暂无法确认'"
-            :tone="vm.marketRegime.available ? freshTone(vm.marketRegime.freshness.level) : 'muted'"
-            small
-          />
+          <FreshnessBadge v-if="vm.marketRegime.available" :freshness="vm.marketRegime.freshness" />
+          <ToneBadge v-else text="暂无法确认" tone="muted" small />
         </span>
       </div>
       <div class="kv">

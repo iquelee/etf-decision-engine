@@ -21,19 +21,19 @@ defineProps({
 
     <div class="kv-grid">
       <div class="kv">
-        <span class="kv-k">组合快照日期</span>
+        <span class="kv-k">组合快照交易日</span>
         <span class="kv-v"><FieldValue :d="asOf.snapshotDate" /></span>
       </div>
       <div class="kv">
-        <span class="kv-k">决策日期</span>
-        <span class="kv-v"><FieldValue :d="asOf.decisionDate" /></span>
+        <span class="kv-k">最近决策运行时间（北京时间）</span>
+        <span class="kv-v">{{ asOf.decisionRunTime }}</span>
       </div>
       <div class="kv">
         <span class="kv-k">标的卡数据时点</span>
         <span class="kv-v">{{ asOf.cardDataTimeText }}</span>
       </div>
       <div class="kv">
-        <span class="kv-k">本次取数时刻</span>
+        <span class="kv-k">取数时刻（北京时间）</span>
         <span class="kv-v">{{ asOf.retrievedAtText }}</span>
       </div>
     </div>
@@ -41,7 +41,7 @@ defineProps({
     <div class="row-wrap gap-4 mt-3">
       <span class="kv-k">总体</span><FreshnessBadge :freshness="freshness.overall" />
       <span class="kv-k">组合快照</span><FreshnessBadge :freshness="freshness.snapshot" />
-      <span class="kv-k">决策</span><FreshnessBadge :freshness="freshness.decision" />
+      <span class="kv-k">正式决策</span><FreshnessBadge :freshness="freshness.decision" />
     </div>
 
     <details class="fold mt-3">

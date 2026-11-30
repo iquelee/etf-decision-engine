@@ -287,29 +287,44 @@ t.ok('边界字段组：三态（true/false/null）⛔ 不压扁；含反例', (
 
 /* ==================== 新鲜度 ==================== */
 
-t.ok('新鲜度：新鲜 / 过期 / 无时间戳 三态文案互不相同', () => {
-  const now = new Date('2026-09-30T12:00:00.000Z');
-  const live = adaptDashboard(FIXTURES.liveDashboard(), RS(), {});
-  // 线上夹具时间为 2026-09-30；用固定 now 断言
-  const fresh = adaptDashboard(FIXTURES.liveDashboard(), { decision_date: '2026-09-30' }, {});
-  assert.equal(fresh.freshness.snapshot.level, 'FRESH');
-  assert.equal(fresh.freshness.decision.level, 'FRESH');
-  assert.ok(fresh.freshness.snapshot.text.length > 0);
-  assert.equal(live.freshness.overall.text.length > 0, true);
+t.ok('周一和节后上午以最近已完成的交易日核对数据', () => {
+  const data = FIXTURES.liveDashboard();
+  data.overview.snapshot_date = '2026-11-27';
+  data.authority = { available: true, active_run_id: 'batch', latest_fallback_used: false, expected_trade_date: '2026-11-27' };
+  const status = { decision_date: '2026-11-30', updated_at: '2026-11-30T00:00:39.404Z' };
+  const vm = adaptDashboard(data, status, { retrievedAt: '2026-11-30T09:57:00+08:00' });
+  assert.equal(vm.asOf.snapshotDate.text, '2026-11-27');
+  assert.equal(vm.asOf.decisionRunTime, '2026-11-30 08:00');
+  assert.equal(vm.freshness.snapshot.text, '已更新至上一交易日');
+  assert.equal(vm.freshness.decision.text, '已更新至上一交易日');
 
-  const staleData = clone(FIXTURES.liveDashboard());
-  staleData.overview.snapshot_date = '2020-01-01';
-  const stale = adaptDashboard(staleData, { decision_date: '2020-01-01' }, {});
-  assert.equal(stale.freshness.snapshot.level, 'STALE');
-  assert.ok(stale.freshness.snapshot.text.includes('数据已过期'), '过期文案必须可辨');
-  assert.notEqual(stale.freshness.snapshot.text, fresh.freshness.snapshot.text);
+  data.overview.snapshot_date = '2026-09-30';
+  data.authority.expected_trade_date = '2026-09-30';
+  const holiday = adaptDashboard(data, null, { retrievedAt: '2026-10-08T09:30:00+08:00' });
+  assert.equal(holiday.freshness.overall.level, 'FRESH');
+  const noCalendar = adaptDashboard(data, null, { retrievedAt: '2027-01-04T09:30:00+08:00' });
+  assert.equal(noCalendar.freshness.overall.level, 'UNKNOWN');
+});
 
-  const noDate = clone(FIXTURES.liveDashboard());
-  delete noDate.overview.snapshot_date;
-  const missing = adaptDashboard(noDate, null, {});
+t.ok('发布窗口内等待，超时后滞后，最近运行时间不能掩盖正式批次滞后', () => {
+  const data = FIXTURES.liveDashboard();
+  data.overview.snapshot_date = '2026-11-27';
+  data.authority = { available: true, active_run_id: 'batch', latest_fallback_used: false, expected_trade_date: '2026-11-27' };
+  const status = { decision_date: '2026-11-30', updated_at: '2026-11-30T14:00:45Z' };
+  const evaluate = (time) => adaptDashboard(data, status, { retrievedAt: '2026-11-30T' + time + '+08:00' });
+  assert.equal(evaluate('22:59:59').freshness.overall.text, '等待当日更新');
+  assert.equal(evaluate('23:00:00').freshness.overall.text, '数据滞后');
+  data.overview.snapshot_date = '2026-11-30';
+  const partial = evaluate('23:00:00');
+  assert.equal(partial.freshness.snapshot.level, 'FRESH');
+  assert.equal(partial.freshness.decision.level, 'STALE');
+  data.authority.expected_trade_date = '2026-11-30';
+  assert.equal(evaluate('23:00:00').freshness.overall.text, '已更新至当日');
+  delete data.overview.snapshot_date;
+  const missing = evaluate('23:00:00');
   assert.equal(missing.freshness.snapshot.level, 'MISSING');
   assert.equal(missing.freshness.snapshot.text, '无时间戳');
-  assert.equal(missing.asOf.snapshotDateText, '字段缺失', '日期缺失也须显式（⛔ 不用 — 掩盖）');
+  assert.equal(missing.asOf.snapshotDate.text, '字段缺失');
 });
 
 /* ==================== F：malformed ==================== */

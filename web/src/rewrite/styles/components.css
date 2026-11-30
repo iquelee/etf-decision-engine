@@ -126,6 +126,7 @@
 .freshness .dot { width: 7px; height: 7px; border-radius: 50%; }
 .freshness.fresh .dot { background: var(--tone-good); }
 .freshness.stale .dot { background: var(--risk-yellow); }
+.freshness.pending .dot { background: currentColor; }
 .freshness.missing .dot { background: var(--c-text-3); }
 .freshness.stale { color: var(--risk-yellow); }
 .freshness.missing { color: var(--c-text-3); }

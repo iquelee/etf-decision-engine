@@ -19,11 +19,13 @@ const cls = computed(() => {
   const l = String(props.freshness.level || '').toUpperCase();
   if (l === 'FRESH') return 'fresh';
   if (l === 'STALE') return 'stale';
+  if (l === 'PENDING') return 'pending';
   return 'missing';
 });
 
 const title = computed(() => {
   const f = props.freshness;
+  if (f.detail) return f.detail;
   if (f.ageHours === null || f.ageHours === undefined) return '数据源未提供时间戳';
   return '数据时点距今 ' + Math.round(f.ageHours) + ' 小时（SLA ' + f.slaHours + ' 小时）';
 });

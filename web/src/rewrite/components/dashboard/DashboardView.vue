@@ -46,8 +46,8 @@ const props = defineProps({
 
       <div class="dash-meta grow">
         <template v-if="state.vm">
-          <span>数据快照 <b>{{ state.vm.asOf.snapshotDateText }}</b></span>
-          <span>决策日 <b>{{ state.vm.asOf.decisionDateText }}</b></span>
+          <span>数据快照 <b>{{ state.vm.asOf.snapshotDate.text }}</b></span>
+          <span>正式交易日 <b>{{ state.vm.production?.tradeDate || '待核实' }}</b></span>
           <FreshnessBadge :freshness="state.vm.freshness.overall" />
         </template>
         <ToneBadge v-else text="数据未就绪" tone="muted" small />

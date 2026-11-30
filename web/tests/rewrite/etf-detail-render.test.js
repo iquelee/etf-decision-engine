@@ -18,7 +18,7 @@ import { renderToString } from '@vue/server-renderer';
 import { adaptEtfDetail } from '../../src/rewrite/adapters/etfDetail.js';
 import { FIXTURES, assert } from './_fixtures.js';
 
-const REAL = '2026-09-30T20:00:00.000Z';
+const REAL = '2026-09-29T20:00:00+08:00';
 const LIVE = () => FIXTURES.m4('etf-normal.json');
 const K60 = () => FIXTURES.m4('kline-live60.json');
 
@@ -159,7 +159,7 @@ try {
     assert.match(hero, /等待/);
     assert.match(hero, /已空仓，无需卖出/);
     assert.doesNotMatch(hero, /战略减仓|8\.3%/);
-    assert.match(html, /发布时动作 · 战略减仓/);
+    assert.match(html, /当时策略动作 · 战略减仓/);
   });
 
   await ok('详情标明仓位已变化和分仓待核对，决策依据仍显示发布时动作', async () => {
@@ -172,7 +172,7 @@ try {
     assert.match(hero, /待确认/);
     assert.match(hero, /持仓已变化，待重新评估/);
     assert.match(html, /核心仓与交易仓待核对/);
-    assert.match(html, /发布时动作 · 等待/);
+    assert.match(html, /当时策略动作 · 等待/);
   });
 
   /* ==================== D K 线 stale（★ 专项 ⑦） ==================== */
@@ -199,7 +199,7 @@ try {
     const html = await renderVm(VM(LIVE()));
     assert.ok(html.includes('K 线新鲜度与决策新鲜度'));
     assert.ok(html.includes('相互独立'));
-    assert.ok(html.includes('数据新鲜'), '决策新鲜度应显示为「数据新鲜」（⛔ 不得被 K 线 stale 带跑）');
+    assert.ok(html.includes('已更新至当日'), '决策新鲜度按决策交易日独立核对');
   });
 
   await ok('D K 线：无滞后时 ⛔ 不渲染 banner', async () => {

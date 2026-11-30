@@ -43,6 +43,7 @@ import { adaptOpportunity } from './opportunity.js';
 import { adaptIntelligence } from './intelligence.js';
 import { adaptDecisionHistory } from './decisionHistory.js';
 import { assess, describe, isSeverelyStale, staleDays } from '../domain/freshness.js';
+import { assessDailyPublication, dailyPublication } from '../domain/daily-publication.js';
 import {
   pctText, ratioText, scoreText, priceText, countText, dateText, dateTimeText, rawText, factorText, withMissingText
 } from '../domain/display.js';
@@ -101,9 +102,9 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
   const intelligence = adaptIntelligence(empty ? null : data.fundamental, defense.events);
   const decisionHistory = adaptDecisionHistory(options.decisionsRaw, { retrievedAt: retrievedAt(options) });
 
-  const snapshotFreshness = assess(snapshot && snapshot.calc_date, 'snapshot');
-  const decisionFreshness = assess(
-    hasValue(decision.decisionDate) ? decision.decisionDate.value : null, 'decision');
+  const publication = dailyPublication(retrievedAt(options));
+  const snapshotFreshness = Object.freeze(assessDailyPublication(snapshot?.calc_date, publication));
+  const decisionFreshness = Object.freeze(assessDailyPublication(decision.decisionDate?.value, publication));
   const klineFreshness = assess(kline.lastBarDate, 'kline');
   const fundamentalFreshness = assess(
     empty || !data.fundamental ? null : data.fundamental.updated_at, 'fundamentals');
@@ -120,7 +121,7 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
      * `options.marketRaw`：`undefined` = 未请求 · `null` = 请求失败 · 对象 = 已取到
      * ⇒ 取不到时 **NOT_PROVIDED**，⛔ 不由标的字段（trend_context 等）推导市场状态。
      */
-    marketRegime: adaptMarketRegime(options.marketRaw),
+    marketRegime: adaptMarketRegime(options.marketRaw, publication),
 
     /* ---- ① 正式决策（V3 Safety Core · 唯一权威层） ---- */
     decision: adaptDecisionView(decision, data?.current_execution),
@@ -160,9 +161,9 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
 
     /* ---- ⑨ 新鲜度总表（各域**独立**） ---- */
     freshness: Object.freeze({
-      snapshot: Object.freeze({ ...snapshotFreshness, text: describe(snapshotFreshness) }),
-      decision: Object.freeze({ ...decisionFreshness, text: describe(decisionFreshness) }),
-      quote: Object.freeze({ ...snapshotFreshness, text: describe(snapshotFreshness) }),
+      snapshot: snapshotFreshness,
+      decision: decisionFreshness,
+      quote: snapshotFreshness,
       kline: Object.freeze({ ...klineFreshness, text: describe(klineFreshness) }),
       fundamental: Object.freeze({ ...fundamentalFreshness, text: describe(fundamentalFreshness) })
     }),
@@ -707,7 +708,7 @@ function adaptKlineView(k, klineFreshness, decisionFreshness, decisionDateRaw) {
 
     /** ⚠️ 供 UI 明示「decision 的新鲜度与此无关」 */
     decisionFreshnessIndependent: true,
-    decisionFreshnessText: describe(decisionFreshness)
+    decisionFreshnessText: decisionFreshness.text
   });
 }
 

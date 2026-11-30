@@ -33,7 +33,7 @@ import { FIELD_STATE, MISSING_REASON, AUTHORITY, LIFECYCLE_DIMS } from '../domai
 import {
   adaptGen1, legacyFallback, hasCanonicalContract, cardGen1Field, cardProductionField
 } from './gen1.js';
-import { assess, describe as describeFreshness } from '../domain/freshness.js';
+import { assessDailyPublication, dailyPublication, formatBeijingTime } from '../domain/daily-publication.js';
 import { adaptCurrentExecution, actualPositionText, currentOverAllocation, executionPositionText } from './execution.js';
 import { adaptProduction } from './production.js';
 import { readLifecycle, readBoundaryFields } from '../domain/lifecycle.js';
@@ -47,7 +47,7 @@ import {
   IDENTITY_GEN1, IDENTITY_SAFETY_CORE, IDENTITY_GEN2, GEN1_BOUNDARY_NOTE, GEN2_BOUNDARY_NOTE
 } from '../domain/labels.js';
 import { opportunityLevel, CHAIN_COLLAPSE_AFTER } from '../domain/thresholds.js';
-import { formatPercent, formatDate, formatDateTime, formatRatio, formatProbability, formatAmount } from '../domain/format.js';
+import { formatPercent, formatDate, formatRatio, formatProbability, formatAmount } from '../domain/format.js';
 /** ★ 展示映射统一实现在 domain/display.js（M4 起 M3/M4 共用；⛔ 不得再在 adapter 内私有实现） */
 import { disp, dispTri, pctText, scoreText, dateText, dateTimeText, rawText, withMissingText } from '../domain/display.js';
 import { accountStatusText } from '../../utils/format.js';
@@ -126,7 +126,7 @@ export function adaptDashboard(data, runtimeStatus = null, meta = {}) {
 
     /* ---- 数据质量 ---- */
     asOf: adaptAsOf(overview, runtimeStatus, retrievedAt, cards),
-    freshness: adaptFreshness(overview, runtimeStatus),
+    freshness: adaptFreshness(overview, production, retrievedAt),
 
     /** 三方职责身份与边界说明（SPEC §3；⛔ 文案只此一处，UI 不做拼装） */
     boundaries: Object.freeze({
@@ -464,6 +464,7 @@ function adaptCard(c, P0) {
       current: actualPositionText(curF),
       suggested: executionPositionText(current.suggested, current),
       execution: current.summary,
+      publishedActionText: current.reason === 'POSITION_SPLIT_UNCONFIRMED' && hasValue(actionF) ? actionLabel(actionF.value) : null,
       target: pct(ftF),
       gap: executionPositionText(current.gap, current, true),
       band: (hasValue(minF) && hasValue(maxF))
@@ -754,37 +755,29 @@ function adaptSystemStatus(ml, identity) {
 /* ==================== 数据时点与新鲜度 ==================== */
 
 function adaptAsOf(overview, runtimeStatus, retrievedAt, cards) {
-  const snapshot = readField(overview, 'snapshot_date', P('overview.snapshot_date'));
-  const decisionDate = runtimeStatus && typeof runtimeStatus === 'object'
-    ? readField(runtimeStatus, 'decision_date', provenance({ source: SRC_ALT + '#runtime_status.decision_date', authority: AUTHORITY.OPERATOR }))
-    : unavailable(MISSING_REASON.RUNTIME_STATUS_UNAVAILABLE, provenance({ source: SRC_ALT, authority: AUTHORITY.OPERATOR }));
+  const snapshotDate = dateTxt(readField(overview, 'snapshot_date', P('overview.snapshot_date')));
+  const decisionRunTime = formatBeijingTime(runtimeStatus?.updated_at) || '暂未记录';
 
   const cardTimes = cards.map((c) => (hasValue(c.dataTime) ? String(c.dataTime.value) : null)).filter(Boolean).sort();
   const cardLatest = cardTimes.length ? cardTimes[cardTimes.length - 1] : null;
 
   return Object.freeze({
-    snapshotDate: snapshot,
-    snapshotDateText: dateTxt(snapshot).text,
-    decisionDate,
-    decisionDateText: dateTxt(decisionDate).text,
+    snapshotDate,
+    decisionRunTime,
     /** 标的卡数据时点（取最新一张） */
     cardDataTimeText: cardLatest ? formatDate(cardLatest) : '数据未提供',
     /** 取数时刻（由 compose 注入；⛔ 适配器不自造） */
     retrievedAt,
-    retrievedAtText: retrievedAt ? formatDateTime(retrievedAt) : '—'
+    retrievedAtText: formatBeijingTime(retrievedAt) || '—'
   });
 }
 
-function adaptFreshness(overview, runtimeStatus) {
-  const snapRaw = overview && overview.snapshot_date ? overview.snapshot_date : null;
-  const decRaw = runtimeStatus && runtimeStatus.decision_date ? runtimeStatus.decision_date : null;
-
-  const snapshot = withText(assess(snapRaw, 'snapshot'));
-  const decision = withText(assess(decRaw, 'decision'));
-
-  // 总体取「较差」的一档：MISSING 最差，其次 STALE
-  const rank = { MISSING: 3, STALE: 2, FRESH: 1 };
-  const overall = (rank[decision.level] || 0) > (rank[snapshot.level] || 0) ? decision : snapshot;
+function adaptFreshness(overview, production, retrievedAt) {
+  const publication = dailyPublication(retrievedAt);
+  const snapshot = assessDailyPublication(overview?.snapshot_date, publication);
+  const decision = assessDailyPublication(production?.tradeDate, publication);
+  const rank = { FRESH: 0, PENDING: 1, UNKNOWN: 2, MISSING: 2, STALE: 3 };
+  const overall = rank[decision.level] > rank[snapshot.level] ? decision : snapshot;
 
   return Object.freeze({
     /** 兼容 M2 形状 */
@@ -793,10 +786,6 @@ function adaptFreshness(overview, runtimeStatus) {
     decision,
     overall
   });
-}
-
-function withText(r) {
-  return Object.freeze({ ...r, text: describeFreshness(r) });
 }
 
 /* ==================== 其他导出 ==================== */

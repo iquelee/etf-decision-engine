@@ -6,12 +6,12 @@ const ACTIONS = new Set(['BUILD', 'ADD', 'HOLD', 'WAIT', 'TACTICAL_REDUCE', 'STR
 const PENDING_LABEL = {
   POSITION_CHANGED: '待重新评估',
   POSITION_UNCONFIRMED: '待核对持仓',
-  POSITION_SPLIT_UNCONFIRMED: '待核对分仓'
+  POSITION_SPLIT_UNCONFIRMED: '分仓待确认'
 };
 const PENDING_REASON = {
   POSITION_CHANGED: '持仓已变化，待重新评估',
   POSITION_UNCONFIRMED: '仓位资料待核对',
-  POSITION_SPLIT_UNCONFIRMED: '核心仓与交易仓待核对'
+  POSITION_SPLIT_UNCONFIRMED: '核心仓与交易仓待核对，执行建议暂缓'
 };
 
 // The engine's signed gap is calculated against the holding at decision time.
