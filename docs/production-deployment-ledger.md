@@ -1209,3 +1209,17 @@ prepare唯一一次于北京时间14:52:50返回PREPARED，实际Node v24.11.1�
 | 生产验收 | 公开全局、组合、标的列表及五个详情接口一致。390 像素视口复核四只空仓显示和 159570 的持仓与待确认拆分，浏览器生产 POST 为 0。后台受保护读请求返回 401。北京时间 09:53:47 回读 OPEN／14。 |
 | 正式批次 | 正式策略 v3.6.1，交易日 2026-11-27，修订 52，状态 COMPLETE。该批次由北京时间 08:00 的定时运行产生，早于本次发布。 |
 | 边界与证据 | 核对 33 个函数和 4 条路由，30 个函数与基线一致。静态首页指纹一致。成交记录、定时器、运行配置及 Gen-1／Gen-2 无变更，手动业务调用 0 次。证据位于仓外 `_v3-core-review-20261027/account-position-integrity-20261129/`，以 `CONTINUATION_RESULT.json`、`PRODUCTION_VERIFICATION.json` 和 `PRODUCTION_BROWSER_HOLDINGS.json` 为入口。 |
+
+---
+
+### D-033 · 2026-11-30 · V3 Core 展示修复与 DeepSeek 调用去重
+
+| 字段 | 值 |
+| --- | --- |
+| 源码和批准 | 发布源码 `26026236fc9b78b8dcd44d84a530999db32b4706`，其中前端变更提交 `f65cd0d38f08aa1b7adc34ad17b24b443a24095a`。原函数申请 SHA256 `34d93cd679c064d03f072d0dcabcb3476e9035b89da825328eb187757c685c06`。Owner 对续发申请 `ae49a8cdec2ec5e4fd9f8ba8cfdb54534313c14dae8265769ae90ad36d5ecaeb` 回复「批准续发」。 |
+| 抽取恢复 | 11 月 29 日 16:05 的抽取在 180 秒超时，控制、请求及令牌索引继续占用。11 月 30 日 11:40:13 回读控制为 ACTIVE／624。原记录留存于不可变处置审计，结果标为 NOT_ASSERTED，原调用重放 0 次。12:05 和 14:35 的自然抽取按原版完成。 |
+| 首次回退 | 初次切换通过文件回读，发布脚本将同期 9 个 Kindle 页面更新纳入全站清单校验并触发回退。两个函数和两个入口均独立回读确认恢复原版。续发改核对本次 V3 资源。 |
+| 函数 | 复用暂存的两个 ZIP。北京时间 15:10:10 更新 `fetchFundamentalNewsNode24`，独立下载文件 1,749 个。15:10:18 更新 `extractFundamentalNode24`，独立下载文件 1,748 个。两个文件清单逐字节匹配，配置指纹及定时器与基线一致。 |
+| 静态托管 | 候选 ZIP SHA256 `4ec9fe4c80da1c354b6e0eb66416e1d16a977b009bf8e1ae36a12cc73888914b`。复用 16 个暂存资源，依次切换 `rewrite.html` 和 `index.html`。15:10:38 完成 26 个候选文件、根入口、既有 V3 资源及 API 回读。移动端和桌面通过全局、标的、复盘及登录守卫验收，登录后复盘使用本地会话夹具。 |
+| 自然运行 | 15:30 新闻采集完成，ClinicalTrials.gov 有 1 项连接超时。15:35 抽取成功，读取 20 条新闻并生成 9 条提取结果，耗时 60.647 秒。首轮共 30 次 DeepSeek 调用，包含 26 次财报和 4 次新闻。提供方返回模型 `deepseek-flash`，26 条财报复用记录已独立回读确认。首轮为缓存建立基线，实际节省额待后续样本。 |
+| 边界与证据 | 正式策略 v3.6.1，交易日 2026-11-27，修订 52。续发仅更新两个 Core 函数和两个静态入口，人工业务调用和数据库直写均为 0。Gen-1／Gen-2 未涉及。证据位于仓外 `_v3-core-review-20261027/deepseek-dedup-20261130/`，以 `RETRY_LIVE_RESULT.json`、`COMBINED_PRODUCTION_BROWSER.json`、`COMBINED_NATURAL_RESULT.json` 和 `COMBINED_USAGE_READBACK.json` 为入口。 |
