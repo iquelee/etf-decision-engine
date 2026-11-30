@@ -9,6 +9,7 @@
 
 'use strict';
 
+const { createHash } = require('node:crypto');
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
 const datasource = require('./common/utils/datasource');
@@ -17,6 +18,7 @@ const {
 } = require('./common/constants');
 const { KR_DART_CORPS, dartCorpByStock, padHkCode } = require('./common/utils/overseas-filings');
 const biotech = require('./common/utils/biotech-intel');
+const { attemptBiotechSource, biotechError } = require('./biotech-source-attempt');
 
 const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV });
 
@@ -121,12 +123,15 @@ async function fetchHoldingAnnouncements(etf, h, startDate, endDate) {
  * 159570 持仓：东财搜索补 CDE/获批/BD，ClinicalTrials + openFDA 补官方状态。
  * 按现价十大匹配别名，不写死名单。
  */
-async function fetchBiotechHoldingNews(h, startDate, endDate) {
+async function fetchBiotechHoldingNews(h, startDate, endDate, hasTime, onError) {
+  const fetch = (source, request) => attemptBiotechSource({
+    source, request, hasTime, onError, sleep: datasource.sleep
+  });
   const alias = biotech.matchBiotechAlias(h);
   const keyword = (alias && alias.searchName) || h.stock_name;
   const out = [];
   if (keyword) {
-    const rows = await datasource.fetchEastmoneySearchNews(keyword, 8);
+    const rows = await fetch('eastmoney_search', () => datasource.fetchEastmoneySearchNews(keyword, 8));
     for (const r of rows) {
       if (!biotech.inDateWindow(r.time, startDate, endDate)) continue;
       out.push({
@@ -138,10 +143,9 @@ async function fetchBiotechHoldingNews(h, startDate, endDate) {
         source: 'eastmoney_search'
       });
     }
-    await datasource.sleep(250);
   }
   if (alias && alias.sponsors && alias.sponsors[0]) {
-    const trials = await datasource.fetchClinicalTrials(alias.sponsors[0], 5);
+    const trials = await fetch('clinicaltrials', () => datasource.fetchClinicalTrials(alias.sponsors[0], 5));
     for (const t of trials) {
       if (!biotech.inDateWindow(t.time, startDate, endDate)) continue;
       out.push({
@@ -153,10 +157,9 @@ async function fetchBiotechHoldingNews(h, startDate, endDate) {
         source: 'clinicaltrials'
       });
     }
-    await datasource.sleep(250);
   }
   for (const brand of (alias && alias.brands) || []) {
-    const apps = await datasource.fetchOpenFdaApprovals(`openfda.brand_name:${brand}`, 2);
+    const apps = await fetch('openfda', () => datasource.fetchOpenFdaApprovals(`openfda.brand_name:${brand}`, 2));
     for (const a of apps) {
       if (!biotech.inYmdWindow(a.statusDate, startDate, endDate)) continue;
       out.push({
@@ -168,17 +171,64 @@ async function fetchBiotechHoldingNews(h, startDate, endDate) {
         source: 'openfda'
       });
     }
-    await datasource.sleep(250);
   }
   return out;
 }
 
 async function upsertOverseasFinancial(row) {
   if (!row || !row.symbol || !row.period_end) return false;
-  const existed = await db.query(COLLECTIONS.GLOBAL_FINANCIAL, { symbol: row.symbol, period_end: row.period_end }, { limit: 1 });
-  if (existed.length > 0 && existed[0].revenue_yoy != null && row.revenue_yoy == null) return false;
-  await db.upsert(COLLECTIONS.GLOBAL_FINANCIAL, { ...row, created_at: existed.length ? existed[0].created_at : new Date() }, { symbol: row.symbol, period_end: row.period_end });
+  const key = { symbol: row.symbol, period_end: row.period_end };
+  const [previous] = await db.query(COLLECTIONS.GLOBAL_FINANCIAL, key, { limit: 1 });
+  if (previous) {
+    if (previous.revenue_yoy != null && row.revenue_yoy == null) return false;
+    if (previous.filed && (!row.filed || previous.filed > row.filed)) return false;
+    if (Object.keys(row).every((field) => JSON.stringify(row[field] ?? null) === JSON.stringify(previous[field] ?? null))) return false;
+    await db.updateById(COLLECTIONS.GLOBAL_FINANCIAL, previous._id, row);
+  } else {
+    await db.upsert(COLLECTIONS.GLOBAL_FINANCIAL, { ...row, created_at: new Date() }, key);
+  }
   return true;
+}
+
+function saveSecFinancial(ticker, facts) {
+  const latest = facts.latest;
+  return upsertOverseasFinancial({
+    symbol: ticker.symbol, name: ticker.name, code: ticker.code, cik: ticker.cik,
+    related: ticker.related, factor: ticker.factor, entity_name: facts.entity_name, currency: facts.currency || 'USD',
+    period_end: latest.period_end, form: latest.form, fy: latest.fy, fp: latest.fp, filed: latest.filed,
+    revenue: latest.revenue, revenue_yoy: latest.revenue_yoy,
+    net_income: latest.net_income, net_income_yoy: latest.net_income_yoy,
+    gross_profit: latest.gross_profit, gross_margin: latest.gross_margin,
+    operating_income: latest.operating_income, rd_expense: latest.rd_expense,
+    inventory: latest.inventory, inventory_qoq: latest.inventory_qoq, capex_ytd: latest.capex_ytd, eps: latest.eps
+  });
+}
+
+function newsRevision(row) {
+  const fields = [row.title, row.summary, row.stock_code, row.stock_name, row.news_code, row.url];
+  return createHash('sha256').update(JSON.stringify(fields.map((value) =>
+    String(value ?? '').trim().replace(/\s+/g, ' ')))).digest('hex');
+}
+
+async function saveNews(row, key) {
+  const [previous] = await db.query(COLLECTIONS.NEWS_FEED, key, { limit: 1 });
+  if (!previous) {
+    await db.upsert(COLLECTIONS.NEWS_FEED, { ...row, news_revision: newsRevision(row), status: 'new' }, key);
+    return;
+  }
+
+  const { created_at, ...patch } = row;
+  for (const field of ['summary', 'stock_code', 'stock_name', 'news_code', 'url', 'holding_weight']) {
+    if (patch[field] === '' || patch[field] == null) delete patch[field];
+  }
+  const revision = newsRevision({ ...previous, ...patch });
+  if (revision !== newsRevision(previous)) {
+    patch.news_revision = revision;
+    patch.status = 'new';
+  } else if (previous.publish_time) {
+    delete patch.publish_time;
+  }
+  await db.updateById(COLLECTIONS.NEWS_FEED, previous._id, patch);
 }
 
 /** 关键词初判方向：positive/negative/neutral */
@@ -203,19 +253,7 @@ exports.main = async (event = {}, context = {}) => {
         return { ok: false, code: t.code, error: 'latest 为空' };
       }
       if (event.save) {
-        const key = { symbol: t.symbol, period_end: facts.latest.period_end };
-        await db.upsert(COLLECTIONS.GLOBAL_FINANCIAL, {
-          symbol: t.symbol, name: t.name, code: t.code, cik: t.cik, related: t.related, factor: t.factor,
-          entity_name: facts.entity_name, currency: facts.currency || 'USD',
-          period_end: facts.latest.period_end, form: facts.latest.form, fy: facts.latest.fy,
-          fp: facts.latest.fp, filed: facts.latest.filed,
-          revenue: facts.latest.revenue, revenue_yoy: facts.latest.revenue_yoy,
-          net_income: facts.latest.net_income, net_income_yoy: facts.latest.net_income_yoy,
-          gross_profit: facts.latest.gross_profit, gross_margin: facts.latest.gross_margin,
-          operating_income: facts.latest.operating_income, rd_expense: facts.latest.rd_expense,
-          inventory: facts.latest.inventory, inventory_qoq: facts.latest.inventory_qoq,
-          capex_ytd: facts.latest.capex_ytd, eps: facts.latest.eps, created_at: new Date()
-        }, key);
+        await saveSecFinancial(t, facts);
         return { ok: true, code: t.code, saved: true, period_end: facts.latest.period_end };
       }
       return { ok: true, code: t.code, facts };
@@ -359,7 +397,7 @@ exports.main = async (event = {}, context = {}) => {
           for (const a of anns) {
             total += 1;
             const j = judgeDirection(a.title);
-            await db.upsert(COLLECTIONS.NEWS_FEED, {
+            await saveNews({
               code: etf.code,
               sector: etf.sector || '',
               title: a.title,
@@ -368,7 +406,6 @@ exports.main = async (event = {}, context = {}) => {
               direction: j.direction,
               confidence: j.confidence,
               source: 'cninfo',
-              status: 'new',
               created_at: new Date()
             }, { code: etf.code, title: a.title });
             inserted += 1;
@@ -387,7 +424,7 @@ exports.main = async (event = {}, context = {}) => {
             for (const a of packNews.items) {
               total += 1;
               const j = judgeDirection(a.title);
-              await db.upsert(COLLECTIONS.NEWS_FEED, {
+              await saveNews({
                 code: etf.code,
                 sector: etf.sector || '',
                 title: a.title,
@@ -396,7 +433,6 @@ exports.main = async (event = {}, context = {}) => {
                 direction: j.direction,
                 confidence: j.confidence,
                 source: packNews.source,
-                status: 'new',
                 url: a.url || '',
                 stock_code: h.stock_code,
                 stock_name: h.stock_name,
@@ -411,11 +447,13 @@ exports.main = async (event = {}, context = {}) => {
           }
           if (etf.code === '159570') {
             try {
-              const intel = await fetchBiotechHoldingNews(h, startDate, endDate);
+              const intel = await fetchBiotechHoldingNews(h, startDate, endDate,
+                () => hasBudget(context, startedAt, 20500),
+                (source, reason) => errors.push(`${etf.code}/biotech/${h.stock_code}/${source}: ${reason}`));
               for (const a of intel) {
                 total += 1;
                 const j = judgeDirection(a.title);
-                await db.upsert(COLLECTIONS.NEWS_FEED, {
+                await saveNews({
                   code: etf.code,
                   sector: etf.sector || '',
                   title: a.title,
@@ -424,7 +462,6 @@ exports.main = async (event = {}, context = {}) => {
                   direction: j.direction,
                   confidence: j.confidence,
                   source: a.source,
-                  status: 'new',
                   url: a.url || '',
                   summary: a.summary || '',
                   stock_code: h.stock_code,
@@ -436,7 +473,7 @@ exports.main = async (event = {}, context = {}) => {
                 biotechNewsCount += 1;
               }
             } catch (e) {
-              errors.push(`${etf.code}/biotech/${h.stock_code}: ${String(e.message || e).slice(0, 50)}`);
+              errors.push(`${etf.code}/biotech/${h.stock_code}/write: ${biotechError(e)}`);
             }
           }
         }
@@ -551,7 +588,7 @@ exports.main = async (event = {}, context = {}) => {
         const pubTime = fn.show_time
           ? new Date(fn.show_time.replace(' ', 'T') + '+08:00') : new Date();
         for (const m of matched) {
-          await db.upsert(COLLECTIONS.NEWS_FEED, {
+          await saveNews({
             code: m.etfCode,
             title: fn.title,
             sec_name: m.h ? m.h.stock_name : '',
@@ -559,7 +596,6 @@ exports.main = async (event = {}, context = {}) => {
             direction: j.direction,
             confidence: j.confidence,
             source: 'eastmoney_fastnews',
-            status: 'new',
             summary: fn.summary,
             news_code: fn.code,
             stock_list: fn.stock_list,
@@ -576,7 +612,7 @@ exports.main = async (event = {}, context = {}) => {
       await logFetch('eastmoney_fastnews', 'fail', 0, String(e.message || e).slice(0, 80), taskName, Date.now() - startedAt);
     }
 
-    // SEC 财报抓取（美国上市+ADR 公司，季度/年度，增量检测：新财报发布才落库）
+    // SEC 财报抓取（美国上市+ADR 公司，记录新报告期及同报告期修订）。
     let secFinancialCount = 0;
     if (!hasBudget(context, startedAt, 90000)) {
       skipped.push('sec_financial');
@@ -590,40 +626,7 @@ exports.main = async (event = {}, context = {}) => {
         const facts = await datasource.fetchSecCompanyFacts(t);
         if (facts && facts.latest && facts.latest.period_end) {
           console.log(`[sec] ${t.code} OK ${facts.latest.period_end} ${facts.latest.form} rev=${facts.latest.revenue}`);
-          // 增量检测：该财报期已入库则跳过（季度数据，避免每日重复写）
-          const key = { symbol: t.symbol, period_end: facts.latest.period_end };
-          const existed = await db.query(COLLECTIONS.GLOBAL_FINANCIAL, key, { limit: 1 });
-          if (existed.length === 0) {
-            await db.upsert(COLLECTIONS.GLOBAL_FINANCIAL, {
-              symbol: t.symbol,
-              name: t.name,
-              code: t.code,
-              cik: t.cik,
-              related: t.related,
-              factor: t.factor,
-              entity_name: facts.entity_name,
-              currency: facts.currency || 'USD',
-              period_end: facts.latest.period_end,
-              form: facts.latest.form,
-              fy: facts.latest.fy,
-              fp: facts.latest.fp,
-              filed: facts.latest.filed,
-              revenue: facts.latest.revenue,
-              revenue_yoy: facts.latest.revenue_yoy,
-              net_income: facts.latest.net_income,
-              net_income_yoy: facts.latest.net_income_yoy,
-              gross_profit: facts.latest.gross_profit,
-              gross_margin: facts.latest.gross_margin,
-              operating_income: facts.latest.operating_income,
-              rd_expense: facts.latest.rd_expense,
-              inventory: facts.latest.inventory,
-              inventory_qoq: facts.latest.inventory_qoq,
-              capex_ytd: facts.latest.capex_ytd,
-              eps: facts.latest.eps,
-              created_at: new Date()
-            }, key);
-            secFinancialCount += 1;
-          }
+          if (await saveSecFinancial(t, facts)) secFinancialCount += 1;
         } else {
           console.log(`[sec] ${t.code} SKIP latest为空`);
         }
