@@ -1123,6 +1123,7 @@ exports.main = async (event = {}, context = {}) => {
         }
 
         // V3.6.5 (B1)：经发布路由器写（ENFORCE ⇒ candidate；LEGACY ⇒ 旧行为）
+        if (p.position.split_revision > 0) result.account_split_revision = p.position.split_revision;
         await v365WriteDecision(result, etf.code);
 
         // 回写 fundamental_state（每次重算都 upsert，保证后台基本面录入即时生效）

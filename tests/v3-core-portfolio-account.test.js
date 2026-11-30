@@ -35,6 +35,7 @@ function fixture({ snapshots = [], trades = [], positions = [], prices = { [CODE
     },
     async getEtf(code) { return { code }; },
     async getEtfList() { return [CODE, OTHER].map((code) => ({ code })); },
+    async getPosition(code) { return structuredClone(positions.find((p) => p.code === code)); },
     async getById(table, id) { return structuredClone(tables[table].find((r) => r._id === id)); },
     async updateById(table, id, data) {
       const row = tables[table].find((r) => r._id === id);
@@ -138,7 +139,7 @@ test('只改备注时保留成交后的历史仓位，并且不回写账户仓�
   assert.equal(snapshots.length, 0);
 });
 
-test('全部卖出后归零实际仓位和拆分，份额变动前的拆分不当作实际值', async () => {
+test('旧账户保留原有核心仓，卖出先扣交易仓，清仓后两项归零', async () => {
   const { post, positions, trades } = fixture({
     snapshots: [{ _id: 'cash', snapshot_date: DATE, cash_balance: 80000 }],
     trades: [{ _id: 'buy', ...trade('buy', 1000, 20) }],
@@ -146,7 +147,7 @@ test('全部卖出后归零实际仓位和拆分，份额变动前的拆分不�
   });
   const partial = await post({ _op: 'create', ...trade('sell', 400, 22) });
   assert.equal(partial.data.sync.position, 12.9);
-  assert.deepEqual([positions[0].core_position, positions[0].trade_position, positions[0].split_status], [null, null, 'UNCONFIRMED']);
+  assert.deepEqual([positions[0].core_shares, positions[0].trade_shares, positions[0].split_status], [583, 17, 'CONFIRMED']);
   assert.equal(positions[0].avg_cost, 20);
   const cleared = await post({ _op: 'create', ...trade('sell', 600, 22), position_after: 11 });
   assert.equal(cleared.data.sync.manual, false);
@@ -155,6 +156,71 @@ test('全部卖出后归零实际仓位和拆分，份额变动前的拆分不�
   assert.deepEqual([p.shares, p.current_position, p.core_position, p.trade_position, p.split_status],
     [0, 0, 0, 0, 'CONFIRMED']);
   assert.equal(p.avg_cost, null);
+});
+
+test('按确认等级分配新增份额，卖出及更正按登记时的比例回放', async () => {
+  const { post, positions, trades } = fixture({
+    positions: [{ code: CODE, shares: 0, current_position: 0, core_ratio_grade: 'B' }]
+  });
+  const first = await post({ _op: 'create', ...trade('buy', 1400, 20) });
+  assert.equal(first.code, 0);
+  const position = positions[0];
+  const split = () => [position.shares, position.core_shares, position.trade_shares];
+  assert.deepEqual(split(), [1400, 840, 560]);
+  assert.equal(position.split_source, 'SYSTEM_TRADE_ALLOCATION');
+  assert.equal(trades[0].split_core_ratio, 0.6);
+
+  const sale = await post({ _op: 'create', ...trade('sell', 400, 20) });
+  assert.deepEqual(split(), [1000, 840, 160]);
+  const revision = position.split_revision;
+  position.core_ratio_grade = 'D';
+  await post({ _op: 'update', _id: first.data.id, price: 19 });
+  assert.deepEqual(split(), [1000, 840, 160]);
+  assert.equal(position.split_revision, revision);
+
+  await post({ _op: 'update', _id: sale.data.id, shares: 650 });
+  assert.deepEqual(split(), [750, 750, 0]);
+  await post({ _op: 'delete', _id: sale.data.id });
+  assert.deepEqual(split(), [1400, 840, 560]);
+
+  const add = await post({ _op: 'create', ...trade('buy', 100, 20) });
+  assert.deepEqual(split(), [1500, 840, 660], '降级后的新增份额进入交易仓，现有核心仓保持');
+  assert.equal(trades.find((row) => row._id === add.data.id).split_core_ratio, 0.3);
+});
+
+test('旧有持仓自动初始化稳定分仓，缺少有效比例时保留待确认', async () => {
+  const { post, positions } = fixture({
+    snapshots: [{ _id: 'cash', snapshot_date: DATE, cash_balance: 70000 }],
+    trades: [{ _id: 'buy', ...trade('buy', 1400, 20) }],
+    positions: [{ code: CODE, shares: 1400, current_position: 30, core_ratio_grade: 'B',
+      core_position: null, trade_position: null, split_status: 'UNCONFIRMED' }]
+  });
+  const sale = await post({ _op: 'create', ...trade('sell', 400, 20) });
+  assert.equal(sale.code, 0);
+  assert.deepEqual([positions[0].core_shares, positions[0].trade_shares], [840, 160]);
+
+  const other = await post({ _op: 'create', ...trade('buy', 10, 25), code: OTHER, split_core_ratio: 1 });
+  assert.equal(other.code, 0);
+  const pending = positions.find((row) => row.code === OTHER);
+  assert.deepEqual([pending.shares, pending.core_shares, pending.trade_shares, pending.split_status],
+    [10, null, null, 'UNCONFIRMED']);
+});
+
+test('首次分配已有仓位无需新增成交，重复执行不改实际分仓和修订', async () => {
+  const { post, positions, snapshots, trades } = fixture({
+    trades: [{ _id: 'legacy', ...trade('buy', 1400, 20) }],
+    positions: [{ _id: 'holding', code: CODE, shares: 1400, current_position: 1.9,
+      core_ratio_grade: 'C', split_status: 'UNCONFIRMED' }]
+  });
+  assert.equal((await post({ _op: 'initialize_split', code: CODE })).data.initialized, true);
+  const position = positions[0];
+  assert.deepEqual([position.shares, position.current_position, position.core_shares, position.trade_shares,
+    position.split_revision], [1400, 1.9, 700, 700, 1]);
+  position.core_ratio_grade = 'A';
+  assert.equal((await post({ _op: 'initialize_split', code: CODE })).data.initialized, false);
+  assert.deepEqual([position.core_shares, position.trade_shares, position.split_revision], [700, 700, 1]);
+  assert.equal(snapshots.length, 0);
+  assert.equal(trades.length, 1);
 });
 
 test('成交落库后遇到仓位写失败，现金仍可从写前基准恢复', async () => {
@@ -223,4 +289,20 @@ test('引擎写建议时不回写旧实仓，快照读取最新已登记仓位',
   assert.deepEqual([flat.position, flat.shares, flat.core, flat.trade, flat.avg_cost, flat.value, flat.suggested_position],
     [0, 0, 0, 0, null, 0, 15]);
   assert.deepEqual([unknown.position, unknown.shares, unknown.core, unknown.trade, unknown.value], [null, null, null, null, null]);
+});
+
+test('正式批次保留计算时使用的分仓修订', async () => {
+  const { createHarness } = require('../scripts/lib/rde-offline-harness');
+  const harness = createHarness(path.resolve(__dirname, '../cloudfunctions/runDecisionEngine'), {
+    common: path.resolve(__dirname, '../src/common')
+  });
+  const positions = harness.rows(COLLECTIONS.PORTFOLIO_POSITION);
+  positions[0].split_revision = 3;
+  positions[0].core_shares = 0;
+  positions[0].trade_shares = 0;
+  harness.setRows(COLLECTIONS.PORTFOLIO_POSITION, positions);
+  assert.equal((await harness.run()).ok, true);
+  const row = harness.rows('run_candidate_decision').find((item) => item.code === positions[0].code);
+  assert.equal(row.account_split_revision, 3);
+  assert.equal(harness.rows(COLLECTIONS.PORTFOLIO_POSITION)[0].split_revision, 3);
 });

@@ -138,6 +138,23 @@ try {
     assert.doesNotMatch(html, /10\.7%/);
   });
 
+  await ok('分仓待确认且净调整为零的标的显示持有，同时保留历史动作', async () => {
+    const data = clone(FIXTURES.liveDashboard());
+    data.cards = [{
+      ...data.cards.find(({ code }) => code === '159570'), current_position: 1.9, suggest_position: 1.9,
+      final_target: 0, position_gap: 0, action: 'STRATEGIC_REDUCE',
+      current_execution: { action: 'HOLD', suggested_position: 1.9, position_gap: 0, reason: 'NO_POSITION_ADJUSTMENT' }
+    }];
+    const vm = adaptDashboard(data, RS());
+    const html = await renderVm(vm);
+    assert.equal(vm.cards.value[0].display.action, '持有');
+    assert.equal(vm.cards.value[0].display.suggested.text, '1.9%');
+    assert.equal(vm.decision.adjustmentCount, 0);
+    assert.match(html, /本次无需调整/);
+    assert.match(html, /当时策略动作 · 战略减仓/);
+    assert.doesNotMatch(html, /分仓待确认/);
+  });
+
   /* ==================== C 字段为 null ==================== */
 
   await ok('C 当前仓位为 null：提示待核对，保留未知状态', async () => {

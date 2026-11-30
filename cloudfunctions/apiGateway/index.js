@@ -129,9 +129,9 @@ function projectCompatSnapshot(runPortfolio, mutableLatest) {
 
 const SELL_ACTIONS = new Set(['TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT']);
 
-function currentExecution(decision, position, shares) {
+function currentExecution(decision, position, shares, splitRevision) {
   if (!decision?.final_action) return null;
-  const { final_action, suggested_position, position_gap } = decision;
+  const { final_action, suggested_position, position_gap, risk_flag, risk_override } = decision;
   const current = position.current_position;
   if (current === 0 && shares === 0 && SELL_ACTIONS.has(final_action)) {
     return { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' };
@@ -142,8 +142,17 @@ function currentExecution(decision, position, shares) {
     && Math.abs(current - (suggested_position - position_gap)) > 0.050001) {
     return { reason: 'POSITION_CHANGED' };
   }
-  if (SELL_ACTIONS.has(final_action) && position.split_status === 'UNCONFIRMED') {
-    return { reason: 'POSITION_SPLIT_UNCONFIRMED' };
+  if ((final_action === 'STRATEGIC_REDUCE' || final_action === 'TACTICAL_REDUCE')
+    && Number.isFinite(shares) && shares > 0 && current > 0
+    && suggested_position === current && position_gap === 0
+    && risk_flag !== 'RED' && risk_override !== true) {
+    return { action: 'HOLD', suggested_position: current, position_gap: 0, reason: 'NO_POSITION_ADJUSTMENT' };
+  }
+  if (SELL_ACTIONS.has(final_action)) {
+    if (position.split_status === 'UNCONFIRMED') return { reason: 'POSITION_SPLIT_UNCONFIRMED' };
+    if (splitRevision > 0 && decision.account_split_revision !== splitRevision) {
+      return { reason: 'POSITION_SPLIT_CHANGED' };
+    }
   }
   return null;
 }
@@ -374,7 +383,7 @@ async function getDashboard() {
       name: etf.name,
       sector: etf.sector,
       production: uiVm.production,
-      current_execution: currentExecution(decision, accountPosition, actualPos?.shares),
+      current_execution: currentExecution(decision, accountPosition, actualPos?.shares, actualPos?.split_revision),
       gen1: uiVm.gen1,
       stage,
       wait_reason: waitReason,
@@ -534,7 +543,7 @@ async function getEtfList() {
       target_max: pos ? (pos.target_max != null ? pos.target_max : (pos.max_position || 0)) : null,
       final_target: decision ? decision.final_target : null,
       suggested_position: decision ? decision.suggested_position : null,
-      current_execution: currentExecution(decision, accountPosition, pos?.shares),
+      current_execution: currentExecution(decision, accountPosition, pos?.shares, pos?.split_revision),
       data_time: decision ? decision.decision_date : null
     });
   });
@@ -569,6 +578,9 @@ async function getEtfDetail(code) {
   const decision = authOne.available ? authOne.decision : null;
   if (!etf) return null;
   const accountPosition = inspectAccountPosition(pos);
+  const {
+    core_shares: _coreShares, trade_shares: _tradeShares, split_opening_ratio: _openingRatio, ...publicPosition
+  } = pos || { target_position: etf.target_position || 0, max_position: etf.max_position || 30 };
 
   // 基本面雷达明细：模板指标 + 每个指标最新 series
   const fundamentalConfigAll = await db.query(COLLECTIONS.FUNDAMENTAL_CONFIG, { code }, {
@@ -623,7 +635,7 @@ async function getEtfDetail(code) {
     snapshot,
     // 冷静期实时化：决策快照里的 cooldown_days 是生成时的历史值，展示用「北京今天」重算的当前剩余
     decision: liveDecision,
-    current_execution: currentExecution(liveDecision, accountPosition, pos?.shares),
+    current_execution: currentExecution(liveDecision, accountPosition, pos?.shares, pos?.split_revision),
     ml_shadow,
     // PR-UI-01 review-fix：legacy 块显式声明 deprecated（权限/阶段判定只看上面三块）
     legacy: buildLegacyNotice(),
@@ -633,7 +645,7 @@ async function getEtfDetail(code) {
     fundamental,
     risk_events: riskEvents,
     position: {
-      ...(pos || { target_position: etf.target_position || 0, max_position: etf.max_position || 30 }),
+      ...publicPosition,
       ...accountPosition,
       avg_cost: pos?.shares === 0 ? null : pos?.avg_cost ?? null
     },

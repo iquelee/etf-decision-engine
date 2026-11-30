@@ -204,6 +204,11 @@ const SCHEMAS = [
       core_position: { type: 'number', required: false, desc: '实际核心仓%（成交回写，减仓地板）' },
       trade_position: { type: 'number', required: false, desc: '实际交易仓%（= current - core）' },
       split_status: { type: 'string', required: false, desc: '实际分仓核对状态（CONFIRMED / UNCONFIRMED）' },
+      core_shares: { type: 'number', required: false, desc: '系统分配的核心仓份额' },
+      trade_shares: { type: 'number', required: false, desc: '系统分配的交易仓份额' },
+      split_source: { type: 'string', required: false, desc: '实际分仓来源' },
+      split_opening_ratio: { type: 'number', required: false, desc: '旧成交的期初核心比例，用于确定性回放' },
+      split_revision: { type: 'number', required: false, desc: '实际分仓份额修订号' },
       suggested_core: { type: 'number', required: false, desc: '决策建议核心仓%（本次输出，仅展示）' },
       suggested_trade: { type: 'number', required: false, desc: '决策建议交易仓%（本次输出，仅展示）' },
       core_ratio_grade: { type: 'string', required: false, desc: '核心仓比例等级 S/A/B/C/D' },
@@ -307,6 +312,7 @@ const SCHEMAS = [
       next_add_condition: { type: 'string', required: false, desc: '下一加仓条件' },
       explain_chain: { type: 'array', required: true, desc: '[{step,condition,result}] 决策链' },
       rule_hits: { type: 'array', required: false, desc: '命中 P0~P7 规则' },
+      account_split_revision: { type: 'number', required: false, desc: '决策计算时使用的账户分仓修订号' },
       // ---- GE03-02：Gen-1 runtime 写入字段登记补齐（registered ↔ actual write 对齐）----
       // 来源：src/common/utils/gen1-overlay.js 的显式写入（本轮前仅存在于运行期、未登记）。
       // ⛔ 纯登记（字段可发现性与契约完整性），不参与任何 production 计算。
@@ -391,6 +397,7 @@ const SCHEMAS = [
       reason: { type: 'string', required: false, desc: '原因' },
       decision_id: { type: 'string', required: false, desc: '关联决策 _id' },
       position_after: { type: 'number', required: false, desc: '操作后仓位%' },
+      split_core_ratio: { type: 'number', required: false, desc: '系统登记成交时采用的已确认核心比例' },
       add_mode: { type: 'string', required: false, desc: '建仓时 add_mode（横盘加仓/突破加仓/无），供冷静期按上次买入模式计算' }
     },
     indexes: [

@@ -12,8 +12,9 @@ const etf = { code: '513310', name: 'ETF', sector: 'storage' };
 const flat = { code: etf.code, shares: 0, current_position: 0 };
 const wait = { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' };
 
-function fixture(position, finalAction, available = true) {
-  const decision = { code: etf.code, final_action: finalAction, final_target: 0, suggested_position: 8.3, position_gap: -4 };
+function fixture(position, finalAction, available = true, execution = {}) {
+  const decision = { code: etf.code, final_action: finalAction, final_target: 0,
+    suggested_position: 8.3, position_gap: -4, ...execution };
   const db = {
     getEtf: async () => etf,
     getEtfList: async () => [etf],
@@ -89,6 +90,41 @@ test('确认仓位与发布时不同时，暂停当前建议并保留归档动�
   }
 });
 
+test('减仓方向的净调整为零时显示持有，实际分仓与归档动作各自保留', async () => {
+  const held = { ...flat, shares: 1400, current_position: 1.9, core_position: null,
+    trade_position: null, split_status: 'UNCONFIRMED' };
+  const unchanged = { suggested_position: 1.9, position_gap: 0, risk_flag: 'NORMAL' };
+  for (const action of ['STRATEGIC_REDUCE', 'TACTICAL_REDUCE']) {
+    const [card, list, detail, headline] = await fixture(held, action, true, unchanged)();
+    for (const row of [card, list, detail]) {
+      assert.deepEqual(row.current_execution, {
+        action: 'HOLD', suggested_position: 1.9, position_gap: 0, reason: 'NO_POSITION_ADJUSTMENT'
+      });
+    }
+    assert.equal(card.action, action);
+    assert.equal(detail.decision.final_action, action);
+    assert.equal(detail.decision.final_target, 0);
+    assert.equal(detail.position.split_status, 'UNCONFIRMED');
+    assert.equal(detail.position.core_position, null);
+    assert.equal(detail.position.trade_position, null);
+    assert.equal(headline.most_defend, null);
+  }
+
+  for (const [position, action, decision, reason] of [
+    [held, 'STRATEGIC_REDUCE', { ...unchanged, suggested_position: 1.5, position_gap: -0.4 }, 'POSITION_SPLIT_UNCONFIRMED'],
+    [held, 'STRATEGIC_REDUCE', { ...unchanged, suggested_position: 1.88 }, 'POSITION_SPLIT_UNCONFIRMED'],
+    [held, 'STRATEGIC_REDUCE', { ...unchanged, position_gap: null }, 'POSITION_SPLIT_UNCONFIRMED'],
+    [held, 'STRATEGIC_REDUCE', { ...unchanged, risk_flag: 'RED' }, 'POSITION_SPLIT_UNCONFIRMED'],
+    [held, 'STRATEGIC_REDUCE', { ...unchanged, risk_override: true }, 'POSITION_SPLIT_UNCONFIRMED'],
+    [held, 'EXIT', unchanged, 'POSITION_SPLIT_UNCONFIRMED'],
+    [{ ...held, shares: null }, 'STRATEGIC_REDUCE', unchanged, 'POSITION_SPLIT_UNCONFIRMED'],
+    [{ ...held, current_position: 2 }, 'STRATEGIC_REDUCE', unchanged, 'POSITION_CHANGED']
+  ]) {
+    const [, , detail] = await fixture(position, action, true, decision)();
+    assert.deepEqual(detail.current_execution, { reason });
+  }
+});
+
 test('缺行或资料矛盾时不显示空仓，匹配发布仓位时仍展示正式建议', async () => {
   for (const position of [null, { ...flat, shares: null }, { ...flat, current_position: 1 }]) {
     const [card, list, detail] = await fixture(position, 'EXIT')();
@@ -105,6 +141,24 @@ test('缺行或资料矛盾时不显示空仓，匹配发布仓位时仍展示�
   }
   assert.equal(pendingHeadline.most_defend, null);
   for (const row of (await fixture(flat, 'STRATEGIC_REDUCE', false)()).slice(0, 3)) {
+    assert.equal(row.current_execution, null);
+  }
+});
+
+test('仓位比例未变但账户分仓比正式批次更新时，先重新评估卖出量', async () => {
+  const held = { ...flat, shares: 100, current_position: 12.3, core_position: 8.3, trade_position: 4,
+    core_shares: 67, trade_shares: 33, split_opening_ratio: 0.6, split_source: 'SYSTEM_TRADE_ALLOCATION',
+    split_revision: 3 };
+  const [card, list, detail, headline] = await fixture(held, 'STRATEGIC_REDUCE', true,
+    { account_split_revision: 2 })();
+  for (const row of [card, list, detail]) assert.deepEqual(row.current_execution, { reason: 'POSITION_SPLIT_CHANGED' });
+  assert.equal(headline.most_defend, null);
+  assert.equal(detail.position.split_source, held.split_source);
+  for (const key of ['core_shares', 'trade_shares', 'split_opening_ratio']) {
+    assert.equal(Object.hasOwn(detail.position, key), false);
+  }
+  for (const row of (await fixture(held, 'STRATEGIC_REDUCE', true,
+    { account_split_revision: 3 })()).slice(0, 3)) {
     assert.equal(row.current_execution, null);
   }
 });

@@ -16,7 +16,9 @@ const { liveTotalAsset, positionPct } = require('./common/utils/live-asset');
 const {
   readAccountSnapshots, readAccountLedger, accountCheckpoint, checkpointCash, valueAccountHoldings
 } = require('./common/utils/portfolio-account');
-const { projectAccountPositionSplit, bookFromRegisteredPositions } = require('./common/account-position');
+const {
+  SYSTEM_SPLIT, confirmedCoreRatio, replayAccountSplits, projectAccountPositionSplit, bookFromRegisteredPositions
+} = require('./common/account-position');
 const { hashPassword, verifyPassword } = require('./common/utils/admin-auth');
 const { requestId, safeErrorResponse } = require('./common/utils/gateway-errors');
 const { triggerIntelRefresh } = require('./common/utils/intel-refresh');
@@ -744,6 +746,7 @@ async function tradeCRUD(payload) {
     });
     return ok({ list: rows });
   }
+  if (action === 'initialize_split') return initializeAccountSplit(payload.code);
   if (action === 'create') {
     const { trade_date, code, action: tradeAction, shares, price, amount, reason, decision_id, position_after, add_mode } = payload;
     if (!trade_date || !code || !tradeAction || shares == null || price == null) {
@@ -771,7 +774,8 @@ async function tradeCRUD(payload) {
       trade_date, code, action: tradeAction, shares: sharesNum, price: priceNum,
       amount: fillAmt,
       reason: reason || '', decision_id: decision_id || '', position_after: positionNum,
-      add_mode: add_mode || '', created_at: new Date()
+      add_mode: add_mode || '', created_at: new Date(),
+      split_core_ratio: confirmedCoreRatio(checkpoint.positions.find((item) => item.code === code), trade_date)
     });
     // 仓位联动：手动 position_after 优先；分母一律用持股市值+现金
     const sync = await autoSyncPosition(code, checkpoint, { manualPosition: positionNum });
@@ -819,6 +823,11 @@ async function tradeCRUD(payload) {
     }
     const checkpoint = await prepareAccountCash();
     if (!checkpoint) return fail('账户现金基准待核对', 409);
+    if (Object.hasOwn(old, 'split_core_ratio') &&
+      ((data.code != null && data.code !== old.code) || (data.trade_date != null && data.trade_date !== old.trade_date))) {
+      const target = checkpoint.positions.find((item) => item.code === (data.code || old.code));
+      data.split_core_ratio = confirmedCoreRatio(target, data.trade_date || old.trade_date);
+    }
     await db.updateById(COLLECTIONS.TRADE_LOG, id, data);
     const sync = await autoSyncPosition(data.code || old.code, checkpoint, {
       previousCode: old.code, manualPosition
@@ -842,6 +851,25 @@ async function tradeCRUD(payload) {
   return fail('未知 action');
 }
 
+async function initializeAccountSplit(code) {
+  if (typeof code !== 'string' || !/^[0-9]{6}$/.test(code)) return fail('code 必须为 6 位 ETF 代码', 400);
+  const [position, ledger] = await Promise.all([db.getPosition(code), readAccountLedger(db)]);
+  if (!position || position.shares === 0 || position.split_source === SYSTEM_SPLIT) {
+    return ok({ initialized: false, code });
+  }
+  if (!ledger.complete || ledger.holdings[code]?.shares !== position.shares
+    || !Number.isFinite(position.current_position) || position.current_position < 0) {
+    return fail('登记份额或仓位与成交记录无法核对', 409);
+  }
+  const split = projectAccountPositionSplit(position, position.shares, position.current_position,
+    replayAccountSplits(ledger.trades, [position]).get(code));
+  if (split.split_status !== 'CONFIRMED') return fail('缺少有效的分仓比例或历史', 409);
+  if (await db.updateById(COLLECTIONS.PORTFOLIO_POSITION, position._id, { ...split, updated_at: new Date() }) !== 1) {
+    return fail('分仓记录更新失败', 409);
+  }
+  return ok({ initialized: true, code });
+}
+
 /** Persist the opening cash/flow pair before the first trade can change the ledger. */
 async function prepareAccountCash() {
   const [snaps, ledger, positions] = await Promise.all([
@@ -850,7 +878,8 @@ async function prepareAccountCash() {
     db.query(COLLECTIONS.PORTFOLIO_POSITION, {})
   ]);
   const checkpoint = accountCheckpoint(snaps, ledger, positions);
-  if (!checkpoint || checkpoint.recorded) return checkpoint;
+  if (!checkpoint) return null;
+  if (checkpoint.recorded) return { ...checkpoint, positions };
   const cashFields = { cash_balance: checkpoint.cash, trade_cash_flow: checkpoint.flow };
   if (checkpoint.snapshot) {
     if (await db.updateById(COLLECTIONS.PORTFOLIO_SNAPSHOT, checkpoint.snapshot._id, cashFields) !== 1) {
@@ -863,7 +892,7 @@ async function prepareAccountCash() {
       holdings_mv: 0, total_pnl: 0, auto_pnl: 0, asset_source: 'live', updated_at: new Date()
     }, { snapshot_date: snapshotDate });
   }
-  return checkpoint;
+  return { ...checkpoint, positions };
 }
 
 async function persistLiveSnapshot(book) {
@@ -910,6 +939,8 @@ async function autoSyncPosition(code, checkpoint, { previousCode, manualPosition
   const [ledger, positions] = await Promise.all([
     readAccountLedger(db), db.query(COLLECTIONS.PORTFOLIO_POSITION, {})
   ]);
+  const savedPositions = new Map(positions.map((position) => [position.code, position]));
+  const splits = replayAccountSplits(ledger.trades, positions);
   const refreshCodes = new Set([code, previousCode].filter(Boolean));
   const { mv, complete, pnl } = await valueAccountHoldings(db, ledger, positions.filter((p) => !refreshCodes.has(p.code)));
   const cashYuan = checkpointCash(checkpoint, ledger);
@@ -925,7 +956,8 @@ async function autoSyncPosition(code, checkpoint, { previousCode, manualPosition
     const flat = targetRow.shares === 0;
     if (!ledger.complete || (!flat && !canSync && !useManual)) continue;
     const position = flat ? 0 : useManual ? manualPosition : positionPct(targetRow.value, totalAsset);
-    const split = projectAccountPositionSplit(positions.find((item) => item.code === target), targetRow.shares, position);
+    const previous = savedPositions.get(target);
+    const split = projectAccountPositionSplit(previous, targetRow.shares, position, splits.get(target));
     const avgCost = ledger.holdings[target]?.avgCost;
     await db.upsert(COLLECTIONS.PORTFOLIO_POSITION, {
       code: target,

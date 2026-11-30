@@ -171,8 +171,39 @@ try {
     const hero = sectionOf(html, 'pd-hero', ['<details']);
     assert.match(hero, /待确认/);
     assert.match(hero, /持仓已变化，待重新评估/);
-    assert.match(html, /核心仓与交易仓待核对/);
+    assert.match(html, /核心仓与交易仓尚未确认/);
     assert.match(html, /当时策略动作 · 等待/);
+  });
+
+  await ok('分仓待确认的持仓仍可显示已明确的零调整', async () => {
+    const data = LIVE();
+    Object.assign(data.position, { current_position: 1.9, shares: 1400,
+      split_status: 'UNCONFIRMED', core_position: null, trade_position: null });
+    Object.assign(data.decision, { final_action: 'STRATEGIC_REDUCE', final_target: 0,
+      suggested_position: 1.9, position_gap: 0 });
+    data.current_execution = { action: 'HOLD', suggested_position: 1.9, position_gap: 0, reason: 'NO_POSITION_ADJUSTMENT' };
+    const vm = VM(data);
+    const html = await renderVm(vm);
+    const hero = sectionOf(html, 'pd-hero', ['<details']);
+    assert.equal(vm.decision.actionText, '持有');
+    assert.equal(vm.decision.suggestedPositionText.text, '1.9%');
+    assert.match(hero, /本次无需调整/);
+    assert.doesNotMatch(hero, /分仓待确认|战略减仓/);
+    assert.match(html, /核心仓与交易仓尚未确认/);
+    assert.match(html, /当时策略动作 · 战略减仓/);
+  });
+
+  await ok('自动分仓来源可见，旧卖出动作等待重新评估', async () => {
+    const data = LIVE();
+    Object.assign(data.position, { current_position: 1.9, shares: 1400,
+      split_status: 'CONFIRMED', split_source: 'SYSTEM_TRADE_ALLOCATION',
+      core_position: 1, trade_position: 0.9 });
+    data.decision.final_action = 'STRATEGIC_REDUCE';
+    data.current_execution = { reason: 'POSITION_SPLIT_CHANGED' };
+    const html = await renderVm(VM(data));
+    assert.match(html, /实际核心仓和交易仓由系统按成交记录分配/);
+    assert.match(html, /分仓已变化，待重新评估/);
+    assert.doesNotMatch(html, /核心仓与交易仓尚未确认/);
   });
 
   /* ==================== D K 线 stale（★ 专项 ⑦） ==================== */

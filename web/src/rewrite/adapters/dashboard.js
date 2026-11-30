@@ -464,7 +464,8 @@ function adaptCard(c, P0) {
       current: actualPositionText(curF),
       suggested: executionPositionText(current.suggested, current),
       execution: current.summary,
-      publishedActionText: current.reason === 'POSITION_SPLIT_UNCONFIRMED' && hasValue(actionF) ? actionLabel(actionF.value) : null,
+      publishedActionText: (current.reason === 'POSITION_SPLIT_UNCONFIRMED' || current.reason === 'NO_POSITION_ADJUSTMENT')
+        && hasValue(actionF) ? actionLabel(actionF.value) : null,
       target: pct(ftF),
       gap: executionPositionText(current.gap, current, true),
       band: (hasValue(minF) && hasValue(maxF))

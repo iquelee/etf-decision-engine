@@ -543,6 +543,7 @@ function adaptPositionView(p) {
     realTrade: p.tradePosition,
     realTradeText: withMissingText(pctText(p.tradePosition), '待核对'),
     splitUnconfirmed: p.splitUnconfirmed,
+    systemSplit: p.systemSplit,
 
     shares: p.shares,
     sharesText: withMissingText(countText(p.shares), '待核对'),
@@ -867,6 +868,7 @@ function adaptPosition(p) {
     corePosition: readField(p, 'core_position', P('position.core_position')),
     tradePosition: readField(p, 'trade_position', P('position.trade_position')),
     splitUnconfirmed: p.split_status === 'UNCONFIRMED',
+    systemSplit: p.split_status === 'CONFIRMED' && p.split_source === 'SYSTEM_TRADE_ALLOCATION' && p.shares > 0,
     shares: readField(p, 'shares', P('position.shares')),
     avgCost: readField(p, 'avg_cost', P('position.avg_cost')),
     updatedAt: readField(p, 'updated_at', P('position.updated_at')),

@@ -6,11 +6,13 @@ const ACTIONS = new Set(['BUILD', 'ADD', 'HOLD', 'WAIT', 'TACTICAL_REDUCE', 'STR
 const PENDING_LABEL = {
   POSITION_CHANGED: '待重新评估',
   POSITION_UNCONFIRMED: '待核对持仓',
+  POSITION_SPLIT_CHANGED: '待重新评估',
   POSITION_SPLIT_UNCONFIRMED: '分仓待确认'
 };
 const PENDING_REASON = {
   POSITION_CHANGED: '持仓已变化，待重新评估',
   POSITION_UNCONFIRMED: '仓位资料待核对',
+  POSITION_SPLIT_CHANGED: '分仓已变化，待重新评估',
   POSITION_SPLIT_UNCONFIRMED: '核心仓与交易仓待核对，执行建议暂缓'
 };
 
@@ -27,14 +29,17 @@ export function executionSummary(action, suggested, gap) {
 }
 
 export function adaptCurrentExecution(action, suggested, gap, current, prov) {
-  if (current?.reason === 'ALREADY_FLAT' && current.action === 'WAIT'
-      && current.suggested_position === 0 && current.position_gap === 0) {
+  const alreadyFlat = current?.reason === 'ALREADY_FLAT' && current.action === 'WAIT'
+    && current.suggested_position === 0 && current.position_gap === 0;
+  const unchangedHolding = current?.reason === 'NO_POSITION_ADJUSTMENT' && current.action === 'HOLD'
+    && Number.isFinite(current.suggested_position) && current.suggested_position > 0 && current.position_gap === 0;
+  if (alreadyFlat || unchangedHolding) {
     return {
       action: readField(current, 'action', prov),
       suggested: readField(current, 'suggested_position', prov),
       gap: readField(current, 'position_gap', prov),
       reason: current.reason,
-      summary: { state: 'steady', text: '已空仓，无需卖出' }
+      summary: { state: 'steady', text: alreadyFlat ? '已空仓，无需卖出' : '本次无需调整' }
     };
   }
   if (Object.hasOwn(PENDING_REASON, current?.reason)) {
@@ -59,5 +64,5 @@ export function actualPositionText(field) {
 
 export function currentOverAllocation(execution, publishedLabel) {
   if (execution.reason === 'ALREADY_FLAT') return '已空仓';
-  return execution.reason ? '待核对' : publishedLabel;
+  return execution.summary.state === 'unknown' && execution.reason ? '待核对' : publishedLabel;
 }
