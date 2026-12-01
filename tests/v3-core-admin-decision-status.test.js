@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
-const { createHarness } = require('../scripts/lib/rde-offline-harness');
+const { createHarness } = require('./fixtures/core/qualified-core-harness');
 
 const root = path.resolve(__dirname, '..');
 const runId = 'published:fixture';

@@ -126,7 +126,7 @@ export function adaptFetchLog(data) {
 /** 抓取日志状态 → 语义（沿用旧前端 sourceStatus / logStatusLabel 的判定，但归一此处） */
 export const FETCH_STATUS = Object.freeze({
   LABELS: Object.freeze({
-    success: '成功', running: '运行中', partial: '部分成功',
+    success: '成功', running: '运行中', partial: '部分成功', skipped: '本轮跳过',
     fail: '失败', failed: '失败', error: '失败'
   }),
   TONES: Object.freeze({ success: 'good', running: 'warn', partial: 'warn', fail: 'risk', failed: 'risk', error: 'risk' })

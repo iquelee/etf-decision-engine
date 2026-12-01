@@ -10,6 +10,7 @@ export function adaptProduction(dashboard) {
     revision: authority.active_revision,
     finalityText: finalityLabels[authority.finality_status] || '待核实',
     release: identity?.release_version,
-    strategy: identity?.strategy_version
+    strategy: identity?.strategy_version,
+    calendarHealth: dashboard.calendar_health || null
   };
 }

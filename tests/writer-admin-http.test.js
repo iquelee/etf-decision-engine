@@ -5,7 +5,7 @@ const {inspect, operationHeader} = require('../release/writer-admin-http');
 const entry = require('../release/writer-entry'), journal = require('../release/writer-admission-journal');
 const a = require('../release/writer-journal-cloudbase');
 const {backend, fakeDatabase} = require('./writer-journal-cloudbase.test');
-const {createHarness} = require('../scripts/lib/rde-offline-harness');
+const {createHarness} = require('./fixtures/core/qualified-core-harness');
 const repo = path.resolve(__dirname, '..'), common = path.join(repo, 'src/common');
 const environment = a.productionNamespace.environment, key = Buffer.alloc(32, 31);
 const binding = {environment, scope: 'production/adminGateway'}, childBinding = {environment, scope: 'production/runDecisionEngine'};

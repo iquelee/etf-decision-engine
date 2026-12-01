@@ -5,7 +5,7 @@ const {createAdminMaintenanceCheck} = require('../release/writer-admin-maintenan
 const entry = require('../release/writer-entry'), g = require('../release/writer-admission-journal');
 const a = require('../release/writer-journal-cloudbase');
 const {backend, fakeDatabase} = require('./writer-journal-cloudbase.test');
-const {createHarness} = require('../scripts/lib/rde-offline-harness');
+const {createHarness} = require('./fixtures/core/qualified-core-harness');
 const environment = 'offline', key = Buffer.alloc(32, 8), childKey = Buffer.alloc(32, 9);
 const parentBinding = {environment, scope: 'parent'}, childBinding = {environment, scope: 'child'};
 const target = 'materializer24', childTarget = 'rde24';

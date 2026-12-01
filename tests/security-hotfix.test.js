@@ -12,7 +12,7 @@ assert.strictEqual(isDateStr('2026-09-01'), true);
 assert.strictEqual(isDateStr('2026-02-30'), false);
 
 const api = fs.readFileSync(path.join(__dirname, '../cloudfunctions/apiGateway/index.js'), 'utf8');
-assert.doesNotMatch(api, /path === '\/api\/portfolio'[\s\S]{0,180}requireAuth\(event\)/, 'personal read-only portfolio route is public');
+assert.match(api, /'Cache-Control': 'private, no-store'/, 'account routes must prohibit caching');
 assert.match(api, /heldTrades[\s\S]{0,30}\.map/, 'review output must use filtered trades');
 assert.match(api, /接口已迁移至后台管理端/, 'anonymous intel refresh must be removed');
 assert.match(api, /安全[：:]/ , '前台公网接口有安全去敏说明');

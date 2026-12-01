@@ -20,7 +20,8 @@ function create(binding,value,result){
   const counts={};for(const field of counters[name])if(Number.isSafeInteger(known[field])&&known[field]>=0)counts[field]=known[field];
   const issues=(Array.isArray(known.errors)?known.errors.length:0)+(Array.isArray(known.skipped)?known.skipped.length:known.skipped===true?1:0);
   const record={schema:1,...identity(binding,value),invocation_status:'COMPLETE',
-    business_status:known.ok===true?'REPORTED_OK':known.ok===false?'REPORTED_FAILURE':'UNCLASSIFIED',reported_issue_count:issues,counters:counts};
+    business_status:known.ok===true?(issues>0||known.coverage_status==='PARTIAL'?'REPORTED_PARTIAL':'REPORTED_OK')
+      :known.ok===false?'REPORTED_FAILURE':'UNCLASSIFIED',reported_issue_count:issues,counters:counts};
   return validate(record,binding);
 }
 function validate(record,binding){
@@ -28,7 +29,7 @@ function validate(record,binding){
   assert(isDeepStrictEqual(JSON.parse(JSON.stringify(record)),record));
   assert.deepStrictEqual(Object.keys(record).sort(),['schema','environment','scope','target','request_id','token','owner','epoch','invocation_status','business_status','reported_issue_count','counters'].sort());
   const name=target(binding),expected=identity(binding,record);for(const [k,v]of Object.entries(expected))assert.strictEqual(record[k],v);
-  assert(record.schema===1&&record.invocation_status==='COMPLETE');assert(['REPORTED_OK','REPORTED_FAILURE','UNCLASSIFIED'].includes(record.business_status));
+  assert(record.schema===1&&record.invocation_status==='COMPLETE');assert(['REPORTED_OK','REPORTED_PARTIAL','REPORTED_FAILURE','UNCLASSIFIED'].includes(record.business_status));
   assert(Number.isSafeInteger(record.reported_issue_count)&&record.reported_issue_count>=0);
   assert(record.counters&&typeof record.counters==='object'&&!Array.isArray(record.counters));
   for(const [k,v]of Object.entries(record.counters))assert(counters[name].includes(k)&&Number.isSafeInteger(v)&&v>=0);

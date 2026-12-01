@@ -39,6 +39,9 @@ const {
 } = require('./common/utils/trade-date-idempotence.js');
 const { buildShadowDailyEntry, summarizeEntry } = require('./common/utils/shadow-v3-log.js');
 const indicators = require('./common/utils/indicators');
+// >>> v365-orch-zone: lifecycle_writer
+const { readCoreDailySeries, dailyBarValues, dailySha, replayRecordId } = require('./common/utils/core-daily-input');
+// <<< v365-orch-zone: lifecycle_writer
 const { replayAverageCost } = require('./common/utils/pnl');
 // >>> v365-orch-zone: account_state
 const { inspectAccountPosition } = require('./common/account-position');
@@ -168,7 +171,9 @@ function quantSignal(row) {
  * 三层加权：finalSignal = Σ(layerSignal × LAYER_WEIGHTS[layer]) ÷ Σ(参与层的权重)。
  * @returns {Promise<{f_state:string, f_score:number, detail:object, updated_at:Date}>}
  */
-async function computeFundamentalState(code) {
+// >>> v365-orch-zone: lifecycle_writer
+async function computeFundamentalState(code, inputRows) {
+// <<< v365-orch-zone: lifecycle_writer
   const configs = await db.query(COLLECTIONS.FUNDAMENTAL_CONFIG, { code });
   const layers = {};
   let positive = 0;
@@ -182,6 +187,14 @@ async function computeFundamentalState(code) {
     if (!row) continue;
     const weight = Number(cfg.weight) || 0;
     if (weight <= 0) continue;
+    // >>> v365-orch-zone: lifecycle_writer
+    if (inputRows) inputRows.push({
+      indicator: cfg.indicator, weight: cfg.weight, layer: cfg.layer, metric_type: cfg.metric_type,
+      source_id: row._id, source: row.source, data_date: row.data_date, updated_at: row.updated_at,
+      value: row.value, prev: row.prev, direction: row.direction, confidence: row.confidence,
+      unit: row.unit, source_revision: row.version
+    });
+    // <<< v365-orch-zone: lifecycle_writer
 
     const signal = indicatorSignal(row, cfg);
     const confRaw = Number(row.confidence);
@@ -252,7 +265,9 @@ async function getRiskSummary(code) {
 }
 
 /** 海外信号物化：读 global_quote，对每个标的算 MA20 趋势 / 5日动量 / 20日位置 */
-async function computeGlobalSignals() {
+// >>> v365-orch-zone: lifecycle_writer
+async function computeGlobalSignals(inputBySymbol) {
+// <<< v365-orch-zone: lifecycle_writer
   const rows = await db.query(COLLECTIONS.GLOBAL_QUOTE, {});
   if (rows.length === 0) return [];
   const bySymbol = {};
@@ -272,6 +287,14 @@ async function computeGlobalSignals() {
     const hi = win.length ? Math.max(...win) : null;
     const lo = win.length ? Math.min(...win) : null;
     const position20d = (hi != null && lo != null && hi - lo > 0) ? (last.close - lo) / (hi - lo) : null;
+    // >>> v365-orch-zone: lifecycle_writer
+    if (inputBySymbol) inputBySymbol[symbol] = {
+      latest: { trade_date: last.trade_date, source_market_date: last.source_market_date,
+        source: last.source, updated_at: last.updated_at, close: last.close },
+      close_window: bars.filter((b) => b.close != null && !Number.isNaN(b.close)).slice(-20)
+        .map((b) => [b.trade_date, b.source_market_date ?? null, b.close])
+    };
+    // <<< v365-orch-zone: lifecycle_writer
     signals.push({
       symbol,
       name: g.name,
@@ -291,8 +314,11 @@ async function computeGlobalSignals() {
  *  沪深300/科创50/创业板指三个指数周线 W 状态打分：W1/W2=强(2)、W3=中(1)、W4/W5=弱(0)，求和(0~6)；
  *  再纳入纳指(usNDX) trend_20d 作为全球风险偏好一票（上 +1 / 下 −1），总分 0~7。
  *  ≥6 aggressive / 4~5 structural / 2~3 range / 1 defensive / ≤0 crisis；无数据兜底 range。 */
-async function deriveMarketRegime(globalSignals) {
+// >>> v365-orch-zone: lifecycle_writer
+async function deriveMarketRegime(globalSignals, marketInputs) {
   const envRows = await db.query(COLLECTIONS.MARKET_ENV, {});
+  if (marketInputs) marketInputs.legacy_regime = envRows;
+// <<< v365-orch-zone: lifecycle_writer
   if (!envRows || envRows.length === 0) return 'range'; // 首日未抓，中性兜底，不编造
   let score = 0;
   let scored = 0;
@@ -551,8 +577,13 @@ exports.main = async (event = {}, context = {}) => {
 
     const etfs = await db.getEtfList();
     const positions = await db.query(COLLECTIONS.PORTFOLIO_POSITION, {});
-    const globalSignals = await computeGlobalSignals();
-    const marketRegime = await deriveMarketRegime(globalSignals);
+    // >>> v365-orch-zone: lifecycle_writer
+    const preserveInputs = merged.v365_integrity_mode !== 'LEGACY';
+    const globalInputs = preserveInputs ? {} : null;
+    const marketInputs = preserveInputs ? {} : null;
+    const globalSignals = await computeGlobalSignals(globalInputs);
+    const marketRegime = await deriveMarketRegime(globalSignals, marketInputs);
+    // <<< v365-orch-zone: lifecycle_writer
     const portfolio = await getPortfolioSummary(etfs, positions, marketRegime, globalSignals, merged);
     const trendStageEnabled = merged.trend_stage_enabled === true;
     // V3.6.1 Shadow：总闸开启且 shadow 标记时强制并行；否则沿用 v3_shadow_enabled
@@ -568,6 +599,20 @@ exports.main = async (event = {}, context = {}) => {
     const v365Mode = merged.v365_integrity_mode === 'LEGACY' ? 'LEGACY' : 'ENFORCE';
     const v365Inbound = runIntegrity.readInbound(event);
     const v365Store = v365Mode === 'ENFORCE' ? publishStore.createCloudbaseStore({ db }) : null;
+    // >>> v365-orch-zone: lifecycle_writer
+    const v365Calendar = runIntegrity.loadRepoCalendar();
+    const v365ExpectedAuthority = runIntegrity.resolveExpectedTradeDate(new Date(startedAt), v365Calendar);
+    const v365DailyInputs = new Map();
+    const v365ExpectedDate = v365ExpectedAuthority.expected_trade_date;
+    if (v365Mode === 'ENFORCE' && v365ExpectedDate) {
+      await Promise.all(etfs.map(async ({ code }) => {
+        const rows = await db.query(COLLECTIONS.ETF_DAILY, { code }, {
+          orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 400
+        });
+        v365DailyInputs.set(String(code), readCoreDailySeries(rows, v365ExpectedDate));
+      }));
+    }
+    // <<< v365-orch-zone: lifecycle_writer
     // engine_run_id = P-3 的 candidate 身份。
     // ⛔ 与 pipeline_run_id（整条任务链身份）**语义不同**；生成时显式携带日期 + 单调批次，
     //    且**不以 wall-clock 作为唯一身份**（used 只用于同日内区分批次）。
@@ -579,6 +624,7 @@ exports.main = async (event = {}, context = {}) => {
     /** R2-c：收集 ENFORCE 下已写入的候选**文档**（供 `publishCandidateFirst` 复用 —— 它会做 `calc_date` 归一，
      *  ⛔ 若只让它回读，读回的文档缺 `calc_date` ⇒ 会被 mixed-date gate 判失败 ⇒ 永不能提升）。 */
     const v365CandidateDocs = [];
+    const v365ReplayByCode = {};
     /** R2-d：history 写入失败时记录（⛔ 不得静默；由 telemetry 暴露） */
     let v365HistoryWriteError = null;
 
@@ -591,6 +637,8 @@ exports.main = async (event = {}, context = {}) => {
       if (v365Mode !== 'ENFORCE') {
         return db.upsert(COLLECTIONS.DECISION_RESULT, doc, { code, decision_date: doc.decision_date });
       }
+      const input = v365DailyInputs.get(String(code));
+      doc = { ...doc, core_daily_input: input.evidence };
       v365CandidateDocs.push(doc);   // R2-c：留档（供 publishCandidateFirst 写入 + calc_date 归一）
       await v365Store.putCandidate(
         runIntegrity.V365_COLLECTIONS.CANDIDATE_DECISION, v365EngineRunIdBase, String(code), doc);
@@ -622,7 +670,10 @@ exports.main = async (event = {}, context = {}) => {
         latestDate = snapshot.calc_date;
         const today = latestDate;
 
-        const fundamental = await computeFundamentalState(etf.code);
+        // >>> v365-orch-zone: lifecycle_writer
+        const fundamentalInputs = preserveInputs ? [] : null;
+        const fundamental = await computeFundamentalState(etf.code, fundamentalInputs);
+        // <<< v365-orch-zone: lifecycle_writer
         const risk = await getRiskSummary(etf.code);
         const position = positions.find((p) => p.code === etf.code) || {
           code: etf.code, current_position: 0, target_std: etf.target_position || 0,
@@ -638,7 +689,9 @@ exports.main = async (event = {}, context = {}) => {
         const probe = decision.runDecision(etf, snapshot, posWithCore, merged, { fundamental, risk, portfolio });
 
         prepared.push({
-          etf, snapshot, today, fundamental, risk, position, coreResolved, posWithCore,
+          // >>> v365-orch-zone: lifecycle_writer
+          etf, snapshot, today, fundamental, risk, position, coreResolved, posWithCore, fundamentalInputs,
+          // <<< v365-orch-zone: lifecycle_writer
           opportunityScore: probe.opportunity_score,
           probeAddMode: probe.add_mode,
           probeTarget: probe.final_target
@@ -663,8 +716,6 @@ exports.main = async (event = {}, context = {}) => {
       }
     });
     // expected_trade_date 权威源 = repo-versioned 官方交易日历 artifact（SSE + SZSE 公告封版）
-    const v365Calendar = runIntegrity.loadRepoCalendar();
-    const v365ExpectedAuthority = runIntegrity.resolveExpectedTradeDate(new Date(), v365Calendar);
     const v365Envelope = runIntegrity.buildRunContext({
       run_id: v365EngineRunIdBase,
       expected_codes: v365Codes,
@@ -687,7 +738,20 @@ exports.main = async (event = {}, context = {}) => {
       fundamentals: {},
       config_version: merged.config_version || null
     });
-    const v365Gate = runIntegrity.decideRunGate(v365Envelope);
+    // >>> v365-orch-zone: lifecycle_writer
+    let v365Gate = runIntegrity.decideRunGate(v365Envelope);
+    if (v365Mode === 'ENFORCE' && v365Gate.publishable) {
+      const invalid = prepared.filter((row) => {
+        const input = v365DailyInputs.get(String(row.etf.code));
+        const evidence = row.snapshot?.core_daily_input;
+        return row.snapshot?.data_complete !== true || !input || !evidence
+          || !Object.entries(input.evidence).every(([key, value]) => evidence[key] === value);
+      }).map((row) => String(row.etf.code));
+      if (invalid.length || !v365Codes.length) {
+        v365Gate = { ...v365Gate, status: runIntegrity.RUN_GATE.BLOCKED, publishable: false,
+          reason: 'CORE_DAILY_INPUT_UNQUALIFIED', active_pointer_must_remain: true };
+      }
+    }
     if (v365Mode === 'ENFORCE' && v365Gate.status === runIntegrity.RUN_GATE.BLOCKED) {
       // fail-closed：本次 run **不写任何** authoritative 数据（decision_result / portfolio_snapshot /
       // portfolio_position 全部不写），上一笔 ACTIVE 保持不变。
@@ -700,7 +764,7 @@ exports.main = async (event = {}, context = {}) => {
         decision_date: v365Envelope.observed_latest_date || null,
         duration_ms: Date.now() - startedAt,
         production_engine: resolveShadowEngineVersion(merged),
-        blocked_reason: v365Gate.reason,
+        blocked_reason: v365ExpectedAuthority.fail_closed_code || v365Gate.reason,
         active_run_id_unchanged: true,
         publishable: false,
         v365: runIntegrity.buildRunTelemetry({
@@ -719,14 +783,22 @@ exports.main = async (event = {}, context = {}) => {
       };
     }
 
+    // <<< v365-orch-zone: lifecycle_writer
     let v3MarketEnv = null;
     let barsCache = null;
     const techMax = merged.tech_sector_max != null ? merged.tech_sector_max : DEFAULT_PARAMS.tech_sector_max;
     if (runV3Path) {
       const breadthSource = merged.v3_breadth_source === 'portfolio' ? 'portfolio' : 'index';
+      // >>> v365-orch-zone: lifecycle_writer
+      const observedMarketDb = marketInputs ? { query: async (collection, filter) => {
+        const rows = await db.query(collection, filter);
+        marketInputs[collection] = rows;
+        return rows;
+      } } : db;
       v3MarketEnv = await deriveMarketEnvironmentForPortfolio(
-        db, indicators, prepared, globalSignals, { breadthSource }
+        observedMarketDb, indicators, prepared, globalSignals, { breadthSource }
       );
+      // <<< v365-orch-zone: lifecycle_writer
       portfolio.market_score = v3MarketEnv.market_score;
       portfolio.portfolio_breadth_proxy = v3MarketEnv.portfolio_breadth_proxy;
       portfolio.v3_breadth_source = v3MarketEnv.breadth_source;
@@ -735,7 +807,11 @@ exports.main = async (event = {}, context = {}) => {
         portfolio.market_factor = v3MarketEnv.market_factor;
       }
       try {
-        barsCache = await loadBarsCache(etfs);
+        // >>> v365-orch-zone: lifecycle_writer
+        barsCache = v365Mode === 'ENFORCE'
+          ? Object.fromEntries([...v365DailyInputs].map(([code, input]) => [code, input.bars.slice(-80)]))
+          : await loadBarsCache(etfs);
+        // <<< v365-orch-zone: lifecycle_writer
         const techCapInfo = effectiveTechCap(techMax, barsCache);
         portfolio.effective_tech_cap = techCapInfo.effective_cap;
         portfolio.correlation_discount = techCapInfo.discount;
@@ -1124,7 +1200,27 @@ exports.main = async (event = {}, context = {}) => {
 
         // V3.6.5 (B1)：经发布路由器写（ENFORCE ⇒ candidate；LEGACY ⇒ 旧行为）
         if (p.position.split_revision > 0) result.account_split_revision = p.position.split_revision;
+        // >>> v365-orch-zone: lifecycle_writer
+        if (v365Mode === 'ENFORCE') {
+          v365ReplayByCode[etf.code] = JSON.parse(JSON.stringify({
+            etf, snapshot: p.snapshot, registered_position: p.position, sizing_position: p.posWithCore,
+            fundamental: p.fundamental, fundamental_sources: p.fundamentalInputs, risk: p.risk,
+            portfolio, cooldown_days: cooldownDays,
+            sector_remaining_limit: sectorRemainingLimit,
+            v361_context: canaryCtx ? { ...canaryCtx, bars: undefined } : null
+          }));
+          if (trendStageEnabled && runV3Path) {
+            result = { ...result, v38_execution: {
+              suggested_position: v38Result.suggested_position ?? null,
+              position_gap: v38Result.position_gap ?? null,
+              binding_constraint: v38Result.binding_constraint ?? null,
+              reason: v38Result.wait_reason ?? null,
+              explain_chain: v38Result.explain_chain ?? []
+            } };
+          }
+        }
         await v365WriteDecision(result, etf.code);
+        // <<< v365-orch-zone: lifecycle_writer
 
         // 回写 fundamental_state（每次重算都 upsert，保证后台基本面录入即时生效）
         await db.upsert(COLLECTIONS.FUNDAMENTAL_STATE, {
@@ -1405,14 +1501,29 @@ exports.main = async (event = {}, context = {}) => {
       let v365BuildSource = null;
       try { v365BuildSource = JSON.parse(fs.readFileSync(path.join(__dirname,'RELEASE_SOURCE.json'),'utf8')); }
       catch (e) { /* source-only packages report unknown commit, never a guessed one */ }
+      // DEFAULT_PARAMS is the strategy allowlist. Admin sessions and passwords share param_config.
+      const strategyParams = Object.fromEntries(Object.keys(DEFAULT_PARAMS).filter((key) => Object.hasOwn(merged, key))
+        .map((key) => [key, merged[key]]));
+      const replay = JSON.stringify({
+        schema: 1, basis: 'CORE_STRATEGY_INPUTS', captured_at: new Date(startedAt).toISOString(),
+        expected_trade_date: v365ExpectedDate, config_version: version, strategy_params: strategyParams,
+        global_signals: globalSignals, global_source_windows: globalInputs,
+        market: v3MarketEnv, market_sources: marketInputs,
+        series_columns: ['trade_date', 'source', 'open', 'high', 'low', 'close', 'volume'],
+        series: Object.fromEntries([...v365DailyInputs].map(([code, input]) => [code, input.bars.map(dailyBarValues)])),
+        decisions: v365ReplayByCode
+      });
       const v365Manifest = {
         run_id: v365EngineRunIdBase,
         revision: v365Revision,
         expected_trade_date: v365Envelope.expected_trade_date,
-        expected_codes: v365CandidateCodes.slice(),
+        expected_codes: v365Codes.slice(),
+        core_daily_inputs: Object.fromEntries([...v365DailyInputs].map(([code, input]) => [code, input.evidence])),
         input_hash: 'engine:' + v365EngineRunIdBase,
         input_hash_basis: 'LEGACY_RUN_IDENTITY',
         input_context_sha256: v365Envelope.input_hash,
+        core_replay_ref: replayRecordId(v365EngineRunIdBase),
+        core_replay_sha256: dailySha(replay),
         engine_version: runIntegrity.ENGINE_VERSION,
         strategy_version: trendStageEnabled ? resolveShadowEngineVersion(merged) : 'v3.8',
         source_commit: v365BuildSource && !v365BuildSource.source_dirty && /^[a-f0-9]{40}$/.test(v365BuildSource.source_commit || '') ? v365BuildSource.source_commit : null,
@@ -1424,8 +1535,9 @@ exports.main = async (event = {}, context = {}) => {
           store: v365Store,
           scope: v365Scope,
           manifest: v365Manifest,
-          expected_codes: v365CandidateCodes.slice(),
+          expected_codes: v365Codes.slice(),
           decisions: v365CandidateDocs,
+          replay_json: replay,
           portfolio: v365PublishPortfolioDoc
         });
       } catch (e) {
@@ -1451,6 +1563,7 @@ exports.main = async (event = {}, context = {}) => {
         engine_version: runIntegrity.ENGINE_VERSION,
         input_hash: v365Manifest.input_hash,
         input_context_sha256: v365Manifest.input_context_sha256,
+        core_replay_sha256: v365Manifest.core_replay_sha256,
         source_commit: v365Manifest.source_commit,
         expected_codes: v365Manifest.expected_codes,
         decision_count: v365CandidateDocs.length,

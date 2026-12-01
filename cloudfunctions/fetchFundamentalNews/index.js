@@ -123,10 +123,26 @@ async function fetchHoldingAnnouncements(etf, h, startDate, endDate) {
  * 159570 持仓：东财搜索补 CDE/获批/BD，ClinicalTrials + openFDA 补官方状态。
  * 按现价十大匹配别名，不写死名单。
  */
-async function fetchBiotechHoldingNews(h, startDate, endDate, hasTime, onError) {
-  const fetch = (source, request) => attemptBiotechSource({
-    source, request, hasTime, onError, sleep: datasource.sleep
-  });
+async function fetchBiotechHoldingNews(h, startDate, endDate, hasTime, onError, coverage = {}) {
+  const fetch = (source, request) => {
+    const status = coverage[source] ??= { success: 0, failed: 0, skipped: 0, items: 0, reasons: [] };
+    return attemptBiotechSource({
+      source, hasTime, sleep: datasource.sleep,
+      request: async () => {
+        const items = await request();
+        if (!Array.isArray(items)) throw new Error('INVALID_PROVIDER_RESULT');
+        status.success++;
+        status.items += items.length;
+        return items;
+      },
+      onError: (name, reason) => {
+        if (reason === 'BUDGET_SKIP') status.skipped++;
+        else status.failed++;
+        if (!status.reasons.includes(reason)) status.reasons.push(reason);
+        onError(name, reason);
+      }
+    });
+  };
   const alias = biotech.matchBiotechAlias(h);
   const keyword = (alias && alias.searchName) || h.stock_name;
   const out = [];
@@ -334,6 +350,7 @@ exports.main = async (event = {}, context = {}) => {
   let total = 0;
   let inserted = 0;
   let biotechNewsCount = 0;
+  const biotechCoverage = {};
   const errors = [];
   const skipped = [];
   let jobId = null;
@@ -449,7 +466,7 @@ exports.main = async (event = {}, context = {}) => {
             try {
               const intel = await fetchBiotechHoldingNews(h, startDate, endDate,
                 () => hasBudget(context, startedAt, 20500),
-                (source, reason) => errors.push(`${etf.code}/biotech/${h.stock_code}/${source}: ${reason}`));
+                (source, reason) => errors.push(`${etf.code}/biotech/${h.stock_code}/${source}: ${reason}`), biotechCoverage);
               for (const a of intel) {
                 total += 1;
                 const j = judgeDirection(a.title);
@@ -678,11 +695,21 @@ exports.main = async (event = {}, context = {}) => {
     if (biotechNewsCount > 0) {
       await logFetch('biotech_intel', 'success', biotechNewsCount, '', taskName, Date.now() - startedAt);
     }
+    for (const [source, result] of Object.entries(biotechCoverage)) {
+      const status = result.failed || result.skipped
+        ? result.success ? 'partial' : result.failed ? 'fail' : 'skipped'
+        : 'success';
+      await logFetch('provider:' + source, status, result.items, result.reasons.join(', '), taskName, Date.now() - startedAt);
+      if (status === 'partial') {
+        // A responding supplier is useful even when only some requests succeed.
+        await logFetch('provider-success:' + source, 'success', result.items, '', taskName, Date.now() - startedAt);
+      }
+    }
     const errText = [errors.slice(0, 3).join('; '), skipped.length ? `跳过:${skipped.join(',')}` : '']
       .filter(Boolean).join(' | ');
     const status = errors.length === 0 && skipped.length === 0 ? 'success' : 'partial';
     await closeJob(jobId, status, total, errText, taskName, Date.now() - startedAt);
-    return { ok: true, date: endDate, total_fetched: total, inserted, sec_financial: secFinancialCount, fast_news: fastNewsCount, macro: macroCount, holdings: holdingsCount, hk_income: hkIncomeCount, dart_financial: dartFinancialCount, biotech_news: biotechNewsCount, etf_count: etfs.length, errors, skipped };
+    return { ok: true, coverage_status: status === 'partial' ? 'PARTIAL' : 'COMPLETE', date: endDate, total_fetched: total, inserted, sec_financial: secFinancialCount, fast_news: fastNewsCount, macro: macroCount, holdings: holdingsCount, hk_income: hkIncomeCount, dart_financial: dartFinancialCount, biotech_news: biotechNewsCount, etf_count: etfs.length, errors, skipped };
   } catch (e) {
     await closeJob(jobId, 'fail', 0, String(e.message || e), taskName, Date.now() - startedAt);
     return { ok: false, error: String(e.message || e) };

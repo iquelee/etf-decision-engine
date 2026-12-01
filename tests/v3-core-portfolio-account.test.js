@@ -292,7 +292,7 @@ test('引擎写建议时不回写旧实仓，快照读取最新已登记仓位',
 });
 
 test('正式批次保留计算时使用的分仓修订', async () => {
-  const { createHarness } = require('../scripts/lib/rde-offline-harness');
+  const { createHarness } = require('./fixtures/core/qualified-core-harness');
   const harness = createHarness(path.resolve(__dirname, '../cloudfunctions/runDecisionEngine'), {
     common: path.resolve(__dirname, '../src/common')
   });

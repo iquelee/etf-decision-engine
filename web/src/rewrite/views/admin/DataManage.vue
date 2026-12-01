@@ -16,18 +16,31 @@ const { data, phase, error, refresh } = useCoreFetchLog();
       </template>
     </SectionHeader>
     <PageStateBlock v-if="phase !== 'ready'" :phase="phase" :error="error" loading-text="正在读取抓取日志" @retry="refresh" />
-    <p v-else-if="!data.length" class="state-sub">暂无抓取日志。</p>
-    <div v-else class="core-table">
-      <table class="tbl">
+    <template v-else>
+      <div v-if="data.providers.length || data.controls.length" class="mb-4">
+        <h3>情报采集与抽取</h3>
+        <ul>
+          <li v-for="task in data.controls" :key="task.title">{{ task.title }} · {{ task.status }}</li>
+          <li v-for="source in data.providers" :key="source.title">
+            {{ source.title }} <ToneBadge :text="source.status" :tone="source.tone" small />
+            <span v-if="source.lastSuccess"> · 最近成功 {{ source.lastSuccess }}</span>
+            <span v-if="source.issue"> · {{ source.issue }}</span>
+          </li>
+        </ul>
+      </div>
+      <p v-if="!data.rows.length" class="state-sub">暂无抓取日志。</p>
+      <div v-else class="core-table">
+        <table class="tbl">
         <thead><tr><th>时间</th><th>来源</th><th>任务</th><th>状态</th><th>条数</th><th>说明</th></tr></thead>
         <tbody>
-          <tr v-for="(row, index) in data" :key="index">
+          <tr v-for="(row, index) in data.rows" :key="index">
             <td>{{ row.time }}</td><td>{{ row.source }}</td><td>{{ row.task }}</td>
             <td><ToneBadge :text="row.status" :tone="row.tone" small /></td>
             <td>{{ row.count }}</td><td class="core-wrap">{{ row.error || '—' }}</td>
           </tr>
         </tbody>
-      </table>
-    </div>
+        </table>
+      </div>
+    </template>
   </section>
 </template>

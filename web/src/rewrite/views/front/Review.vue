@@ -48,11 +48,11 @@ const trades = computed(() => (data.value?.trades || []).filter((row) => !filter
         <p v-else-if="!decisions.length" class="state-sub">{{ data.incomplete ? '当前条件下暂无已核验的决策记录。' : '当前条件下暂无决策记录。' }}</p>
         <div v-else class="core-table">
           <table class="tbl">
-            <thead><tr><th>决策交易日</th><th>标的</th><th>当时策略动作</th><th>记录仓位</th><th>当时建议操作后仓位</th><th>策略目标</th></tr></thead>
+            <thead><tr><th>决策交易日</th><th>标的</th><th>当时策略动作</th><th>记录仓位</th><th>当时建议操作后仓位</th><th>当时建议净调整</th><th>策略目标</th></tr></thead>
             <tbody>
               <tr v-for="(row, index) in decisions" :key="index">
                 <td>{{ row.date }}</td><td>{{ row.code }}</td><td>{{ row.actionText }}</td>
-                <td>{{ row.current }}</td><td>{{ row.suggested }}</td><td>{{ row.target }}</td>
+                <td>{{ row.current }}</td><td>{{ row.suggested }}</td><td>{{ row.adjustment }}</td><td>{{ row.target }}</td>
               </tr>
             </tbody>
           </table>

@@ -43,7 +43,7 @@ export const completionTargets = new Set(['fetchFundamentalNews','extractFundame
 const reconcileFields='business_status,can_release,can_retry,controls_held,counters,disposition,execution_status,generation_matches,job_id,job_state,reconciliation_required,reported_issue_count,schema,target';
 const reconcileStatuses=new Set(['NOT_DISPATCHED','NOT_OBSERVED','IN_FLIGHT','UNKNOWN','LEGACY_COMPLETE_NO_SUMMARY','DURABLE_COMPLETE','UNVERIFIABLE']);
 const reconcileJobStates=new Set(['PREPARED','CLAIMED','COMPLETE','HOLD']);
-const reconcileBusiness=new Set(['NOT_OBSERVED','REPORTED_OK','REPORTED_FAILURE','UNCLASSIFIED']);
+const reconcileBusiness=new Set(['NOT_OBSERVED','REPORTED_OK','REPORTED_PARTIAL','REPORTED_FAILURE','UNCLASSIFIED']);
 const dispositionDecisions=new Set(['CLOSED_VERIFIED','CLOSED_ABANDONED']);
 const counterName=/^[a-z][a-z0-9_]{0,31}$/;
 const malformed=()=>Error('任务核验格式异常，请保持待核对');
@@ -113,7 +113,7 @@ export function reconciliationMessage(value, target) {
     if (value.generation_matches===false) text+='；代次已变化，不代表当前代次';
     return label+'：'+text;
   }
-  const business={REPORTED_OK:'业务报告ok:true（声明值，仍需核对日志）',REPORTED_FAILURE:'业务报告失败',
+  const business={REPORTED_OK:'业务报告完成',REPORTED_PARTIAL:'业务部分完成，部分数据源未覆盖',REPORTED_FAILURE:'业务报告失败',
     UNCLASSIFIED:'业务结果未分类',NOT_OBSERVED:'无持久摘要'};
   let text;
   switch(value?.execution_status) {

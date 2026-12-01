@@ -23,11 +23,16 @@ function fixture(position, finalAction, available = true, execution = {}) {
     getActiveRiskEvents: async () => [],
     getPosition: async () => position,
     getParamConfig: async () => ({ params: {} }),
-    query: async (name) => name === constants.COLLECTIONS.PORTFOLIO_POSITION && position ? [position] : []
+    query: async (name, filter) => {
+      if (name === constants.COLLECTIONS.PARAM_CONFIG && filter?.key === 'admin_token') return [{ value: { v: 'fixture' } }];
+      return name === constants.COLLECTIONS.PORTFOLIO_POSITION && position ? [position] : [];
+    }
   };
   const modules = {
     '@cloudbase/node-sdk': { init: () => ({}) },
     './common/utils/db': db,
+    './common/utils/admin-auth': require('../src/common/utils/admin-auth'),
+    './common/utils/cn-trading-calendar': require('../src/common/utils/cn-trading-calendar'),
     './common/constants': constants,
     './common/account-position': require('../src/common/account-position'),
     './common/utils/live-asset': require('../src/common/utils/live-asset'),
@@ -52,9 +57,11 @@ function fixture(position, finalAction, available = true, execution = {}) {
   vm.runInNewContext(source, { exports, console, require: (id) => modules[id] || {} }, { filename: 'apiGateway/index.js' });
 
   return async () => {
-    const paths = ['/api/dashboard', '/api/etf/list', `/api/etf/${etf.code}`, '/api/portfolio'];
+    const paths = ['/api/account/dashboard', '/api/account/etf/list', `/api/account/etf/${etf.code}`, '/api/portfolio'];
     const result = await Promise.all(paths.map(async (path) => {
-      const response = await exports.main({ httpMethod: 'GET', path });
+      const http = await exports.main({ httpMethod: 'GET', path, headers: { 'x-admin-token': 'fixture' } });
+      assert.equal(http.statusCode, 200, http.body);
+      const response = JSON.parse(http.body);
       assert.equal(response.code, 0, response.message);
       return JSON.parse(JSON.stringify(response.data));
     }));

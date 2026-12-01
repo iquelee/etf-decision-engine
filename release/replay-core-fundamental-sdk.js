@@ -251,7 +251,7 @@ async function execute(inputs,candidates){
         assert.deepStrictEqual([left.business.calls.length,left.business.writes.length,left.provider.length],before);
         const control=await store.read(binding);assert.strictEqual(control.state,'ACTIVE');assert.strictEqual(control.active,null);
         const receipts=left.journal.rows().filter(r=>['request','token'].includes(r.kind));assert.strictEqual(receipts.length,2);assert(receipts.every(r=>JSON.parse(r.payload_json).status==='COMPLETE'));
-        if(durableCompletion){const evidence=storedEvidence(left,request);assert(evidence);assert.strictEqual(evidence.business_status,result.ok===true?'REPORTED_OK':result.ok===false?'REPORTED_FAILURE':'UNCLASSIFIED');}
+        if(durableCompletion){const evidence=storedEvidence(left,request);assert(evidence);assert.strictEqual(evidence.business_status,result.ok===true?(result.coverage_status==='PARTIAL'||result.errors?.length||result.skipped?.length||result.skipped===true?'REPORTED_PARTIAL':'REPORTED_OK'):result.ok===false?'REPORTED_FAILURE':'UNCLASSIFIED');}
         cases.push({case:d.name,business_writes:left.business.writes.length,provider_fixture_requests:left.provider.length,result:copy(result),duplicate_business_calls:0});
       }
       check();reports.push({producer,durable_completion:durableCompletion,cases,fault_cases:faults});

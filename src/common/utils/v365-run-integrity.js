@@ -26,6 +26,7 @@ const {
 } = require('./pipeline-correlation.js');
 const CONTRACTS = require('./v365-contracts.js');
 const calendar = require('./cn-trading-calendar.js');
+const { dailySha, replayRecordId } = require('./core-daily-input.js');
 const {
   promotionAllowed, CAS_CODE, CAS_REASON, classifyPointerPromotion, pointerDocId
 } = require('./v365-publish-store.js');
@@ -137,6 +138,19 @@ async function publishCandidateFirst(input) {
   const portfolio = i.portfolio || null;
   const codes = i.expected_codes || decisions.map((d) => d && d.code).filter((c) => c != null);
 
+  // Store the potentially large replay body separately. Regular API reads only load the small manifest.
+  if (manifest.core_replay_ref) {
+    if (manifest.core_replay_ref !== replayRecordId(manifest.run_id) || typeof i.replay_json !== 'string'
+      || Buffer.byteLength(i.replay_json, 'utf8') > 512 * 1024 || dailySha(i.replay_json) !== manifest.core_replay_sha256) {
+      throw new Error('INVALID_CORE_REPLAY_INPUT');
+    }
+    const existing = await store.getManifest(manifest.core_replay_ref);
+    if (!existing) {
+      await store.putManifest({ run_id: manifest.core_replay_ref, kind: 'core_replay',
+        parent_run_id: manifest.run_id, core_replay_sha256: manifest.core_replay_sha256, core_replay_json: i.replay_json });
+    }
+  }
+
   // 1) 写 candidate（可部分成功 —— 这正是要防的场景）
   await store.putManifest(manifest);
   for (const d of decisions) {
@@ -171,11 +185,20 @@ async function publishCandidateFirst(input) {
   );
 
   // 4) 校验
-  const validation = validateCandidateSet({
+  let validation = validateCandidateSet({
     manifest: Object.assign({}, manifest, { expected_codes: codes }),
     decisions: storedDecisions,
     portfolio: storedPortfolio
   });
+
+  if (manifest.core_replay_sha256 && validation.passed) {
+    const readback = await store.getManifest(manifest.core_replay_ref);
+    if (readback?.kind !== 'core_replay' || readback.parent_run_id !== manifest.run_id
+      || typeof readback.core_replay_json !== 'string' || readback.core_replay_sha256 !== manifest.core_replay_sha256
+      || dailySha(readback.core_replay_json) !== manifest.core_replay_sha256) {
+      validation = { passed: false, reason: 'core_replay_readback_mismatch' };
+    }
+  }
 
   const currentPointer = await store.getPointer(scope);
   const plan = planPointerPromotion({

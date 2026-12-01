@@ -95,7 +95,7 @@ async function route(){
   assert.deepStrictEqual(Object.keys(result.data).sort(),[...reconcile.fields].sort());
   assert.strictEqual(result.data.job_id,f.spec.id);assert.strictEqual(result.data.target,'fetchFundamentalNews');
   assert.strictEqual(result.data.job_state,'COMPLETE');assert.strictEqual(result.data.execution_status,'DURABLE_COMPLETE');
-  assert.strictEqual(result.data.business_status,'REPORTED_OK');assert.strictEqual(result.data.reported_issue_count,2);
+  assert.strictEqual(result.data.business_status,'REPORTED_PARTIAL');assert.strictEqual(result.data.reported_issue_count,2);
   assert.deepStrictEqual(result.data.counters,{inserted:2});
   assert.strictEqual(result.data.generation_matches,true);assert.strictEqual(result.data.controls_held,false);
   assert.strictEqual(result.data.can_release,false);assert.strictEqual(result.data.can_retry,false);

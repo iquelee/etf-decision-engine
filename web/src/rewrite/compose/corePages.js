@@ -6,7 +6,7 @@ import { adaptFetchLog, fetchStatusLabel, fetchStatusTone } from '../adapters/ad
 import { useCoreReadPage } from './useCoreReadPage.js';
 import { rawText, dateText, dateTimeText, pctText, scoreText, withMissingText } from '../domain/display.js';
 import { actionLabel } from '../domain/labels.js';
-import { hasValue } from '../domain/provenance.js';
+import { hasValue, provided } from '../domain/provenance.js';
 import { coreFetchLogRows } from '../../utils/core-fetch-log.js';
 
 export function useCoreIntel() {
@@ -56,6 +56,10 @@ export function useCoreReview(filters) {
         actionText: hasValue(row.finalAction) ? actionLabel(row.finalAction.value) : '未记录',
         target: withMissingText(pctText(row.finalTarget), '未记录').text,
         suggested: withMissingText(pctText(row.suggestedPosition), '未记录').text,
+        adjustment: Number.isFinite(row.positionGap.value)
+          ? row.positionGap.value === 0 ? '无需调整（0 个百分点）'
+            : `${row.positionGap.value > 0 ? '+' : ''}${row.positionGap.value.toFixed(1)} 个百分点`
+          : '未记录',
         current: withMissingText(pctText(row.currentPosition), '未记录').text
       })),
       trades: (review.trades.value || []).filter(({ tradeDate }) => {
@@ -81,7 +85,7 @@ export function useCoreFetchLog() {
     const raw = await admin.fetchLog();
     const log = adaptFetchLog({ list: coreFetchLogRows(raw?.list) });
     if (!hasValue(log.list)) throw new Error('抓取日志返回异常，请重试。');
-    return log.list.value.map((row) => ({
+    const rows = log.list.value.map((row) => ({
       time: dateTimeText(row.fetchTime).text,
       source: rawText(row.source).text,
       task: rawText(row.taskName).text,
@@ -90,5 +94,23 @@ export function useCoreFetchLog() {
       count: row.itemCount.value ?? '未记录',
       error: hasValue(row.error) && typeof row.error.value === 'string' ? row.error.value : ''
     }));
+    const health = raw?.core_intel_health;
+    const names = { eastmoney_search: '东财搜索', clinicaltrials: 'ClinicalTrials.gov', openfda: 'openFDA',
+      fetchFundamentalNews: '情报采集', extractFundamental: '情报抽取' };
+    const controls = { READY: '空闲', OCCUPIED: '已占用，等待任务结束', DRAINING: '正在排空',
+      RECONCILIATION_REQUIRED: '已挂起，需核对执行结果', UNAVAILABLE: '状态待核实' };
+    return {
+      rows,
+      providers: (health?.providers || []).map((row) => ({
+        title: names[row.name] || row.name,
+        status: row.status ? fetchStatusLabel(row.status) : '待采集证据',
+        tone: fetchStatusTone(row.status),
+        lastSuccess: row.last_success_at ? dateTimeText(provided(row.last_success_at)).text : '',
+        issue: row.issue
+      })),
+      controls: (health?.controls || []).map((row) => ({
+        title: names[row.name] || row.name, status: controls[row.status] || '状态待核实'
+      }))
+    };
   });
 }

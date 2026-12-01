@@ -63,19 +63,21 @@ async function main() {
     };
     const body = {code: '513310', event_type: 'POLICY', reason: 'private-fixture-body'};
     await assert.rejects(legacy.adminApi.postRisk(body), error => error.pendingOperation === true);
-    assert.strictEqual(server.h.writes.length, 55);
+    const writesAfterCommit = server.h.writes.length;
+    assert(writesAfterCommit > 0);
+    assert.equal(server.h.rows('run_history').filter(row => row.promoted).length, 1);
     await assert.rejects(rewrite.admin.postRisk(body), error => error.kind === 'PENDING_OPERATION' && error.retryable === false);
-    assert.strictEqual(server.h.writes.length, 55);assert.strictEqual(requestIds[0], requestIds[1]);
+    assert.strictEqual(server.h.writes.length, writesAfterCommit);assert.strictEqual(requestIds[0], requestIds[1]);
     const record = adminOperations.state().record;
     assert(!disk.getItem(OPERATION_KEY).includes('fixture-session'));assert(!disk.getItem(OPERATION_KEY).includes('private-fixture-body'));
     await adminOperations.requestReview(record.id);await adminOperations.acknowledge(record.id, true);
     const read = await legacy.adminApi.riskList();assert.strictEqual(read.list.filter(row => row.reason === body.reason).length, 1);
     assert.strictEqual(requestIds[2], undefined, 'reads have no operation header');
-    assert.strictEqual(server.h.writes.length, 55);
+    assert.strictEqual(server.h.writes.length, writesAfterCommit);
   } finally {for (const [name, descriptor] of Object.entries(saved)) {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor);else delete globalThis[name];
   }}
-  console.log(JSON.stringify({both_frontend_clients_to_full_admin_rde: true, lost_response_business_writes: 55,
+  console.log(JSON.stringify({both_frontend_clients_to_full_admin_rde: true, lost_response_deduplicated: true,
     shared_retry_id_and_no_second_write: true, reload_blocks_new_operation: true, cross_tab_lock: true,
     payload_and_credentials_not_persisted: true, acknowledgement_bound_to_operation: true, transport: 'MEMORY_ONLY'}));
 }

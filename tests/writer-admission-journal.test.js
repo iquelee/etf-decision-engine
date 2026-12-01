@@ -2,7 +2,7 @@
 const assert = require('assert');
 const path = require('path');
 const g = require('../release/writer-admission-journal');
-const {createHarness} = require('../scripts/lib/rde-offline-harness');
+const {createHarness} = require('./fixtures/core/qualified-core-harness');
 const copy = value => JSON.parse(JSON.stringify(value));
 const binding = {environment: 'offline', scope: 'rde'};
 const proof = {reference: 'fixture:terminal', entries_closed: true, executions_terminal: true, retries_accounted_for: true};

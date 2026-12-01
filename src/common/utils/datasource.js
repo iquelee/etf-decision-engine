@@ -20,6 +20,7 @@ const biotech = require('./biotech-intel');
 const { buildGlobalQuoteProvenance } = require('./global-signal-provenance');
 // O-2 修复（2026-10-06）：交易日判定唯一权威源（canonical calendar）。纯函数模块，无网络依赖。
 const cnTradingCalendar = require('./cn-trading-calendar.js');
+const { coreProviderSeriesValid } = require('./core-daily-input.js');
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 
@@ -153,7 +154,7 @@ async function fetchDailyEastmoney(code, limit = 320) {
  * @param {number} limit
  * @returns {Promise<Array<object>>}
  */
-async function fetchDailyTencent(code, limit = 320) {
+async function fetchDailyTencent(code, limit = 320, { adjustedOnly = false } = {}) {
   const symbol = toSymbol(code);
   // 复权口径：前复权（qfq）。P0-1 修复（2026-08-21）：
   // 原不复权口径在份额折算日产生价格断层（如 515880 2026-02-03 3.16→1.084、07-06 1.579→0.757），
@@ -163,6 +164,11 @@ async function fetchDailyTencent(code, limit = 320) {
   const res = await http.get(url);
   const node = res.data && res.data.data && res.data.data[symbol];
   if (!node) throw new Error(`腾讯日线为空 code=${code}`);
+  if (adjustedOnly && !node.qfqday?.length) {
+    const error = new Error(`腾讯未返回前复权日线 code=${code}`);
+    error.code = 'QFQ_UNAVAILABLE';
+    throw error;
+  }
   const rows = node.qfqday || node.day || [];
   if (!rows.length) throw new Error(`腾讯日线为空 code=${code}`);
   return rows.map((r) => ({
@@ -209,18 +215,28 @@ async function fetchDailySina(code, limit = 320) {
  * @param {number} limit
  * @returns {Promise<{bars:Array<object>, source:string}>}
  */
-async function fetchDaily(code, limit = 320) {
+async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDate, barThrough } = {}) {
   // 腾讯接口优先（云函数在腾讯云内网，访问腾讯行情最快；东财为外部接口，公网访问易超时）
   const sources = [
-    { name: 'tencent', fn: () => fetchDailyTencent(code, limit) },
+    { name: 'tencent', fn: () => fetchDailyTencent(code, limit, { adjustedOnly }) },
     { name: 'sina', fn: () => fetchDailySina(code, limit) },
     { name: 'eastmoney', fn: () => fetchDailyEastmoney(code, limit) }
   ];
   let lastErr = null;
   for (const s of sources) {
+    if (adjustedOnly && s.name === 'sina') continue;
     try {
-      const bars = await fetchWithRetry(s.fn);
-      if (bars && bars.length >= 20) return { bars, source: s.name };
+      // Core can try the other qualified source within the same function budget.
+      const bars = adjustedOnly ? await s.fn() : await fetchWithRetry(s.fn);
+      if (bars && bars.length >= 20) {
+        if (!adjustedOnly) return { bars, source: s.name };
+        const candidate = barThrough ? bars.filter((row) => row.trade_date <= barThrough) : bars;
+        if (coreProviderSeriesValid(candidate) && (!expectedDate || candidate.some((bar) => bar.trade_date === expectedDate))) {
+          return { bars: bars.slice().sort((a, b) => a.trade_date.localeCompare(b.trade_date)), source: s.name };
+        }
+        lastErr = new Error(`源 ${s.name} 缺少完整的前复权日线`);
+        continue;
+      }
       lastErr = new Error(`源 ${s.name} 数据不足 20 根`);
     } catch (e) {
       lastErr = e;

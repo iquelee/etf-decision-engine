@@ -11,7 +11,10 @@ const publishStore = require('../src/common/utils/v365-publish-store');
 const { createMemoryAdapter } = require('../scripts/lib/v365-p3-memory-adapter');
 const source = fs.readFileSync(path.join(__dirname, '../cloudfunctions/runDecisionEngine/index.js'), 'utf8');
 const zones = [...source.matchAll(/\/\/ >>> v365-orch-zone: lifecycle_writer([\s\S]*?)\/\/ <<< v365-orch-zone: lifecycle_writer/g)].map(match => match[1]);
-assert.strictEqual(zones.length, 2);
+const writer = zones.find((zone) => zone.includes('async function v365WriteDecision'));
+const publish = zones.find((zone) => zone.includes('const v365Manifest'));
+assert(writer && publish);
+const { dailySha, dailyBarValues, replayRecordId } = require('../src/common/utils/core-daily-input');
 const codes = ['513310', '515880', '159582', '518880', '159570'];
 const clone = value => JSON.parse(JSON.stringify(value));
 
@@ -45,16 +48,22 @@ async function run(now, options = {}) {
     v365SnapshotDoc: portfolio, v365Finality: integrity.computeFinality({ expected_codes: codes,
       results: Object.fromEntries(codes.map(code => [code, { ok: true }])) }),
     trendStageEnabled: true, merged: {}, resolveShadowEngineVersion: () => 'v3.6.1',
-    inputDecisions: decisions,
+    inputDecisions: decisions, v365Codes: codes, v365ExpectedDate: expected, v365ReplayByCode: {},
+    dailySha, dailyBarValues, replayRecordId, version: 1, globalSignals: [], v3MarketEnv: null,
+    globalInputs: {}, marketInputs: {},
+    DEFAULT_PARAMS: {}, startedAt: new Clock().getTime(),
+    v365DailyInputs: new Map(codes.map((code) => [code, {
+      bars: [], evidence: { trade_date: expected, price_adjustment: 'QFQ', count: 22, series_sha256: 'a'.repeat(64) }
+    }])),
     db: { upsert: async (collection, doc, selector) => { legacy.push({ collection, doc: clone(doc), selector }); return { created: true }; },
       query: async (_, filter) => rows.filter(row => row.run_id === filter.run_id),
       getCollection: () => ({ add: async row => { rows.push(clone(row)); } }) }
   };
   // Execute both actual RDE writer zones, including portfolio routing, manifest
   // creation, real candidate validation/CAS and append-after-promotion history.
-  const result = await vm.runInNewContext('(async () => {' + zones[0]
+  const result = await vm.runInNewContext('(async () => {' + writer
     + '\nfor (const d of inputDecisions) await v365WriteDecision(d, d.code);\n'
-    + zones[1] + '\nreturn { publish: v365PublishResult, history: v365HistoryRow }; })()', box);
+    + publish + '\nreturn { publish: v365PublishResult, history: v365HistoryRow }; })()', box);
   assert.deepStrictEqual(portfolio, original, 'legacy snapshot object must not be mutated');
   return { result, store, previous, rows, legacy, expected, wallDate };
 }

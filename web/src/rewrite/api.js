@@ -103,6 +103,7 @@ async function call(base, path, { method = 'GET', body, auth = false, signal, ti
     const init = {
       method,
       headers,
+      cache: auth ? 'no-store' : undefined,
       body: method === 'GET' ? undefined : JSON.stringify(body === undefined ? {} : body),
       signal: controller ? controller.signal : signal
     };
@@ -151,15 +152,23 @@ const q = (obj = {}) => {
   return t ? '?' + t : '';
 };
 
+function readAccountOrPublic(path) {
+  return getToken()
+    ? call(API_BASE, path.replace(/^\/api\//, '/api/account/'), { auth: true })
+    : call(API_BASE, path);
+}
+
 /* ---------------- 前台只读端点 ---------------- */
 
 export const api = {
-  constants: () => call(API_BASE, '/api/constants'),
-  dashboard: () => call(API_BASE, '/api/dashboard'),
-  etfList: () => call(API_BASE, '/api/etf/list'),
-  etfDetail: (code) => call(API_BASE, '/api/etf/' + encodeURIComponent(code)),
+  constants: () => readAccountOrPublic('/api/constants'),
+  dashboard: () => readAccountOrPublic('/api/dashboard'),
+  etfList: () => readAccountOrPublic('/api/etf/list'),
+  etfDetail: (code) => readAccountOrPublic('/api/etf/' + encodeURIComponent(code)),
   kline: (code, period = 'daily') => call(API_BASE, '/api/etf/' + encodeURIComponent(code) + '/kline' + q({ period })),
-  decisions: (code, from, to) => call(API_BASE, '/api/etf/' + encodeURIComponent(code) + '/decisions' + q({ from, to, include_provenance: '1' })),
+  decisions: (code, from, to) => getToken()
+    ? call(API_BASE, '/api/account/etf/' + encodeURIComponent(code) + '/decisions' + q({ from, to, include_provenance: '1' }), { auth: true })
+    : Promise.resolve(undefined),
   /** ⚠️ 需鉴权（SPEC §8.1） */
   review: (from, to, code, action) => call(API_BASE, '/api/review' + q({ from, to, code, action }), { auth: true }),
   fundamentals: () => call(API_BASE, '/api/fundamentals'),

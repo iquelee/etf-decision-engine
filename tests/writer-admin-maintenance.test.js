@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('assert'), path = require('path'), fs = require('fs'), crypto = require('crypto');
-const {createHarness} = require('../scripts/lib/rde-offline-harness');
+const {createHarness} = require('./fixtures/core/qualified-core-harness');
 const {createAdminMaintenanceEntry, potentialMutation} = require('../release/writer-admin-maintenance');
 let root = path.resolve(__dirname, '../cloudfunctions/adminGateway'), common = path.resolve(__dirname, '../src/common');
 const binding = {environment: 'offline', scope: 'writer-rollout'}, copy = x => JSON.parse(JSON.stringify(x));

@@ -5,7 +5,7 @@ const entry = require('../release/writer-entry');
 const g = require('../release/writer-admission-journal');
 const a = require('../release/writer-journal-cloudbase');
 const {backend, fakeDatabase} = require('./writer-journal-cloudbase.test');
-const {createHarness} = require('../scripts/lib/rde-offline-harness');
+const {createHarness} = require('./fixtures/core/qualified-core-harness');
 const binding = {environment: 'offline', scope: 'direct-rde'};
 const key = Buffer.alloc(32, 9), targets = {old: 'rdeOld', new: 'rdeNode24'};
 const callerName = 'materializeIndicators', logicalName = 'runDecisionEngine';

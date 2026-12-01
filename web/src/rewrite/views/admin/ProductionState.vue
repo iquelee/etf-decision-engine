@@ -26,5 +26,12 @@ const { data, phase, error, refresh } = useCoreProduction();
       <div class="kv"><dt class="kv-k">发布修订号</dt><dd class="kv-v">{{ data.revision ?? '待核实' }}</dd></div>
       <div class="kv"><dt class="kv-k">运行 ID</dt><dd class="kv-v core-wrap">{{ data.runId }}</dd></div>
     </dl>
+    <div v-if="data?.calendarHealth?.coverage_end" class="mt-4">
+      <p>交易日历覆盖至 {{ data.calendarHealth.coverage_end }}</p>
+      <p v-if="data.calendarHealth.blocked_reason" role="status">交易日历暂无法确认正式交易日，保留最近一次正式发布。</p>
+      <p v-else-if="data.calendarHealth.status === 'WARNING'" role="status">
+        日历将在 {{ data.calendarHealth.days_remaining }} 天后到达覆盖终点，等待新一年度交易所公告并更新。
+      </p>
+    </div>
   </section>
 </template>

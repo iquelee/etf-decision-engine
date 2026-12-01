@@ -112,6 +112,7 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
   /** 先构造 body，再统一冻结并派生 `missingItems`（需要遍历已成型结构） */
   const body = {
     available: !empty,
+    accountLoginRequired: data?.account_access === 'LOGIN_REQUIRED',
 
     /* ---- 标的身份 ---- */
     identity: adaptIdentity(basic, snapshot, retrievedAt(options)),

@@ -9,7 +9,7 @@ const targets = Object.freeze(Object.keys(plan.routes));
 const jobStates = Object.freeze(['PREPARED', 'CLAIMED', 'COMPLETE', 'HOLD']);
 const executionStatuses = Object.freeze(['NOT_DISPATCHED', 'NOT_OBSERVED', 'IN_FLIGHT', 'UNKNOWN',
   'LEGACY_COMPLETE_NO_SUMMARY', 'DURABLE_COMPLETE', 'UNVERIFIABLE']);
-const businessStatuses = Object.freeze(['NOT_OBSERVED', 'REPORTED_OK', 'REPORTED_FAILURE', 'UNCLASSIFIED']);
+const businessStatuses = Object.freeze(['NOT_OBSERVED', 'REPORTED_OK', 'REPORTED_PARTIAL', 'REPORTED_FAILURE', 'UNCLASSIFIED']);
 const fields = Object.freeze(['schema', 'job_id', 'target', 'job_state', 'execution_status', 'business_status',
   'reported_issue_count', 'counters', 'disposition', 'generation_matches', 'controls_held', 'can_release', 'can_retry', 'reconciliation_required']);
 const counterName = /^[a-z][a-z0-9_]{0,31}$/;

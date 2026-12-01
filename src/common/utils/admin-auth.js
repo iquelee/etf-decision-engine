@@ -36,4 +36,27 @@ function isHashedPassword(stored) {
   return stored && String(stored).startsWith(SCRYPT_PREFIX);
 }
 
-module.exports = { hashPassword, verifyPassword, isHashedPassword };
+function getAdminToken(event) {
+  const headers = event.headers || {};
+  for (const name of ['x-admin-token', 'authorization']) {
+    const key = Object.keys(headers).find((candidate) => candidate.toLowerCase() === name);
+    const value = key && headers[key];
+    if (typeof value === 'string' && value) return value.replace(/^Bearer\s+/i, '');
+  }
+  return '';
+}
+
+async function verifyAdminToken(db, token, now = Date.now()) {
+  if (!token) return false;
+  const rows = await db.query('param_config', { key: 'admin_token' }, { limit: 1 });
+  const session = rows[0]?.value;
+  if (typeof session?.v !== 'string' || !session.v) return false;
+  const expected = Buffer.from(session.v);
+  const presented = Buffer.from(token);
+  if (expected.length !== presented.length || !crypto.timingSafeEqual(expected, presented)) return false;
+  if (session.exp == null) return true; // Compatibility for tokens created before expiry was recorded.
+  const expires = new Date(session.exp).getTime();
+  return Number.isFinite(expires) && expires > now;
+}
+
+module.exports = { hashPassword, verifyPassword, isHashedPassword, getAdminToken, verifyAdminToken };

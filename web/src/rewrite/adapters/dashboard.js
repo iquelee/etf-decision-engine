@@ -91,6 +91,7 @@ export function adaptDashboard(data, runtimeStatus = null, meta = {}) {
 
   return Object.freeze({
     available: !empty,
+    accountLoginRequired: data?.account_access === 'LOGIN_REQUIRED',
 
     /* ---- 引擎模式（运维元数据，⛔ 不是决策口径）---- */
     engineMode: disp(readField(data, 'engine_mode', P_OPS('engine_mode'))),

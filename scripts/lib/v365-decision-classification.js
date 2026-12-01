@@ -177,6 +177,7 @@ const DECISION_ORCHESTRATION = Object.freeze([
   { file: 'src/common/utils/v365-contracts.js', note: '契约版本中央声明' },
   { file: 'src/common/utils/v365-publish-store.js', note: '发布存储适配器（CAS）' },
   { file: 'src/common/utils/v365-atomic-publish.js', note: '发布协议 PoC（未接入生产 RDE）' },
+  { file: 'src/common/utils/core-daily-input.js', note: 'V3 Core 定稿行情资格与证据摘要' },
   { file: 'src/common/utils/v365-run-integrity.js', note: 'run 完整性编排（finality / gate / telemetry）' },
   { file: 'src/common/utils/v365-active-read.js', note: 'authoritative 读取解析器（reader 侧）' }
 ]);
@@ -281,7 +282,7 @@ const CLASSIFICATION_AUDIT = Object.freeze([
   //       `decision_relevance` 即 `classify()` 的返回值（CALC / ORCH / EXCEPTION）。
   //       机械事实（production_reachable / rde_reachable / replay_dependency）
   //       可用 `docs/V365_DECISION_DEPENDENCY_CLASSIFICATION.md` 记录的探针复现。
-  Object.freeze({ scope: 'src/common/utils/**', audited: 83, total: 83, unknown_decision_relevance: 0 })
+  Object.freeze({ scope: 'src/common/utils/**', audited: 84, total: 84, unknown_decision_relevance: 0 })
 ]);
 
 /* ------------------------------------------------------------------ *

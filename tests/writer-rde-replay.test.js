@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('assert'), path = require('path');
-const {createHarness} = require('../scripts/lib/rde-offline-harness');
+const {createHarness} = require('./fixtures/core/qualified-core-harness');
 const g = require('../release/writer-admission');
 const {createMemoryStore} = require('../scripts/lib/writer-admission-memory-store');
 const root = path.resolve(__dirname, '../cloudfunctions/runDecisionEngine');
@@ -26,7 +26,7 @@ async function replay(rootPath = root, commonPath = common) {
   for (const name of [...new Set(fixture.writes.map(row => row.collection))])
     assert.deepStrictEqual(fixture.rows(name), baseline.rows(name), 'all persisted payloads must match: ' + name);
   assert.strictEqual(fixture.rows('active_run_pointer').length, 1, JSON.stringify(fixture.diagnostics));
-  const manifest = fixture.rows('run_manifest')[0];
+  const manifest = fixture.rows('run_manifest').find((row) => row.kind !== 'core_replay');
   assert.strictEqual(manifest.validation_passed, true, JSON.stringify(manifest));
   assert.strictEqual(fixture.rows('run_candidate_decision').length, 5);
   assert.strictEqual(fixture.rows('run_candidate_portfolio').length, 1);

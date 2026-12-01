@@ -59,6 +59,7 @@ function adaptDecisions(list) {
     actionLabel: readField(d, 'action_label', P0),
     finalTarget: readField(d, 'final_target', P0),
     suggestedPosition: readField(d, 'suggested_position', P0),
+    positionGap: readField(d, 'position_gap', P0),
     currentPosition: readField(d, 'current_position', P0),
     positionSource: readField(d, 'position_source', P0),
     positionIsExact: readField(d, 'position_is_exact', P0),

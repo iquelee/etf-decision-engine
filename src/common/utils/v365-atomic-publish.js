@@ -144,6 +144,20 @@ function validateCandidateSet(input) {
     .map((d) => ({ code: String(d.code), calc_date: d.calc_date }));
   if (wrongDate.length) return { passed: false, reason: 'mixed_date_detected', detail: wrongDate };
 
+  if (manifest.core_daily_inputs != null) {
+    const inputs = manifest.core_daily_inputs;
+    const bad = decisions.filter((row) => {
+      const required = inputs[String(row.code)];
+      const actual = row.core_daily_input;
+      return !required || required.trade_date !== expectedTradeDate || required.price_adjustment !== 'QFQ'
+        || required.count < 20 || !/^[a-f0-9]{64}$/.test(required.series_sha256 || '')
+        || !actual || !Object.entries(required).every(([key, value]) => actual[key] === value);
+    });
+    if (bad.length || new Set(gotCodes).size !== gotCodes.length) {
+      return { passed: false, reason: 'core_daily_evidence_mismatch', detail: bad.map((d) => String(d.code)) };
+    }
+  }
+
   // (4) 显式 failed 候选（写失败/计算失败都算）
   const failed = decisions.filter((d) => d.ok === false).map((d) => String(d.code));
   if (failed.length) return { passed: false, reason: 'candidate_failed', detail: failed };

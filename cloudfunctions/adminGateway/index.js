@@ -19,7 +19,7 @@ const {
 const {
   SYSTEM_SPLIT, confirmedCoreRatio, replayAccountSplits, projectAccountPositionSplit, bookFromRegisteredPositions
 } = require('./common/account-position');
-const { hashPassword, verifyPassword } = require('./common/utils/admin-auth');
+const { hashPassword, verifyPassword, getAdminToken, verifyAdminToken } = require('./common/utils/admin-auth');
 const { requestId, safeErrorResponse } = require('./common/utils/gateway-errors');
 const { triggerIntelRefresh } = require('./common/utils/intel-refresh');
 // V3.6.5 Reader Migration：后台侧的 CLASS A（run-bound）读取也统一走 Authoritative Read Resolver
@@ -384,13 +384,6 @@ async function savePasswordHash(password, prevVersion) {
     { key: 'admin_password' });
 }
 
-/** 从请求头取 token（兼容 X-Admin-Token / Authorization Bearer） */
-function getAdminToken(event) {
-  const headers = event.headers || {};
-  const raw = headers['x-admin-token'] || headers['authorization'] || '';
-  return raw.replace(/^Bearer\s+/i, '');
-}
-
 /** 登录：IP 维度指数退避；账号只累加延迟状态，不再全局锁死。 */
 async function login(payload, event) {
   const { password } = payload;
@@ -431,18 +424,6 @@ async function login(payload, event) {
   await resetLoginGuard('admin_login_guard');
   await resetLoginGuard(ipKey);
   return ok({ token, expires_at: expAt.toISOString() });
-}
-
-/** 校验 token（返回布尔）：比对值 + 校验 24h 过期 */
-async function verifyToken(token) {
-  if (!token) return false;
-  const rows = await db.query(COLLECTIONS.PARAM_CONFIG, { key: 'admin_token' }, { limit: 1 });
-  const saved = rows.length && rows[0].value ? rows[0].value.v : '';
-  if (!saved || saved !== token) return false;
-  // TTL 校验：有 exp 字段且已过期 → 视为无效（提示重新登录）
-  const exp = rows[0].value && rows[0].value.exp ? new Date(rows[0].value.exp).getTime() : null;
-  if (exp && exp < Date.now()) return false;
-  return true;
 }
 
 /** 修改密码（旧 token 失效，强制重登） */
@@ -1014,6 +995,39 @@ async function triggerFetch(payload) {
   return ok({ task: name, triggered: true, message: '已触发。新闻搜集约 5～8 分钟，不要连点；等日志里 fundamental_news 变成 success/partial、并出现 etf_holdings 再提取' });
 }
 
+const coreNewsProviders = ['eastmoney_search', 'clinicaltrials', 'openfda'];
+
+async function getCoreIntelHealth() {
+  const recent = { orderBy: [{ field: 'fetch_time', direction: 'desc' }], limit: 1 };
+  const providers = await Promise.all(coreNewsProviders.map(async (name) => {
+    const [latest, complete, partial] = await Promise.all([
+      db.query(COLLECTIONS.FETCH_LOG, { source: 'provider:' + name }, recent),
+      db.query(COLLECTIONS.FETCH_LOG, { source: 'provider:' + name, status: 'success' }, recent),
+      db.query(COLLECTIONS.FETCH_LOG, { source: 'provider-success:' + name }, recent)
+    ]);
+    const mostRecent = [...complete, ...partial].sort((a, b) => new Date(b.fetch_time) - new Date(a.fetch_time))[0];
+    return { name, status: latest[0]?.status || null, observed_at: latest[0]?.fetch_time || null,
+      last_success_at: mostRecent?.fetch_time || null, issue: latest[0]?.error || null };
+  }));
+  const controls = await Promise.all(['fetchFundamentalNews', 'extractFundamental'].map(async (name) => {
+    const scope = 'production/' + name;
+    try {
+      const rows = await db.query('writer_admission_journal_v1', { scope, kind: 'control' }, { limit: 2 });
+      if (rows.length !== 1) return { name, status: 'UNAVAILABLE' };
+      const value = JSON.parse(rows[0].payload_json);
+      if (value.scope !== scope || !Array.isArray(value.receipts)) return { name, status: 'UNAVAILABLE' };
+      const status = value.state === 'HOLD' || value.receipts.some((record) => record.status === 'UNKNOWN')
+        ? 'RECONCILIATION_REQUIRED'
+        : value.state === 'DRAINING' ? 'DRAINING'
+          : value.state === 'ACTIVE' ? (value.active ? 'OCCUPIED' : 'READY') : 'UNAVAILABLE';
+      return { name, status };
+    } catch {
+      return { name, status: 'UNAVAILABLE' };
+    }
+  }));
+  return { providers, controls };
+}
+
 async function getFetchLog(from, to) {
   const rows = await db.query(COLLECTIONS.FETCH_LOG, {}, {
     orderBy: [{ field: 'fetch_time', direction: 'desc' }], limit: 200
@@ -1024,7 +1038,8 @@ async function getFetchLog(from, to) {
     if (to && t > to) return false;
     return true;
   });
-  return { list: filtered };
+  const health = await getCoreIntelHealth().catch(() => null);
+  return { list: filtered, core_intel_health: health };
 }
 
 /* ---------- Gen-1 健康受控恢复（C-2：DEGRADED → OK） ---------- */
@@ -1264,7 +1279,7 @@ exports.main = async (event = {}, context = {}) => {
 
     // 其余 /api/admin/* 统一校验 token（含 changePassword / logout 及所有读写接口）
     if (path.startsWith('/api/admin/')) {
-      const okToken = await verifyToken(getAdminToken(event));
+      const okToken = await verifyAdminToken(db, getAdminToken(event));
       if (!okToken) return fail('未登录或登录已过期', 401);
     }
 

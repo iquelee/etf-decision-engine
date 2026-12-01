@@ -10,6 +10,7 @@
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
 const indicators = require('./common/utils/indicators');
+const { readCoreDailySeries } = require('./common/utils/core-daily-input');
 const { COLLECTIONS, DEFAULT_PARAMS } = require('./common/constants');
 // V3.6.5 (B1 / P-4)：pipeline correlation 契约（**纯函数**；不改控制流、不加 retry、不改 timeout）
 const pipelineCorrelation = require('./common/utils/pipeline-correlation.js');
@@ -26,12 +27,12 @@ function mergeParams(params) {
   return merged;
 }
 
-/** 读取某 ETF 的日线（升序，过滤无 close 的记录） */
+/** 读取 ETF 日线，保留源和定稿元数据供正式输入门检验。 */
 async function getDailyBars(code) {
   const rows = await db.query(COLLECTIONS.ETF_DAILY, { code }, {
-    orderBy: [{ field: 'trade_date', direction: 'asc' }]
+    orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 400
   });
-  return rows.filter((r) => r.close != null && !Number.isNaN(r.close));
+  return rows;
 }
 
 /** 物化单只 ETF 的周线（P2-3：增量写入——最近 4 周全量刷新，历史周线仅补缺失，避免每次全量重写） */
@@ -83,6 +84,8 @@ async function materializeWeekly(code, dailyBars, params) {
 
 exports.main = async (event = {}, context = {}) => {
   const startedAt = Date.now();
+  const calendar = cnTradingCalendar.loadRepoCalendar();
+  const authority = cnTradingCalendar.resolveExpectedTradeDate(new Date(startedAt), calendar);
 
   // ---- O-2 修复（2026-10-06）：trading-day / valid-calendar 前置闸门 ----
   // 边界（Owner §三.3）：必须在 indicator_snapshot 写入 / etf_weekly 写入 /
@@ -100,7 +103,7 @@ exports.main = async (event = {}, context = {}) => {
       gateDate = bj ? bj.date : null;
     } catch (e) { gateDate = null; }
     const gate = cnTradingCalendar.evaluateTradingDay(
-      gateDate, cnTradingCalendar.loadRepoCalendar()
+      gateDate, calendar
     );
     if (gate.trading_day !== true) {
       return {
@@ -115,6 +118,10 @@ exports.main = async (event = {}, context = {}) => {
     }
   }
 
+  if (authority.blocked) {
+    return { ok: false, skipped: 'calendar_blocked', reason: authority.fail_closed_code };
+  }
+
   try {
     // 1. 参数（含版本号）
     const { params, version } = await db.getParamConfig();
@@ -123,22 +130,31 @@ exports.main = async (event = {}, context = {}) => {
     // 2. ETF 列表
     const etfs = await db.getEtfList();
     const results = [];
+    const inputs = await Promise.all(etfs.map(async (etf) => ({
+      etf,
+      input: readCoreDailySeries(await getDailyBars(etf.code), authority.expected_trade_date)
+    })));
+    const missing = inputs.filter(({ input }) => !input).map(({ etf }) => etf.code);
+    if (missing.length || !inputs.length) {
+      return { ok: false, skipped: 'CORE_DAILY_INPUT_UNQUALIFIED',
+        expected_trade_date: authority.expected_trade_date, missing_codes: missing, chained: null };
+    }
 
-    for (const etf of etfs) {
+    for (const { etf, input } of inputs) {
       try {
-        const dailyBars = await getDailyBars(etf.code);
-        if (dailyBars.length < 20) {
-          results.push({ code: etf.code, ok: false, reason: '日线不足 20 根' });
-          continue;
-        }
-
-        const latest = dailyBars[dailyBars.length - 1];
+        const dailyBars = input.bars;
+        const latest = dailyBars.at(-1);
         const snapshot = indicators.computeSnapshot(dailyBars, merged, {
           code: etf.code,
           calc_date: latest.trade_date,
-          premium_rate: latest.premium_rate != null ? latest.premium_rate : null,
+          premium_rate: latest.premium_rate ?? null,
           version
         });
+        snapshot.core_daily_input = input.evidence;
+        if (snapshot.data_complete !== true) {
+          results.push({ code: etf.code, ok: false, reason: 'CORE_SNAPSHOT_INCOMPLETE' });
+          continue;
+        }
 
         await db.upsert(COLLECTIONS.INDICATOR_SNAPSHOT, snapshot, { code: etf.code, calc_date: snapshot.calc_date });
 
@@ -155,6 +171,10 @@ exports.main = async (event = {}, context = {}) => {
       } catch (e) {
         results.push({ code: etf.code, ok: false, error: String(e.message || e) });
       }
+    }
+
+    if (results.some((row) => row.ok !== true)) {
+      return { ok: false, skipped: 'CORE_SNAPSHOT_INCOMPLETE', results, chained: null };
     }
 
     // 3. 链式调用 runDecisionEngine

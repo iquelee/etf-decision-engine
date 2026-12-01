@@ -28,7 +28,7 @@ async function readonly(f){
 async function main(){let cases=0;
   for(const target of ['fetchFundamentalNews','extractFundamental']){
     const f=await setup(target);assert.strictEqual((await f.launch()).outcome,'COMPLETE');
-    const evidence=f.evidence();assert(evidence);assert.strictEqual(evidence.reported_issue_count,2);assert.strictEqual(evidence.business_status,'REPORTED_OK');
+    const evidence=f.evidence();assert(evidence);assert.strictEqual(evidence.reported_issue_count,2);assert.strictEqual(evidence.business_status,'REPORTED_PARTIAL');
     const serialized=JSON.stringify(evidence);for(const privateValue of ['PRIVATE_TOKEN','PRIVATE_NEWS','private-provider-error','private-task'])assert(!serialized.includes(privateValue));
     assert(f.receipts().every(r=>r.status==='COMPLETE'));
     assert.strictEqual((await readonly(f)).execution_status,'DURABLE_COMPLETE');

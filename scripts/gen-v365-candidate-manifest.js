@@ -74,6 +74,9 @@ const QUALIFIED_FILES = [
   'src/common/utils/production-history.js',
   'src/common/utils/release-identity.js',
   'src/common/utils/portfolio-account.js',
+  'src/common/utils/core-daily-input.js',
+  'src/common/utils/admin-auth.js',
+  'cloudfunctions/fetchDailyData/index.js',
 
   // —— B1：云函数接线 ——
   'cloudfunctions/materializeIndicators/index.js',

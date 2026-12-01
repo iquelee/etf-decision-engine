@@ -2,7 +2,7 @@
 // Whole unchanged caller + RDE entries share the same memory database. This
 // tests outgoing RDE routing only, and explicitly exposes parent-write gaps.
 const assert = require('assert'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const {createHarness} = require('../scripts/lib/rde-offline-harness');
+const {createHarness} = require('./fixtures/core/qualified-core-harness');
 const {setup} = require('./writer-direct-caller.test');
 const journal = require('../release/writer-admission-journal');
 const repo = path.resolve(__dirname, '..'), copy = x => JSON.parse(JSON.stringify(x));

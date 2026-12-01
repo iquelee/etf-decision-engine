@@ -17,6 +17,7 @@ defineProps({
   /** adapter 的 cards Field<Array> */
   cards: { type: Object, required: true },
   title: { type: String, default: '标的' },
+  accountLimited: { type: Boolean, default: false },
   subtitle: { type: String, default: '' }
 });
 </script>
@@ -36,6 +37,12 @@ defineProps({
     <div v-else-if="cards.value.length === 0" class="banner">
       <div class="banner-text">标的列表为空（后端返回 0 条）。</div>
     </div>
+
+    <ul v-else-if="accountLimited" class="etf-navigation-list row-wrap gap-3">
+      <li v-for="c in cards.value" :key="c.display.code">
+        <a class="badge outline touch" :href="c.display.detailHref">{{ c.display.name }} {{ c.display.code }}</a>
+      </li>
+    </ul>
 
     <template v-else>
       <!-- 桌面：表格 -->

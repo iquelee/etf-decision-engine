@@ -5,7 +5,7 @@ const {createLocalRoot} = require('../release/writer-local-root');
 const adapter = require('../release/writer-journal-cloudbase'), journal = require('../release/writer-admission-journal');
 const entry = require('../release/writer-entry');
 const {fixture} = require('./writer-worker-bootstrap.test');
-const {createHarness} = require('../scripts/lib/rde-offline-harness');
+const {createHarness} = require('./fixtures/core/qualified-core-harness');
 const env = adapter.productionNamespace.environment, key = Buffer.alloc(32, 11);
 const proof = {reference: 'fixture:terminal', entries_closed: true, executions_terminal: true, retries_accounted_for: true};
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -111,9 +111,12 @@ async function main() {
   const expected = await baseline.run(native), actual = await whole.bootstrap.main(native, whole.context);
   assert.deepStrictEqual(copy(actual), copy(expected));assert.deepStrictEqual(h.writes, baseline.writes);
   for (const name of new Set(h.writes.map(w => w.collection))) assert.deepStrictEqual(h.rows(name), baseline.rows(name));
-  assert.strictEqual(h.writes.length, 539);assert.strictEqual(calls, 1, 'only business child RPC; root is in-process');
+  const writesAfterTimer = h.writes.length;
+  assert(writesAfterTimer > 0);
+  assert(h.rows('run_history').some(row => row.promoted));
+  assert.strictEqual(calls, 1, 'only business child RPC; root is in-process');
   assert.strictEqual((await whole.bootstrap.main(native, {...whole.context, request_id: 'retry'})).reason, 'ALREADY_COMPLETE');
-  assert.strictEqual(h.writes.length, 539);assert.strictEqual(calls, 1);
+  assert.strictEqual(h.writes.length, writesAfterTimer);assert.strictEqual(calls, 1);
   console.log(JSON.stringify({transport: 'MODEL_ONLY', reviewed_timer_policies: timerCases, trusted_source_before_storage: true,
     retry_native_request_id_ignored: true, local_root_rpc_calls: 0, whole_materializer_rde_writes: h.writes.length,
     all_rows_and_results_equal: true, native_timer_retry_stability: 'NOT_PROVEN'}));

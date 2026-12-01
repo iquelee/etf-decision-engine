@@ -23,6 +23,7 @@
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
 const datasource = require('./common/utils/datasource');
+const { tagCoreDailySeries } = require('./common/utils/core-daily-input');
 const {
   beijingNow, beijingDateStr, isStructurallyValidDailyBar, isFinalizedDailyBar, isBarWritable,
   DAILY_BAR_FINALIZATION_CUTOFF
@@ -86,10 +87,22 @@ async function fetchAndPersistDaily(code, opts) {
   const limit = Number(o.limit) > 0 ? Number(o.limit) : 260;
 
   const today = beijingDateStr(beijingNow());
-  const { bars, source } = await datasource.fetchDaily(code, limit);
+  const isCore = role === ROLE.PRODUCTION_ETF;
+  const now = beijingNow();
+  const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const canWriteToday = isBarWritable({ trade_date: today }, { today, nowMinutes });
+  const { bars, source } = await datasource.fetchDaily(code, limit, isCore
+    ? { adjustedOnly: true, expectedDate: canWriteToday ? today : undefined,
+      barThrough: canWriteToday ? today : new Date(now.getTime() - 86400000).toISOString().slice(0, 10) }
+    : undefined);
 
   // ★ 定稿闸门：盘中丢弃「今天」这根未定稿 bar；历史 bar 照常回补
-  const writable = bars.filter((bar) => isBarWritable(bar, { today }));
+  const eligible = bars.filter((bar) => isBarWritable(bar, { today, nowMinutes }));
+  if (isCore && (eligible.length < 20
+    || (canWriteToday && eligible.at(-1)?.trade_date !== today))) {
+    throw new Error(`缺少合格的前复权定稿日线 code=${code}`);
+  }
+  const writable = isCore ? tagCoreDailySeries(eligible) : eligible;
   const skippedUnfinalized = bars.length - writable.length;
 
   // 分批并发 upsert（幂等，key = code + trade_date）
@@ -216,7 +229,7 @@ exports.main = async (event = {}, context = {}) => {
       }
       try {
         const r = await fetchAndPersistDaily(code, {
-          role: ROLE.PRODUCTION_ETF, fetchPremium: true, limit: 260
+          role: ROLE.PRODUCTION_ETF, fetchPremium: true, limit: 360
         });
         totalBars += r.bars;
         results.push(r);

@@ -12,6 +12,8 @@ const db = require('./common/utils/db');
 const { COLLECTIONS, W_STATE_LABELS, D_STATE_LABELS, H_STATE_LABELS, V_STATE_LABELS, F_STATE_LABELS, C_STATE_LABELS, ACTION_LABELS, RISK_FLAG_LABELS, SECTORS, ETF_NAMES, ENGINE_VERSION } = require('./common/constants');
 const { readAccountLedger, readAccountSnapshots, readAccountOverview } = require('./common/utils/portfolio-account');
 const { inspectAccountPosition, bookFromRegisteredPositions } = require('./common/account-position');
+const { getAdminToken, verifyAdminToken } = require('./common/utils/admin-auth');
+const { calendarExpiryStatus, loadRepoCalendar, resolveExpectedTradeDate } = require('./common/utils/cn-trading-calendar');
 const { actualHeldPosition } = require('./common/utils/review-position');
 const { computeReviewStats } = require('./common/utils/review-stats');
 const { computeCooldownDays } = require('./common/utils/cooldown');
@@ -492,6 +494,7 @@ async function getDashboard() {
       overall_risk: overallRisk
     },
     cards,
+    calendar_health: calendarHealth(),
     // ================= V3.6.5 Reader Migration：双轴 provenance（additive）=================
     // ⛔ 不改变任何既有业务字段语义；两轴分别标注，不得合成一句。
     authority: activeRead.buildAuthoritativeProvenance(auth),
@@ -796,7 +799,6 @@ async function getReview(from, to) {
   // —— 否则引擎升级到 v4 后回看今天的历史决策会显示 v4，破坏审计。
   // 当前生产引擎只在 system_runtime.production.engine 表达。
 
-  // 安全：复盘为公网无鉴权接口，不返回成交明细（仅聚合统计与决策链），成交明细走后台 adminGateway
   const target = d => (d.final_target != null ? d.final_target : d.target_position);
   // PR-UI-01 review-fix：Review 行改为「production 块 + gen1 块」分层，
   // 使复盘页可直接渲染「生产决策 | Gen-1 反事实 | 实际操作」，不必再从旧字段拼装；
@@ -811,6 +813,7 @@ async function getReview(from, to) {
       final_target: target(d),
       target_position: target(d),
       suggested_position: d.suggested_position,
+      position_gap: Number.isFinite(d.position_gap) ? d.position_gap : null,
       current_position: held,
       engine: eng.engine,
       run_id: d.run_id || null,
@@ -830,7 +833,7 @@ async function getReview(from, to) {
     };
   });
 
-  // 实际操作（去敏：不含股数/金额，公网接口安全约束）——登记的操作立即可见，附匹配到的最近系统建议（决策日≤操作日）
+  // 安全：登录复盘只展示登记动作与仓位，成交份额和金额由后台成交页展示。
   const tradesSafe = (heldTrades || []).map((t) => {
     const d = (decisions || []).find((x) => x.code === t.code && x.decision_date <= t.trade_date);
     return {
@@ -1112,7 +1115,7 @@ async function getFundamentals() {
 }
 
 /** 常量同步接口（D5）：后端单一事实源，供前端启动时拉取，消除前后端常量双写 */
-async function getConstants() {
+async function getConstants(accountAllowed = false) {
   // 运行状态唯一真相：读 runDecisionEngine 落库的 runtime_status，不再凭硬编码 ENGINE_VERSION / VERSION.txt / shadow log
   let runtime = null;
   try {
@@ -1132,13 +1135,95 @@ async function getConstants() {
     sectors: SECTORS,
     etf_names: ETF_NAMES,
     engine_version: (runtime && runtime.production_engine) || ENGINE_VERSION,
-    runtime_status: runtime || null,
+    runtime_status: accountAllowed ? runtime : project(runtime, [
+      'production_engine', 'shadow_engine', 'decision_engine', 'stage_engine', 'trend_stage_enabled',
+      'v3_6_1_enabled', 'v3_6_1_shadow', 'v3_shadow_enabled', 'last_run_at', 'release_version'
+    ]),
     // V3.6.5 Reader Migration：additive provenance。
     // ⚠️ `runtime_status` 是按 key 取的单文档 ⇒ **不可能**读到 candidate/partial；
     //    此处只是把「当前 authoritative run 是谁」显式回显，供前端/审计对齐。
     authority,
     version_identity: authority.version_identity || null
   };
+}
+
+function calendarHealth(now = new Date()) {
+  const calendar = loadRepoCalendar();
+  const gate = resolveExpectedTradeDate(now, calendar);
+  return { ...calendarExpiryStatus(now, calendar), calendar_version: gate.calendar_version,
+    expected_trade_date: gate.expected_trade_date, blocked_reason: gate.fail_closed_code };
+}
+
+// Anonymous responses are allowlisted. A new candidate or ledger field does not
+// become public when a writer adds it to an existing database row.
+function project(row, fields) {
+  return row == null ? null : Object.fromEntries(fields.filter((field) => Object.hasOwn(row, field))
+    .map((field) => [field, row[field]]));
+}
+
+const publicBasicFields = ['code', 'name', 'sector', 'status', 'is_qdii'];
+const publicSnapshotFields = [
+  'code', 'calc_date', 'ma5', 'ma10', 'ma20', 'ma60', 'ma120', 'ma250', 'atr20',
+  'vol20', 'sideway_days', 'sideway_range', 'ma20_slope', 'trend_context', 'consolidation_score',
+  'breakout', 'breakout_nd', 'volume_ratio', 'volume_slope', 'w_state', 'd_state', 'h_state', 'v_state',
+  'stage_summary', 'high_volume_stagnation', 'high_volume_decline', 'price_position',
+  'premium_rate', 'change_5d', 'bias_20d', 'data_complete'
+];
+
+async function getPublicDashboard() {
+  const etfs = await db.getEtfList();
+  const dataset = await resolveAuthoritative(etfs.map(etf => etf.code));
+  return {
+    account_access: 'LOGIN_REQUIRED',
+    overview: dataset.available ? project(dataset.portfolio, ['market_regime', 'snapshot_date']) : null,
+    cards: etfs.map(etf => project(etf, publicBasicFields)),
+    calendar_health: calendarHealth(),
+    authority: activeRead.buildAuthoritativeProvenance(dataset),
+    version_identity: dataset.version_identity || null
+  };
+}
+
+async function getPublicEtfDetail(code) {
+  const [basic, snapshot, fundamental] = await Promise.all([
+    db.getEtf(code), db.getLatestSnapshot(code), db.getLatestFundamentalState(code)
+  ]);
+  return basic ? {
+    account_access: 'LOGIN_REQUIRED',
+    basic: project(basic, publicBasicFields),
+    snapshot: project(snapshot, publicSnapshotFields),
+    fundamental: project(fundamental, ['code', 'f_state', 'f_score', 'updated_at'])
+  } : null;
+}
+
+function privateResponse(payload, statusCode = 200) {
+  return {
+    statusCode,
+    headers: { 'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'private, no-store', Vary: 'X-Admin-Token, Authorization' },
+    isBase64Encoded: false,
+    body: JSON.stringify(payload)
+  };
+}
+
+async function accountRequest(path, method, event, query) {
+  const deny = (message, status) => privateResponse(fail(message, status), status);
+  if (method !== 'GET') return deny('账户读取仅支持 GET', 405);
+  if (!await verifyAdminToken(db, getAdminToken(event))) return deny('未登录或登录已过期', 401);
+  if (path === '/api/review') return privateResponse(ok(await getReview(query.from, query.to)));
+  if (path === '/api/portfolio' || path === '/api/account/portfolio') return privateResponse(ok(await getPortfolio()));
+  if (path === '/api/account/dashboard') return privateResponse(ok(await getDashboard()));
+  if (path === '/api/account/constants') return privateResponse(ok(await getConstants(true)));
+  if (path === '/api/account/etf/list') return privateResponse(ok(await getEtfList()));
+  const history = path.match(/^\/api\/account\/etf\/([^/]+)\/decisions$/);
+  if (history) {
+    return privateResponse(ok(await getDecisions(history[1], query.from, query.to, query.include_provenance === '1')));
+  }
+  const detail = path.match(/^\/api\/account\/etf\/([^/]+)$/);
+  if (detail) {
+    const data = await getEtfDetail(detail[1]);
+    return data ? privateResponse(ok(data)) : deny('ETF 不存在', 404);
+  }
+  return deny('账户接口不存在', 404);
 }
 
 /** 路由分发 */
@@ -1148,35 +1233,32 @@ exports.main = async (event = {}, context = {}) => {
   // 剥掉 HTTP 网关路径前缀（兼容 /apiGateway 或 /adminGateway 前缀透传）
   path = path.replace(/^\/(apiGateway|adminGateway)/, '') || '/';
   const query = event.queryStringParameters || event.query || {};
-  const body = event.body ? (typeof event.body === 'string' ? JSON.parse(event.body || '{}') : event.body) : {};
-
+  const privateRead = path.startsWith('/api/account/') || path === '/api/review' || path === '/api/portfolio'
+    || /^\/api\/etf\/[^/]+\/decisions$/.test(path);
   try {
+    if (privateRead) {
+      const accountPath = path.endsWith('/decisions') && path.startsWith('/api/etf/')
+        ? path.replace('/api/etf/', '/api/account/etf/') : path;
+      return await accountRequest(accountPath, method, event, query);
+    }
+
     // GET /api/dashboard
-    if (path === '/api/dashboard') return ok(await getDashboard());
+    if (path === '/api/dashboard') return ok(await getPublicDashboard());
 
     // GET /api/etf/list
-    if (path === '/api/etf/list') return ok(await getEtfList());
+    if (path === '/api/etf/list') return ok({ account_access: 'LOGIN_REQUIRED',
+      list: (await db.getEtfList()).map(etf => project(etf, publicBasicFields)) });
 
     // GET /api/etf/:code/kline
     const klineMatch = path.match(/^\/api\/etf\/([^/]+)\/kline$/);
     if (klineMatch) return ok(await getKline(klineMatch[1], query.period || 'daily'));
 
-    // GET /api/etf/:code/decisions
-    const decMatch = path.match(/^\/api\/etf\/([^/]+)\/decisions$/);
-    if (decMatch) return ok(await getDecisions(decMatch[1], query.from, query.to, query.include_provenance === '1'));
-
     // GET /api/etf/:code
     const detailMatch = path.match(/^\/api\/etf\/([^/]+)$/);
     if (detailMatch) {
-      const detail = await getEtfDetail(detailMatch[1]);
+      const detail = await getPublicEtfDetail(detailMatch[1]);
       return detail ? ok(detail) : fail('ETF 不存在', 404);
     }
-
-    // GET /api/portfolio
-    if (path === '/api/portfolio') return ok(await getPortfolio());
-
-    // GET /api/review
-    if (path === '/api/review') return ok(await getReview(query.from, query.to));
 
     // 原 POST /api/intel/refresh 匿名接口已迁移至后台管理端（/api/admin/intel/refresh）
 
@@ -1194,6 +1276,7 @@ exports.main = async (event = {}, context = {}) => {
 
     return fail(`未匹配路由: ${method} ${path}`, 404);
   } catch (e) {
+    if (privateRead) return privateResponse(fail('账户数据读取失败', 500), 500);
     return fail(String(e.message || e), 500);
   }
 };

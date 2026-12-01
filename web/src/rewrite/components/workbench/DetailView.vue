@@ -62,10 +62,15 @@ defineProps({
     />
 
     <!-- ③ 最高权威：正式决策（V3 Safety Core · 唯一权威主位） -->
-    <PrimaryDecision :decision="vm.decision" :position="vm.position" :risk="vm.risk" :boundaries="vm.boundaries" />
+    <section v-if="vm.accountLoginRequired" class="section">
+      <p>登录后查看登记份额、分仓、执行建议和决策历史。</p>
+      <RouterLink class="badge outline touch" :to="{ name: 'Login', query: { redirect: $route.fullPath } }">登录查看账户</RouterLink>
+    </section>
+    <PrimaryDecision v-else :decision="vm.decision" :position="vm.position" :risk="vm.risk" :boundaries="vm.boundaries" />
 
     <!-- ④ Risk & Position：仓位四轴（实际 / 建议 / 目标 / 配置） -->
     <PositionRiskSection
+      v-if="!vm.accountLoginRequired"
       :decision="vm.decision"
       :position="vm.position"
       :risk="vm.risk"
@@ -74,10 +79,10 @@ defineProps({
     />
 
     <!-- ⑤ Advisory & Opportunity：机会 / 辅助信号（⛔ 不是加仓建议） -->
-    <OpportunityRadar :opportunity="vm.opportunity" />
+    <OpportunityRadar v-if="!vm.accountLoginRequired" :opportunity="vm.opportunity" />
 
     <!-- ⑥ Risk & Defense：防守雷达（★ 只用后端已算结果） -->
-    <DefenseRadar :defense="vm.defense" />
+    <DefenseRadar v-if="!vm.accountLoginRequired" :defense="vm.defense" />
 
     <!-- ⑧⑨ Evidence：K 线 / 结构 -->
     <KlineSection :kline="vm.kline" :code="vm.identity.codeText" />
@@ -87,9 +92,9 @@ defineProps({
     <IntelligenceSection :intelligence="vm.intelligence" />
 
     <!-- ⑪ History（★ 最弱；⛔ 不伪造） -->
-    <DecisionHistorySection :history="vm.decisionHistory" />
+    <DecisionHistorySection v-if="!vm.accountLoginRequired" :history="vm.decisionHistory" />
 
     <!-- ⑫ 来源与数据质量 -->
-    <WorkbenchDataQuality :vm="vm" />
+    <WorkbenchDataQuality v-if="!vm.accountLoginRequired" :vm="vm" />
   </div>
 </template>
