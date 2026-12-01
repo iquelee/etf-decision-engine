@@ -96,8 +96,11 @@ test('replacing an older row with a different source stops a same-day rerun', as
 test('raw Tencent day responses fall back to Eastmoney QFQ, and both failures stop', async () => {
   const file = path.join(common, 'utils', 'datasource.js');
   const calls = [];
-  const rows = Array.from({ length: 20 }, (_, index) => ['2026-11-' + String(1 + index).padStart(2, '0'),
+  const last = Date.parse('2026-11-20T00:00:00Z');
+  const rows = Array.from({ length: 690 }, (_, index) => [
+    new Date(last + (index - 688) * 86400000).toISOString().slice(0, 10),
     '10', '10', '11', '9', '1000', '1000000', '0', '0', '0', '0']);
+  rows.reverse();
   let available = true;
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), { module, console, require: id =>
@@ -108,8 +111,12 @@ test('raw Tencent day responses fall back to Eastmoney QFQ, and both failures st
       return { data: { data: { klines: available ? rows.map(row => row.join(',')) : [] } } };
     } }) } : require(path.join(path.dirname(file), id))
   }, { filename: file });
-  const options = { adjustedOnly: true, expectedDate: '2026-11-20' };
-  assert.equal((await module.exports.fetchDaily('513310', 360, options)).source, 'eastmoney');
+  const options = { adjustedOnly: true, expectedDate: '2026-11-20', barThrough: '2026-11-20' };
+  const actual = await module.exports.fetchDaily('513310', 360, options);
+  assert.equal(actual.source, 'eastmoney');
+  assert.equal(actual.bars.length, 360);
+  assert.equal(actual.bars.at(-1).trade_date, '2026-11-20');
+  assert.equal(actual.skipped_unfinalized, 1);
   assert.equal(calls.length, 2);
   available = false;
   await assert.rejects(module.exports.fetchDaily('513310', 360, options));

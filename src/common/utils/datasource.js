@@ -230,9 +230,11 @@ async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDat
       const bars = adjustedOnly ? await s.fn() : await fetchWithRetry(s.fn);
       if (bars && bars.length >= 20) {
         if (!adjustedOnly) return { bars, source: s.name };
-        const candidate = barThrough ? bars.filter((row) => row.trade_date <= barThrough) : bars;
+        const eligible = barThrough ? bars.filter((row) => row.trade_date <= barThrough) : bars;
+        // Some responses ignore lmt. Hash only rows both downstream readers can retrieve.
+        const candidate = eligible.slice().sort((a, b) => a.trade_date.localeCompare(b.trade_date)).slice(-limit);
         if (coreProviderSeriesValid(candidate) && (!expectedDate || candidate.some((bar) => bar.trade_date === expectedDate))) {
-          return { bars: bars.slice().sort((a, b) => a.trade_date.localeCompare(b.trade_date)), source: s.name };
+          return { bars: candidate, source: s.name, skipped_unfinalized: bars.length - eligible.length };
         }
         lastErr = new Error(`源 ${s.name} 缺少完整的前复权日线`);
         continue;

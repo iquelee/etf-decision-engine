@@ -91,7 +91,7 @@ async function fetchAndPersistDaily(code, opts) {
   const now = beijingNow();
   const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
   const canWriteToday = isBarWritable({ trade_date: today }, { today, nowMinutes });
-  const { bars, source } = await datasource.fetchDaily(code, limit, isCore
+  const { bars, source, skipped_unfinalized = 0 } = await datasource.fetchDaily(code, limit, isCore
     ? { adjustedOnly: true, expectedDate: canWriteToday ? today : undefined,
       barThrough: canWriteToday ? today : new Date(now.getTime() - 86400000).toISOString().slice(0, 10) }
     : undefined);
@@ -103,7 +103,7 @@ async function fetchAndPersistDaily(code, opts) {
     throw new Error(`缺少合格的前复权定稿日线 code=${code}`);
   }
   const writable = isCore ? tagCoreDailySeries(eligible) : eligible;
-  const skippedUnfinalized = bars.length - writable.length;
+  const skippedUnfinalized = skipped_unfinalized + bars.length - eligible.length;
 
   // 分批并发 upsert（幂等，key = code + trade_date）
   const chunks = [];
