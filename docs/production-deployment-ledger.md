@@ -1223,3 +1223,17 @@ prepare唯一一次于北京时间14:52:50返回PREPARED，实际Node v24.11.1�
 | 静态托管 | 候选 ZIP SHA256 `4ec9fe4c80da1c354b6e0eb66416e1d16a977b009bf8e1ae36a12cc73888914b`。复用 16 个暂存资源，依次切换 `rewrite.html` 和 `index.html`。15:10:38 完成 26 个候选文件、根入口、既有 V3 资源及 API 回读。移动端和桌面通过全局、标的、复盘及登录守卫验收，登录后复盘使用本地会话夹具。 |
 | 自然运行 | 15:30 新闻采集完成，ClinicalTrials.gov 有 1 项连接超时。15:35 抽取成功，读取 20 条新闻并生成 9 条提取结果，耗时 60.647 秒。首轮共 30 次 DeepSeek 调用，包含 26 次财报和 4 次新闻。提供方返回模型 `deepseek-flash`，26 条财报复用记录已独立回读确认。首轮为缓存建立基线，实际节省额待后续样本。 |
 | 边界与证据 | 正式策略 v3.6.1，交易日 2026-11-27，修订 52。续发仅更新两个 Core 函数和两个静态入口，人工业务调用和数据库直写均为 0。Gen-1／Gen-2 未涉及。证据位于仓外 `_v3-core-review-20261027/deepseek-dedup-20261130/`，以 `RETRY_LIVE_RESULT.json`、`COMBINED_PRODUCTION_BROWSER.json`、`COMBINED_NATURAL_RESULT.json` 和 `COMBINED_USAGE_READBACK.json` 为入口。 |
+
+---
+
+### D-034 · 2026-12-01 · V3 Core 成交自动分仓与执行建议展示
+
+| 字段 | 值 |
+| --- | --- |
+| 源码与批准 | 发布源码 `a4ae9666899f16a1fd331fba958d9fae78b2c292`。原申请 SHA256 `99ef187829d0cd70dd68ca096a0b894eaeee3c2dc9c07566bf5dc416313e46dd`，补充申请 SHA256 `d3104c3a5ff9d6748b91d02e6b8802799cb05b5261a2fd79bc0168b9f2b825ab`。Owner 分别确认两次范围。 |
+| 函数 | 北京时间 09:30 更新 `runDecisionEngineNode24`、`apiGatewayNode24` 和 `adminGatewayNode24` 的代码。独立下载 ZIP 与封存包逐字节一致，分别包含 1,815、1,799 和 1,826 个文件。配置、触发器、路由及其他函数与基线一致。 |
+| 首次回退 | 首次构建遗漏 `VITE_API_BASE` 和 `VITE_ADMIN_BASE`，切换后浏览器请求返回 404。09:33 恢复两个网页入口与 159570 原分仓字段，保留已核验的函数代码及阶段性上传的静态资源。 |
+| 续发 | 用同一源码和生产网关路径重新构建，候选 ZIP SHA256 `c238233b9a2b589f6f055721aa9eedc21b3603885453b043c9c08063d2b04c08`。切换前在 390 和 1536 像素视口以候选静态文件连接生产只读接口，核对数据加载。新增 16 个指纹资源，切换 `rewrite.html`、`index.html`。24 个依赖资源、两个入口及根入口逐字节通过核验。 |
+| 分仓与验收 | 09:40:19 后台写入口进入 CLOSED／17。仅回填 159570 可由成交记录复算的分仓字段，持仓总量、成交记录和其他标的仓位通过独立回读。真实生产页面通过全局、标的详情与复盘登录守卫检查，后台匿名请求仍返回 401。09:40:52 回读 OPEN／18。 |
+| 正式批次 | 交易日 2026-11-30，批次修订 54，状态 COMPLETE。正式策略 v3.6.1，工程版本 v3.6.8。159570 当前执行状态为 `POSITION_SPLIT_CHANGED`，等待新正式批次绑定新分仓。历史决策留存。新代码首轮自然发布仍待验收。 |
+| 边界与证据 | 手动业务调用 0 次，Gen-1／Gen-2 无变更。证据位于仓外 `_v3-core-review-20261027/auto-split-release-20261130/`，以 `BROWSER_RECOVERY_VERIFIED.json`、`CORRECTED_LIVE_VERIFIED.json`、`CORRECTED_BROWSER_LIVE.json` 和 `CORRECTED_POST_RELEASE_READBACK.json` 为入口。 |
