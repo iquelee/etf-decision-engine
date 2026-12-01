@@ -1237,3 +1237,18 @@ prepare唯一一次于北京时间14:52:50返回PREPARED，实际Node v24.11.1�
 | 分仓与验收 | 09:40:19 后台写入口进入 CLOSED／17。仅回填 159570 可由成交记录复算的分仓字段，持仓总量、成交记录和其他标的仓位通过独立回读。真实生产页面通过全局、标的详情与复盘登录守卫检查，后台匿名请求仍返回 401。09:40:52 回读 OPEN／18。 |
 | 正式批次 | 交易日 2026-11-30，批次修订 54，状态 COMPLETE。正式策略 v3.6.1，工程版本 v3.6.8。159570 当前执行状态为 `POSITION_SPLIT_CHANGED`，等待新正式批次绑定新分仓。历史决策留存。新代码首轮自然发布仍待验收。 |
 | 边界与证据 | 手动业务调用 0 次，Gen-1／Gen-2 无变更。证据位于仓外 `_v3-core-review-20261027/auto-split-release-20261130/`，以 `BROWSER_RECOVERY_VERIFIED.json`、`CORRECTED_LIVE_VERIFIED.json`、`CORRECTED_BROWSER_LIVE.json` 和 `CORRECTED_POST_RELEASE_READBACK.json` 为入口。 |
+
+
+---
+
+### D-035 · 2026-12-01 · V3 Core 独立验收整改发布
+
+| 字段 | 值 |
+| --- | --- |
+| 源码和授权 | Owner 对修正后的精确范围回复「批准」。源码 `43117586975520d3070d1a6f844bf8466092163a`，申请 SHA256 `f82f53679a955dcb85afef037867f29f37afdf6ece3368a7432a8cb0680c663f`。发布前实测东财可能返回超过请求数量的日线，已按交易日期过滤和排序后截取约定窗口。 |
+| 函数 | `adminGatewayNode24`、`fetchDailyDataNode24`、`materializeIndicatorsNode24`、`runDecisionEngineNode24`、`fetchFundamentalNewsNode24`、`extractFundamentalNode24`、`apiGatewayNode24` 各更新一次代码。发布后独立下载七个函数，包内文件和配置均与封存范围相符。 |
+| 静态托管 | 候选 ZIP SHA256 `3158e21b3a529804638348cef9b93b4930e695b13786c5653c7eb9efff3da618`。上传 34 个新资源，更新 `legacy.html`、`rewrite.html`、`index.html`。50 个依赖资源、三个入口和根路径的实际响应均逐字节匹配。 |
+| 维护恢复 | 北京时间 13:10:59 回读后台写入门 CLOSED／19，13:12:31 回读 OPEN／20。无回退，人工业务调用 0 次。33 个函数的清单、4 条路由和静态托管配置通过边界核对。 |
+| 账号和页面 | 8 个账户及复盘的匿名读入口返回 HTTP 401，带 `no-store`。6 个公开接口通过账户字段检查，独立回读五只 ETF 的公开详情。生产移动端和桌面验证全局、标的页面和复盘登录守卫。 |
+| 正式批次 | 当前权威指针仍为 2026-11-30 正式批次 r54，状态 COMPLETE。正式策略 V3.6.1、工程版本 V3.6.8、影子策略 V3.8 沿用现有职责。生产真实登录、首个新代码自然批次及新归档仍待复验。交易日历有效期为 2026-12-31。 |
+| 证据 | 仓外 `_v3-core-review-20261027/acceptance-remediation-20261201/`，以 `REMEDIATION_PRODUCTION_VERIFIED.json`、`REMEDIATION_INDEPENDENT_READBACK.json` 和两份维护门回执为入口。 |
