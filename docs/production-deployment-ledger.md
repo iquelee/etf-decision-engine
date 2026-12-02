@@ -1252,3 +1252,17 @@ prepare唯一一次于北京时间14:52:50返回PREPARED，实际Node v24.11.1�
 | 账号和页面 | 8 个账户及复盘的匿名读入口返回 HTTP 401，带 `no-store`。6 个公开接口通过账户字段检查，独立回读五只 ETF 的公开详情。生产移动端和桌面验证全局、标的页面和复盘登录守卫。 |
 | 正式批次 | 当前权威指针仍为 2026-11-30 正式批次 r54，状态 COMPLETE。正式策略 V3.6.1、工程版本 V3.6.8、影子策略 V3.8 沿用现有职责。生产真实登录、首个新代码自然批次及新归档仍待复验。交易日历有效期为 2026-12-31。 |
 | 证据 | 仓外 `_v3-core-review-20261027/acceptance-remediation-20261201/`，以 `REMEDIATION_PRODUCTION_VERIFIED.json`、`REMEDIATION_INDEPENDENT_READBACK.json` 和两份维护门回执为入口。 |
+
+
+---
+
+### D-036 · 2026-12-02 · V3 Core 当晚定稿日线补采
+
+| 字段 | 值 |
+| --- | --- |
+| 源码和授权 | Owner 对源码 `1162ce072aaf11244afe9577e64ecafa95785781` 的发布范围回复「确认上线」。候选清单 SHA256 `beed981fc1db97f269cb9b244f06197b6b7631d47803be026d6dfc55eb223769`。 |
+| 云函数 | 北京时间 10:15:14 更新 `fetchDailyDataNode24` 代码。独立下载与候选 ZIP 逐字节一致，SHA256 为 `d1412bbfae1ca6316da93214174a6e5afb5d5873a857c91729418fbd661057bc`。早间短重试和回退包基线 SHA256 为 `4616a5d3883d0a82ca823b9b920c2d801b39400ae464aa286c4fbcecb61d3c32`。 |
+| 定时器 | 北京时间 10:17:59 通过 SCF 单触发器创建接口新增 `dailyFetch-retry`，工作日北京时间 22:10、22:40。CloudBase 和 SCF 回读两条定时配置，原 `dailyFetch-2200` 的表达式、启用状态和修改时间均一致。 |
+| 边界 | 32 个其他函数与发布预检一致。目标运行配置、写入控制和正式批次指针通过对比。发布时正式指针仍为 2026-11-30 的 r54。人工业务调用 0 次。 |
+| 回归与待验收 | 151 个测试文件、冻结校验、密钥扫描均通过。待自然采集确认新日线和正式批次，待真实缺口验证补采路径。 |
+| 证据 | 仓外 `_v3-core-review-20261027/daily-recovery-20261202/`，以 `CANDIDATE.json`、`LIVE_CODE_VERIFIED.json`、`PRODUCTION_VERIFIED.json` 为入口。 |
