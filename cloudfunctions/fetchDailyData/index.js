@@ -37,6 +37,8 @@ const {
 
 const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV });
 const recoveryTrigger = 'dailyFetch-retry';
+const DAILY_PROVIDER_RETRY_WINDOW_MS = 12_000;
+const DAILY_PROVIDER_RETRY_CUTOFF_MS = 50_000;
 
 /** 写抓取日志 */
 async function logFetch(source, status, itemCount, error, taskName, durationMs, details = {}) {
@@ -95,7 +97,7 @@ async function fetchAndPersistDaily(code, opts) {
   const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
   const canWriteToday = isBarWritable({ trade_date: today }, { today, nowMinutes });
   const { bars, source, skipped_unfinalized = 0, provider_failures = [] } = await datasource.fetchDaily(code, limit, isCore
-    ? { adjustedOnly: true, expectedDate: canWriteToday ? today : undefined,
+    ? { adjustedOnly: true, expectedDate: canWriteToday ? today : undefined, deadline: o.providerDeadline,
       barThrough: canWriteToday ? today : new Date(now.getTime() - 86400000).toISOString().slice(0, 10) }
     : undefined);
 
@@ -157,22 +159,32 @@ function readyExistingResult(code, role, today) {
   };
 }
 
-async function fetchCoreCodes(codes, toFetch, clock) {
+async function fetchOneCoreCode(code, options) {
+  try {
+    return await fetchAndPersistDaily(code, options);
+  } catch (error) {
+    return { code, role: ROLE.PRODUCTION_ETF, bars: 0, source: null, ok: false,
+      state: STATE.FETCH_FAILED, latest_date: null, retryable: error.retryableDailyProvider === true,
+      error: error.code === 'CORE_DAILY_PROVIDER_UNAVAILABLE' ? error.message : '日线校验或写入失败',
+      provider_failures: error.provider_failures || [] };
+  }
+}
+
+async function fetchCoreCodes(codes, toFetch, clock, startedAt) {
   const date = beijingDateStr(clock);
   const results = [];
+  const options = { role: ROLE.PRODUCTION_ETF, fetchPremium: true, limit: 360, clock };
   for (const code of codes) {
-    if (!toFetch.includes(code)) {
-      results.push(readyExistingResult(code, ROLE.PRODUCTION_ETF, date));
-      continue;
-    }
-    try {
-      results.push(await fetchAndPersistDaily(code, { role: ROLE.PRODUCTION_ETF, fetchPremium: true, limit: 360, clock }));
-    } catch (error) {
-      results.push({ code, role: ROLE.PRODUCTION_ETF, bars: 0, source: null, ok: false,
-        state: STATE.FETCH_FAILED, latest_date: null,
-        error: error.code === 'CORE_DAILY_PROVIDER_UNAVAILABLE' ? error.message : '日线校验或写入失败',
-        provider_failures: error.provider_failures || [] });
-    }
+    results.push(toFetch.includes(code) ? await fetchOneCoreCode(code, options)
+      : readyExistingResult(code, ROLE.PRODUCTION_ETF, date));
+  }
+  const providerDeadline = Math.min(Date.now() + DAILY_PROVIDER_RETRY_WINDOW_MS, startedAt + DAILY_PROVIDER_RETRY_CUTOFF_MS);
+  for (const [index, first] of results.entries()) {
+    if (Date.now() >= providerDeadline || beijingDateStr(beijingNow()) !== date) break;
+    if (!first.retryable) continue;
+    const retry = await fetchOneCoreCode(first.code, { ...options, providerDeadline });
+    results[index] = { ...retry, provider_retry: retry.ok ? 'RECOVERED' : 'FAILED',
+      provider_failures: [...first.provider_failures, ...retry.provider_failures] };
   }
   return results;
 }
@@ -230,7 +242,7 @@ async function recoverCoreDaily(clock, taskName, startedAt) {
   const codes = (await db.getEtfList()).map(etf => etf.code);
   if (!codes.length) throw new Error('正式标的清单为空');
   const toFetch = await missingCoreCodes(codes, date);
-  const results = await fetchCoreCodes(codes, toFetch, clock);
+  const results = await fetchCoreCodes(codes, toFetch, clock, startedAt);
   const missing = toFetch.length ? await missingCoreCodes(toFetch, date) : [];
   let chained = null;
   let after = before;
@@ -321,7 +333,7 @@ exports.main = async (event = {}, context = {}) => {
 
     // 4. Production Lane：只抓 `plan.production.to_fetch`（已就绪的不重复抓）
     const prodToFetch = plan.production.to_fetch;
-    const results = await fetchCoreCodes(decisionCodes, prodToFetch, clock);
+    const results = await fetchCoreCodes(decisionCodes, prodToFetch, clock, startedAt);
     const totalBars = results.reduce((n, row) => n + row.bars, 0);
 
     // 4b. Benchmark Lane：只抓 `plan.benchmark.to_fetch`
@@ -514,8 +526,10 @@ exports.main = async (event = {}, context = {}) => {
 
     // 6. 链式调用 materializeIndicators
     const missing = results.filter(row => !row.ok || row.latest_date !== today).map(row => row.code);
-    const timerCanChain = decisionCodes.length > 0 && !missing.length && beijingDateStr(beijingNow()) === today;
-    const chained = !isTimer || timerCanChain ? await chainDaily() : null;
+    const laneSummary = summarizeDailyFetchResults({ productionResults: results, benchmarkResults,
+      benchmarkCode: benchmarkCodes[0] || null });
+    const timerCanChain = !missing.length && beijingDateStr(beijingNow()) === today;
+    const chained = laneSummary.production_daily.ok && (!isTimer || timerCanChain) ? await chainDaily() : null;
     if (isTimer) {
       const pointer = await activeBatch();
       await reportCoreDaily({ date: today, codes: decisionCodes, missing, results, taskName, startedAt, pointer,
@@ -526,14 +540,8 @@ exports.main = async (event = {}, context = {}) => {
     }
 
     // 7. 两条 Lane 汇总（显式上报，便于运维一眼看出 Main5 / 510300 是否就绪）
-    const laneSummary = summarizeDailyFetchResults({
-      productionResults: results,
-      benchmarkResults,
-      benchmarkCode: benchmarkCodes[0] || null
-    });
-
     return {
-      ok: true,
+      ok: laneSummary.production_daily.ok,
       date: today,
       total_bars: totalBars,
       results,

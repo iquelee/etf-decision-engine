@@ -105,7 +105,7 @@ test('raw Tencent day responses fall back to Eastmoney QFQ, and both failures st
   let available = true;
   let transient = false;
   const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { module, console, setTimeout: fn => fn(), require: id =>
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { module, console, require: id =>
     id === 'axios' ? { create: () => ({ get: async url => {
       calls.push(url);
       if (url.includes('gtimg.cn')) return { data: { data: { sh513310: { day: rows } } } };
@@ -123,8 +123,9 @@ test('raw Tencent day responses fall back to Eastmoney QFQ, and both failures st
   assert.equal(calls.length, 2);
   assert.equal(actual.provider_failures[0].reason, 'QFQ_UNAVAILABLE');
   transient = true;
-  assert.equal((await module.exports.fetchDaily('513310', 360, options)).source, 'eastmoney');
-  assert.equal(calls.length, 5, 'only the interrupted Eastmoney attempt is retried');
+  await assert.rejects(module.exports.fetchDaily('513310', 360, options), error =>
+    error.retryableDailyProvider && error.provider_failures.map(row => row.reason).join() === 'QFQ_UNAVAILABLE,ECONNRESET');
+  assert.equal(calls.length, 4, 'the caller owns the retry window');
   available = false;
   await assert.rejects(module.exports.fetchDaily('513310', 360, options), error =>
     error.code === 'CORE_DAILY_PROVIDER_UNAVAILABLE' &&
@@ -138,7 +139,7 @@ const firstRecovery = evening(recoveryDate + 'T14:10:00Z');
 const dateFrozen = recoveryDate + 'T22:10:20+08:00';
 const gapCodes = ['513310', '159570'];
 
-function recoveryFixture({ failed = [], promote = true, clock = dateFrozen } = {}) {
+function recoveryFixture({ failed = [], retryOnce, promote = true, clock = dateFrozen } = {}) {
   let harness, original;
   const requests = [];
   const chain = [];
@@ -148,6 +149,11 @@ function recoveryFixture({ failed = [], promote = true, clock = dateFrozen } = {
       requests.push(code);
       assert.equal(options.expectedDate, recoveryDate);
       assert.equal(options.adjustedOnly, true);
+      if (code === retryOnce && options.deadline == null) {
+        throw Object.assign(new Error('行情断开'), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE',
+          provider_failures: [{ source: 'eastmoney', reason: 'ECONNRESET' }], retryableDailyProvider: true });
+      }
+      if (code === retryOnce) assert(options.deadline - new Date(clock).getTime() <= 12_000);
       if (failed.includes(code)) {
         throw Object.assign(new Error('行情断开'), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE',
           provider_failures: [{ source: 'eastmoney', reason: 'ECONNRESET' }] });
@@ -204,6 +210,14 @@ test('persistent gaps leave an actionable log and keep the old formal batch', as
   assert.equal(log.status, 'partial');
   assert.equal(log.active_revision, 52);
   assert(log.error.includes('定稿 3/5') && log.error.includes('eastmoney/ECONNRESET'));
+});
+
+test('the existing shared retry window retries only the markable transient failure', async () => {
+  const { runDaily, requests } = recoveryFixture({ retryOnce: '513310' });
+  const result = await runDaily(firstRecovery);
+  assert.equal(result.publication_status, 'PUBLISHED');
+  assert.deepEqual(requests, ['513310', '159570', '513310']);
+  assert.equal(result.results.find(row => row.code === '513310').provider_retry, 'RECOVERED');
 });
 
 test('a later slot retries publication without refetching complete series, and an expired timer cannot cross dates', async () => {

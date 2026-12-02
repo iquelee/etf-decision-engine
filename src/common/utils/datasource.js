@@ -209,7 +209,8 @@ async function fetchDailySina(code, limit = 320) {
   }));
 }
 
-const dailyNetworkCodes = new Set(['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'EAI_AGAIN']);
+const dailyNetworkCodes = new Set(['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'EAI_AGAIN', 'ENETUNREACH']);
+const transientDailyHttpCodes = new Set([408, 429, 502, 503, 504]);
 
 function dailyProviderError(error) {
   if (dailyNetworkCodes.has(error.code)) return error.code;
@@ -219,25 +220,13 @@ function dailyProviderError(error) {
   return 'SOURCE_ERROR';
 }
 
-async function fetchCoreProvider(request) {
-  const start = Date.now();
-  try {
-    return await request();
-  } catch (error) {
-    // Retry fast connection failures once. Slow failures get a new budget on the recovery timer.
-    if (!dailyNetworkCodes.has(dailyProviderError(error)) || Date.now() - start > 1200) throw error;
-    await sleep(300);
-    return request({ timeout: 2500 });
-  }
-}
-
 /**
  * 多源日线，返回首个可用源。Core 只接受前复权的腾讯与东财。
  * @param {string} code
  * @param {number} limit
  * @returns {Promise<{bars:Array<object>, source:string}>}
  */
-async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDate, barThrough } = {}) {
+async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDate, barThrough, deadline } = {}) {
   // 腾讯接口优先（云函数在腾讯云内网，访问腾讯行情最快；东财为外部接口，公网访问易超时）
   const sources = [
     { name: 'tencent', fn: config => fetchDailyTencent(code, limit, { adjustedOnly, config }) },
@@ -246,10 +235,13 @@ async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDat
   ];
   const providerFailures = [];
   let lastErr = null;
+  let retryable = false;
   for (const s of sources) {
     if (adjustedOnly && s.name === 'sina') continue;
+    const remaining = deadline == null ? null : deadline - Date.now();
+    if (remaining != null && remaining <= 0) break;
     try {
-      const bars = adjustedOnly ? await fetchCoreProvider(s.fn) : await fetchWithRetry(s.fn);
+      const bars = adjustedOnly ? await s.fn(remaining == null ? undefined : { timeout: remaining }) : await fetchWithRetry(s.fn);
       if (bars && bars.length >= 20) {
         if (!adjustedOnly) return { bars, source: s.name };
         const eligible = barThrough ? bars.filter((row) => row.trade_date <= barThrough) : bars;
@@ -267,12 +259,16 @@ async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDat
       if (adjustedOnly) providerFailures.push({ source: s.name, reason: 'TOO_FEW_BARS' });
     } catch (e) {
       lastErr = e;
-      if (adjustedOnly) providerFailures.push({ source: s.name, reason: dailyProviderError(e) });
+      if (adjustedOnly) {
+        const reason = dailyProviderError(e);
+        providerFailures.push({ source: s.name, reason });
+        retryable ||= dailyNetworkCodes.has(reason) || transientDailyHttpCodes.has(e.response?.status);
+      }
     }
   }
   if (adjustedOnly) {
     throw Object.assign(new Error('前复权日线采集未完成'), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE',
-      provider_failures: providerFailures });
+      provider_failures: providerFailures, retryableDailyProvider: retryable });
   }
   throw lastErr || new Error('所有数据源均失败');
 }
