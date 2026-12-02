@@ -6,7 +6,7 @@ const {performance} = require('perf_hooks');
 const entry = require('./writer-entry');
 const {createInvocationWorker} = require('./writer-invocation-worker');
 const {createLocalRoot} = require('./writer-local-root');
-const {createTimerIdentity, policies: timerPolicies, coreProducers: coreTimerProducers} = require('./writer-timer-identity');
+const {createTimerIdentity, policies: timerPolicies, coreProducers: coreTimerProducers, dailyRecoveryTrigger} = require('./writer-timer-identity');
 const {createAdminHttpRoot, inspect: inspectAdmin} = require('./writer-admin-http');
 const {createAdminMaintenanceCheck} = require('./writer-admin-maintenance');
 const {createProductionStore, productionNamespace} = require('./writer-journal-cloudbase');
@@ -209,7 +209,7 @@ function createBootstrap({producer, sdk, sdkVersion, databaseVersion, loadMain, 
         }
         prepare(currentKeys);
       } catch (_) { return mode === 'http' ? {code: 503, data: null, message: '写入入口不可用'} : denied(); }
-      if (mode === 'timer' && pull) {
+      if (mode === 'timer' && pull && event.TriggerName !== dailyRecoveryTrigger) {
         const drained = await pull({cycle, context, execute: (wire, ctx) => service.main(wire, ctx)});
         // A job that ran IS this tick's run, with the operator's force intent.
         // Zero drained jobs means nothing was queued: keep the scheduled path.

@@ -144,15 +144,21 @@ async function main() {
     readEnvironment: (name) => ['WRITER_DAILY_SIGNING_KEY_HEX', 'WRITER_MATERIALIZER_SIGNING_KEY_HEX'].includes(name) ? key.toString('hex') : undefined,
     loadMain: async () => async () => {wired.business++;return {ok: true};}});
   const timerEvent = {Type: 'Timer', TriggerName: 'dailyFetch-2200', Message: 'writer-root-timer-v1', Time: '2026-11-11T14:00:00Z'};
+  const recoveryEvent = {...timerEvent, TriggerName: 'dailyFetch-retry', Time: '2026-11-11T14:10:00Z'};
+  const recovered = await bootstrap.main(recoveryEvent, {function_name: 'fetchDailyDataNode24'});
+  assert.deepStrictEqual(recovered, {ok: true});
+  assert.strictEqual(wired.business, 1);
+  assert.strictEqual((await job(wired)).state, 'PREPARED', 'the gap recovery timer must leave manual tasks queued');
+  cases += 1;
   const drained = await bootstrap.main(timerEvent, {function_name: 'fetchDailyDataNode24'});
   assert.strictEqual(drained.protocol, 'writer-pull-v1');assert.strictEqual(drained.executed, 1);
-  assert.strictEqual(wired.business, 1);assert.strictEqual((await job(wired)).state, 'COMPLETE');
+  assert.strictEqual(wired.business, 2);assert.strictEqual((await job(wired)).state, 'COMPLETE');
   cases += 1;
   const quietEvent = {...timerEvent, Time: '2026-11-12T14:00:00Z'};
   const scheduled = await bootstrap.main(quietEvent, {function_name: 'fetchDailyDataNode24'});
   // The local root unwraps a completed invocation to the business payload.
   assert.deepStrictEqual(scheduled, {ok: true}, 'an empty queue must fall through to the scheduled run');
-  assert.strictEqual(wired.business, 2);
+  assert.strictEqual(wired.business, 3);
   cases += 1;
 
   console.log(JSON.stringify({status: 'PASS_PULL_DISPATCH', cases, evidence: 'MODEL_ONLY',

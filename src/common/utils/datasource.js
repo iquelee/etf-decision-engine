@@ -123,12 +123,12 @@ function isTradingDay(dateStr) {
  * @param {number} limit 抓取条数
  * @returns {Promise<Array<object>>} [{trade_date,open,high,low,close,volume,amount,source}]
  */
-async function fetchDailyEastmoney(code, limit = 320) {
+async function fetchDailyEastmoney(code, limit = 320, config) {
   const secid = toSecid(code);
   // P1-4 修复（2026-08-22）：fqt=0（不复权）→ fqt=1（前复权），与腾讯主源 qfq 口径统一，
   // 避免多源回退混用复权基准导致除权日数据污染指标（份额折算日不复权价断层）。
   const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&klt=101&fqt=1&beg=0&end=20500101&lmt=${limit}`;
-  const res = await http.get(url);
+  const res = await http.get(url, config);
   const data = res.data && res.data.data;
   if (!data || !data.klines || data.klines.length === 0) {
     throw new Error(`东财日线为空 code=${code}`);
@@ -154,14 +154,14 @@ async function fetchDailyEastmoney(code, limit = 320) {
  * @param {number} limit
  * @returns {Promise<Array<object>>}
  */
-async function fetchDailyTencent(code, limit = 320, { adjustedOnly = false } = {}) {
+async function fetchDailyTencent(code, limit = 320, { adjustedOnly = false, config } = {}) {
   const symbol = toSymbol(code);
   // 复权口径：前复权（qfq）。P0-1 修复（2026-08-21）：
   // 原不复权口径在份额折算日产生价格断层（如 515880 2026-02-03 3.16→1.084、07-06 1.579→0.757），
   // 污染 MA20/MA60/ATR 等指标 → 周线状态误判 W4。前复权保证连续可比。
   // 注意：qfq 基准随最新价漂移，历史价会随每次抓取微调——指标/周线由物化层每日全量重算，天然一致。
   const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${symbol},day,,,${limit},qfq`;
-  const res = await http.get(url);
+  const res = await http.get(url, config);
   const node = res.data && res.data.data && res.data.data[symbol];
   if (!node) throw new Error(`腾讯日线为空 code=${code}`);
   if (adjustedOnly && !node.qfqday?.length) {
@@ -209,8 +209,30 @@ async function fetchDailySina(code, limit = 320) {
   }));
 }
 
+const dailyNetworkCodes = new Set(['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'EAI_AGAIN']);
+
+function dailyProviderError(error) {
+  if (dailyNetworkCodes.has(error.code)) return error.code;
+  if (error.message === 'socket hang up') return 'ECONNRESET';
+  if (error.code === 'QFQ_UNAVAILABLE') return error.code;
+  if (Number.isInteger(error.response?.status)) return 'HTTP_' + error.response.status;
+  return 'SOURCE_ERROR';
+}
+
+async function fetchCoreProvider(request) {
+  const start = Date.now();
+  try {
+    return await request();
+  } catch (error) {
+    // Retry fast connection failures once. Slow failures get a new budget on the recovery timer.
+    if (!dailyNetworkCodes.has(dailyProviderError(error)) || Date.now() - start > 1200) throw error;
+    await sleep(300);
+    return request({ timeout: 2500 });
+  }
+}
+
 /**
- * 多源日线（东财→腾讯→新浪），带重试；返回首个可用源。
+ * 多源日线，返回首个可用源。Core 只接受前复权的腾讯与东财。
  * @param {string} code
  * @param {number} limit
  * @returns {Promise<{bars:Array<object>, source:string}>}
@@ -218,31 +240,39 @@ async function fetchDailySina(code, limit = 320) {
 async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDate, barThrough } = {}) {
   // 腾讯接口优先（云函数在腾讯云内网，访问腾讯行情最快；东财为外部接口，公网访问易超时）
   const sources = [
-    { name: 'tencent', fn: () => fetchDailyTencent(code, limit, { adjustedOnly }) },
+    { name: 'tencent', fn: config => fetchDailyTencent(code, limit, { adjustedOnly, config }) },
     { name: 'sina', fn: () => fetchDailySina(code, limit) },
-    { name: 'eastmoney', fn: () => fetchDailyEastmoney(code, limit) }
+    { name: 'eastmoney', fn: config => fetchDailyEastmoney(code, limit, config) }
   ];
+  const providerFailures = [];
   let lastErr = null;
   for (const s of sources) {
     if (adjustedOnly && s.name === 'sina') continue;
     try {
-      // Core can try the other qualified source within the same function budget.
-      const bars = adjustedOnly ? await s.fn() : await fetchWithRetry(s.fn);
+      const bars = adjustedOnly ? await fetchCoreProvider(s.fn) : await fetchWithRetry(s.fn);
       if (bars && bars.length >= 20) {
         if (!adjustedOnly) return { bars, source: s.name };
         const eligible = barThrough ? bars.filter((row) => row.trade_date <= barThrough) : bars;
         // Some responses ignore lmt. Hash only rows both downstream readers can retrieve.
         const candidate = eligible.slice().sort((a, b) => a.trade_date.localeCompare(b.trade_date)).slice(-limit);
         if (coreProviderSeriesValid(candidate) && (!expectedDate || candidate.some((bar) => bar.trade_date === expectedDate))) {
-          return { bars: candidate, source: s.name, skipped_unfinalized: bars.length - eligible.length };
+          return { bars: candidate, source: s.name, skipped_unfinalized: bars.length - eligible.length,
+            provider_failures: providerFailures };
         }
         lastErr = new Error(`源 ${s.name} 缺少完整的前复权日线`);
+        providerFailures.push({ source: s.name, reason: 'INELIGIBLE_SERIES' });
         continue;
       }
       lastErr = new Error(`源 ${s.name} 数据不足 20 根`);
+      if (adjustedOnly) providerFailures.push({ source: s.name, reason: 'TOO_FEW_BARS' });
     } catch (e) {
       lastErr = e;
+      if (adjustedOnly) providerFailures.push({ source: s.name, reason: dailyProviderError(e) });
     }
+  }
+  if (adjustedOnly) {
+    throw Object.assign(new Error('前复权日线采集未完成'), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE',
+      provider_failures: providerFailures });
   }
   throw lastErr || new Error('所有数据源均失败');
 }

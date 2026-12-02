@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const { createHarness } = require('./fixtures/core/qualified-core-harness');
 const { dailyBarValues, dailySha, replayRecordId } = require('../src/common/utils/core-daily-input');
+const { createTimerIdentity, dailyRecoveryTrigger } = require('../release/writer-timer-identity');
 const { create, validate } = require('../release/writer-completion');
 const { calendarExpiryStatus, loadRepoCalendar } = require('../src/common/utils/cn-trading-calendar');
 
@@ -102,12 +103,14 @@ test('raw Tencent day responses fall back to Eastmoney QFQ, and both failures st
     '10', '10', '11', '9', '1000', '1000000', '0', '0', '0', '0']);
   rows.reverse();
   let available = true;
+  let transient = false;
   const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { module, console, require: id =>
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { module, console, setTimeout: fn => fn(), require: id =>
     id === 'axios' ? { create: () => ({ get: async url => {
       calls.push(url);
       if (url.includes('gtimg.cn')) return { data: { data: { sh513310: { day: rows } } } };
       assert(url.includes('fqt=1'));
+      if (transient) { transient = false; throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }); }
       return { data: { data: { klines: available ? rows.map(row => row.join(',')) : [] } } };
     } }) } : require(path.join(path.dirname(file), id))
   }, { filename: file });
@@ -118,9 +121,118 @@ test('raw Tencent day responses fall back to Eastmoney QFQ, and both failures st
   assert.equal(actual.bars.at(-1).trade_date, '2026-11-20');
   assert.equal(actual.skipped_unfinalized, 1);
   assert.equal(calls.length, 2);
+  assert.equal(actual.provider_failures[0].reason, 'QFQ_UNAVAILABLE');
+  transient = true;
+  assert.equal((await module.exports.fetchDaily('513310', 360, options)).source, 'eastmoney');
+  assert.equal(calls.length, 5, 'only the interrupted Eastmoney attempt is retried');
   available = false;
-  await assert.rejects(module.exports.fetchDaily('513310', 360, options));
+  await assert.rejects(module.exports.fetchDaily('513310', 360, options), error =>
+    error.code === 'CORE_DAILY_PROVIDER_UNAVAILABLE' &&
+    error.provider_failures.map(row => row.reason).join() === 'QFQ_UNAVAILABLE,SOURCE_ERROR');
   assert(calls.every(url => !url.includes('sina.com')));
+});
+
+const evening = time => ({ Type: 'Timer', TriggerName: dailyRecoveryTrigger, Time: time, Message: '' });
+const recoveryDate = '2026-12-01';
+const firstRecovery = evening(recoveryDate + 'T14:10:00Z');
+const dateFrozen = recoveryDate + 'T22:10:20+08:00';
+const gapCodes = ['513310', '159570'];
+
+function recoveryFixture({ failed = [], promote = true, clock = dateFrozen } = {}) {
+  let harness, original;
+  const requests = [];
+  const chain = [];
+  const datasource = {
+    isTradingDay: () => true, fetchPremiumIopv: async () => ({}),
+    async fetchDaily(code, limit, options) {
+      requests.push(code);
+      assert.equal(options.expectedDate, recoveryDate);
+      assert.equal(options.adjustedOnly, true);
+      if (failed.includes(code)) {
+        throw Object.assign(new Error('行情断开'), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE',
+          provider_failures: [{ source: 'eastmoney', reason: 'ECONNRESET' }] });
+      }
+      return { bars: original.filter(row => row.code === code).slice(-limit), source: 'tencent' };
+    }
+  };
+  harness = createHarness(fn('runDecisionEngine'), {
+    common, now: clock, entries: [
+      { root: fn('materializeIndicators'), common }, { root: fn('fetchDailyData'), common }
+    ],
+    async callFunction({ name, data }) {
+      chain.push(name);
+      if (!promote) return { result: { ok: false } };
+      return { result: await harness.load(path.join(fn(name), 'index.js')).main(data) };
+    }
+  });
+  original = harness.rows('etf_daily').map((row, i) => ({ ...row, _id: 'bar:' + i }));
+  harness.setRows('etf_daily', original.map(row => row.trade_date === recoveryDate && gapCodes.includes(row.code)
+    ? { ...row, source: 'realtime', is_final: false } : row));
+  harness.setRows('active_run_pointer', [previous]);
+  const file = path.join(fn('fetchDailyData'), 'index.js');
+  const module = { exports: {} };
+  const Clock = harness.load('./common/utils/fetch-guard').beijingNow().constructor;
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { module, exports: module.exports, Date: Clock,
+    console: { warn() {} }, require: id => id.endsWith('/datasource') ? datasource : harness.load(id, file)
+  }, { filename: file });
+  return { harness, requests, chain, runDaily: module.exports.main };
+}
+
+test('a recovery slot fills only incomplete series, publishes through Core and skips repeat publication', async () => {
+  const { harness, requests, chain, runDaily } = recoveryFixture();
+  const result = await runDaily(firstRecovery);
+  assert.equal(result.publication_status, 'PUBLISHED');
+  assert.deepEqual(requests.sort(), gapCodes.slice().sort());
+  assert.deepEqual(chain, ['materializeIndicators', 'runDecisionEngine']);
+  assert.equal(harness.rows('active_run_pointer')[0].expected_trade_date, recoveryDate);
+  assert.equal(harness.rows('fetch_log').at(-1).status, 'success');
+  const again = await runDaily(evening(recoveryDate + 'T14:40:00Z'));
+  assert.equal(again.skipped, 'already_published');
+  assert.equal(requests.length, 2);
+  assert.equal(chain.length, 2);
+});
+
+test('persistent gaps leave an actionable log and keep the old formal batch', async () => {
+  const { harness, requests, chain, runDaily } = recoveryFixture({ failed: gapCodes });
+  const result = await runDaily(firstRecovery);
+  assert.equal(result.ok, false);
+  assert.equal(result.ready, 3);
+  assert.deepEqual(requests.sort(), gapCodes.slice().sort());
+  assert.deepEqual(chain, []);
+  assert.deepEqual(harness.rows('active_run_pointer'), [previous]);
+  const log = harness.rows('fetch_log').at(-1);
+  assert.equal(log.status, 'partial');
+  assert.equal(log.active_revision, 52);
+  assert(log.error.includes('定稿 3/5') && log.error.includes('eastmoney/ECONNRESET'));
+});
+
+test('a later slot retries publication without refetching complete series, and an expired timer cannot cross dates', async () => {
+  const { requests, chain, runDaily } = recoveryFixture({ promote: false });
+  assert.equal((await runDaily(firstRecovery)).publication_status, 'BLOCKED');
+  assert.equal((await runDaily(evening(recoveryDate + 'T14:40:00Z'))).ready, 5);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(chain, ['materializeIndicators', 'materializeIndicators']);
+  const stale = recoveryFixture({ clock: '2026-12-02T00:01:00+08:00' });
+  assert.equal((await stale.runDaily(firstRecovery)).skipped, 'STALE_DAILY_TIMER');
+  assert.equal(stale.requests.length, 0);
+  assert.equal(stale.harness.writes.length, 0);
+});
+
+test('daily recovery slots require native Core timer identity and have independent request IDs', async () => {
+  const environment = require('../release/writer-journal-cloudbase').productionNamespace.environment;
+  const producer = 'fetchDailyData';
+  const target = producer + 'Node24';
+  let trigger_source = 'timer';
+  const policy = { environment, producer, target, runtimeIdentity: () =>
+    ({ environment, function_name: target, node_major: 24, trigger_source }) };
+  const identify = createTimerIdentity({ ...policy, profile: 'cloudbase-core-v1' });
+  const first = await identify(firstRecovery);
+  const last = await identify(evening(recoveryDate + 'T14:40:00Z'));
+  assert.notEqual(first.request_id, last.request_id);
+  await assert.rejects(identify(evening(recoveryDate + 'T14:30:00Z')));
+  await assert.rejects(createTimerIdentity(policy)(firstRecovery));
+  trigger_source = 'sdk';
+  await assert.rejects(identify(firstRecovery));
 });
 
 test('review rejects anonymous, invalid, and expired sessions before returning account data', async () => {

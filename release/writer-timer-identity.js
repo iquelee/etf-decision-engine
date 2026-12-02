@@ -12,6 +12,8 @@ const policies = Object.freeze({
   extractFundamental: Object.freeze({'newsExtract-1640': '0 40 16 * * 1-5 *', 'intelExtract-30min': '0 5,35 8-22 * * * *'})
 });
 const message = 'writer-root-timer-v1';
+const dailyRecoveryTrigger = 'dailyFetch-retry';
+const dailyRecoveryCron = '0 10,40 22 * * 1-5 *';
 // Explicit opt-in: CloudBase documents empty Message events. Never apply this
 // profile to the historical Gen adapters or infer trust from event fields.
 const coreProducers = Object.freeze(['fetchDailyData', 'materializeIndicators', 'fetchRealtimeData',
@@ -45,6 +47,9 @@ function createTimerIdentity({environment, producer, target, owner = 'new', runt
     assert(coreProducers.includes(producer) && owner === 'new' &&
       environment === require('./writer-journal-cloudbase').productionNamespace.environment, 'Core timer profile scope required');
   }
+  const triggerPolicy = producer === 'fetchDailyData' && profile === 'cloudbase-core-v1'
+    ? { ...policies[producer], [dailyRecoveryTrigger]: dailyRecoveryCron }
+    : policies[producer];
   return async (event, context) => {
     const runtime = await runtimeIdentity(context);
     assert(runtime && runtime.environment === environment && runtime.function_name === target &&
@@ -53,12 +58,12 @@ function createTimerIdentity({environment, producer, target, owner = 'new', runt
     for (const key of ['tcbContext', 'userInfo']) if (Object.hasOwn(e, key)) {assert.deepStrictEqual(e[key], {});delete e[key];}
     assert.deepStrictEqual(Object.keys(e).sort(), ['Message', 'Time', 'TriggerName', 'Type']);
     const acceptedMessage = e.Message === messageFor(producer) || (profile === 'cloudbase-core-v1' && e.Message === '');
-    assert(e.Type === 'Timer' && acceptedMessage && Object.hasOwn(policies[producer], e.TriggerName));
+    assert(e.Type === 'Timer' && acceptedMessage && Object.hasOwn(triggerPolicy, e.TriggerName));
     assert(typeof e.Time === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.000)?Z$/.test(e.Time));
     const time = new Date(e.Time), scheduled = time.toISOString();
     assert.strictEqual(scheduled.replace('.000Z', 'Z'), e.Time.replace('.000Z', 'Z'), 'invalid timer date');
-    assert(matches(policies[producer][e.TriggerName], time), 'time does not match the fixed UTC+8 schedule');
+    assert(matches(triggerPolicy[e.TriggerName], time), 'time does not match the fixed UTC+8 schedule');
     return {request_id: scheduledRequest({environment, producer, trigger_name: e.TriggerName, scheduled_for: scheduled}), business: e};
   };
 }
-module.exports = {createTimerIdentity, policies, message, messageFor, coreProducers};
+module.exports = {createTimerIdentity, policies, message, messageFor, coreProducers, dailyRecoveryTrigger, dailyRecoveryCron};
