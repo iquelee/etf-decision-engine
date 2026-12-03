@@ -6,7 +6,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const { createHarness } = require('./fixtures/core/qualified-core-harness');
-const { dailyBarValues, dailySha, replayRecordId } = require('../src/common/utils/core-daily-input');
+const { SINA_IDENTITY_SOURCE, coreDailyWindow, dailyBarValues, dailySha, readCoreDailySeries, tagCoreDailySeries, replayRecordId }
+  = require('../src/common/utils/core-daily-input');
 const { createTimerIdentity, dailyRecoveryTrigger } = require('../release/writer-timer-identity');
 const { create, validate } = require('../release/writer-completion');
 const { calendarExpiryStatus, loadRepoCalendar } = require('../src/common/utils/cn-trading-calendar');
@@ -124,13 +125,94 @@ test('raw Tencent day responses fall back to Eastmoney QFQ, and both failures st
   assert.equal(actual.provider_failures[0].reason, 'QFQ_UNAVAILABLE');
   transient = true;
   await assert.rejects(module.exports.fetchDaily('513310', 360, options), error =>
-    error.retryableDailyProvider && error.provider_failures.map(row => row.reason).join() === 'QFQ_UNAVAILABLE,ECONNRESET');
+    error.retryableDailyProvider && error.provider_failures.map(row => row.reason).join() ===
+      'QFQ_UNAVAILABLE,ECONNRESET,SINA_WINDOW_MISMATCH');
   assert.equal(calls.length, 4, 'the caller owns the retry window');
   available = false;
   await assert.rejects(module.exports.fetchDaily('513310', 360, options), error =>
     error.code === 'CORE_DAILY_PROVIDER_UNAVAILABLE' &&
-    error.provider_failures.map(row => row.reason).join() === 'QFQ_UNAVAILABLE,SOURCE_ERROR');
+    error.provider_failures.map(row => row.reason).join() === 'QFQ_UNAVAILABLE,SOURCE_ERROR,SINA_WINDOW_MISMATCH');
   assert(calls.every(url => !url.includes('sina.com')));
+});
+
+const sinaDate = '2026-12-02';
+
+function sinaFixture({ targetDate = sinaDate, missingDate, wrongPrice, wrongVolume, nonNeutral, missingFactor,
+  tencentUnavailable } = {}) {
+  const dateList = coreDailyWindow(targetDate);
+  const tencent = dateList.map(day => [day, '3.86', '3.835', '3.926', '3.791', '105536852']);
+  const sina = dateList.map(day => ({ day, open: '3.86', close: '3.835', high: '3.926',
+    low: '3.791', volume: '10553685232' }));
+  if (missingDate) sina.splice(30, 1);
+  if (wrongPrice) sina[30].close = '3.834';
+  if (wrongVolume) sina[30].volume = '105536852';
+  const calls = [];
+  const module = { exports: {} };
+  const file = path.join(common, 'utils', 'datasource.js');
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { module, console, require: id =>
+    id === 'axios' ? { create: () => ({ get: async (url, config) => {
+      calls.push({ url, config });
+      if (url.includes('gtimg.cn')) {
+        if (tencentUnavailable) throw Object.assign(new Error('reset'), { code: 'ECONNRESET' });
+        const symbol = new URL(url).searchParams.get('param').split(',')[0];
+        return { data: { data: { [symbol]: { day: tencent } } } };
+      }
+      if (url.includes('eastmoney.com')) return { data: { data: { klines: [] } } };
+      if (url.includes('getKLineData')) return { data: JSON.stringify(sina) };
+      const [, symbol, mode] = url.match(/company\/(sh\d{6}|sz\d{6})\/(\w+)\.js$/);
+      const factor = { d: '1900-01-01', f: '1', s: nonNeutral ? '6.0' : '1.0', u: '0.0' };
+      const data = missingFactor ? [] : [factor];
+      return { data: 'var ' + symbol + mode + '=' + JSON.stringify({ total: data.length, data }) + ' /* suffix */' };
+    } }) } : require(path.join(path.dirname(file), id))
+  }, { filename: file });
+  const options = { adjustedOnly: true, expectedDate: targetDate, barThrough: targetDate };
+  return { calls, collect: (code = '513310', overrides = {}) => module.exports.fetchDaily(code, 360, { ...options, ...overrides }) };
+}
+
+test('Sina is admitted only as a cross-checked 360-session identity-adjusted Core series', async () => {
+  const first = coreDailyWindow(sinaDate);
+  assert.equal(first[0], '2025-06-12');
+  assert(!first.includes('2025-10-08'));
+  assert(!first.includes('2026-10-07'));
+  assert.equal(coreDailyWindow('2026-12-05'), null);
+  const { calls, collect } = sinaFixture();
+  const data = await collect('513310', { deadline: Date.now() + 12_000 });
+  assert.equal(data.source, SINA_IDENTITY_SOURCE);
+  assert.equal(data.bars.length, 360);
+  assert.equal(data.bars.at(-1).volume, 105536852.32);
+  assert.equal(calls.length, 5);
+  assert(calls.slice(2).every(call => call.config.timeout <= 5000 && call.config.maxRedirects === 0));
+  const saved = Array.from(tagCoreDailySeries(data.bars), row => ({ ...row, is_final: true }));
+  const qualified = readCoreDailySeries(saved, sinaDate);
+  assert.equal(qualified.evidence.source_proof_sha256, data.bars[0].source_proof_sha256);
+  assert.match(qualified.evidence.source_proof_sha256, /^[a-f0-9]{64}$/);
+  assert.throws(() => tagCoreDailySeries(data.bars.slice(-20)));
+  assert.throws(() => tagCoreDailySeries(data.bars.map(row => ({ ...row, source: 'sina' }))));
+  assert.equal(readCoreDailySeries(saved.slice(1), sinaDate), null);
+  assert.equal(readCoreDailySeries(saved.map((row, i) => i === 0 ? { ...row, source_proof_sha256: '0'.repeat(64) } : row), sinaDate), null);
+  assert.equal(readCoreDailySeries(saved.map(row => ({ ...row, is_final: undefined })), sinaDate), null);
+});
+
+test('Sina fails closed on incomplete dates, non-neutral factors, divergent quotes or absent corroboration', async () => {
+  for (const [params, reason] of [
+    [{ missingDate: true }, 'SINA_WINDOW_MISMATCH'],
+    [{ wrongPrice: true }, 'SINA_CROSSCHECK_MISMATCH'],
+    [{ wrongVolume: true }, 'SINA_CROSSCHECK_MISMATCH'],
+    [{ nonNeutral: true }, 'SINA_IDENTITY_UNPROVEN'],
+    [{ missingFactor: true }, 'SINA_IDENTITY_UNPROVEN']
+  ]) {
+    await assert.rejects(sinaFixture(params).collect('159570'), error =>
+      error.code === 'CORE_DAILY_PROVIDER_UNAVAILABLE' && error.provider_failures.at(-1).reason === reason);
+  }
+  const noRef = sinaFixture({ tencentUnavailable: true });
+  await assert.rejects(noRef.collect(), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE' });
+  assert.equal(noRef.calls.length, 2);
+  const other = sinaFixture();
+  await assert.rejects(other.collect('515880'), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE' });
+  assert.equal(other.calls.length, 2);
+  const intraday = sinaFixture();
+  await assert.rejects(intraday.collect('513310', { expectedDate: undefined }), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE' });
+  assert.equal(intraday.calls.length, 2);
 });
 
 const evening = time => ({ Type: 'Timer', TriggerName: dailyRecoveryTrigger, Time: time, Message: '' });
@@ -139,7 +221,7 @@ const firstRecovery = evening(recoveryDate + 'T14:10:00Z');
 const dateFrozen = recoveryDate + 'T22:10:20+08:00';
 const gapCodes = ['513310', '159570'];
 
-function recoveryFixture({ failed = [], retryOnce, promote = true, clock = dateFrozen } = {}) {
+function recoveryFixture({ failed = [], retryOnce, promote = true, clock = dateFrozen, useSina = false } = {}) {
   let harness, original;
   const requests = [];
   const chain = [];
@@ -158,6 +240,7 @@ function recoveryFixture({ failed = [], retryOnce, promote = true, clock = dateF
         throw Object.assign(new Error('行情断开'), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE',
           provider_failures: [{ source: 'eastmoney', reason: 'ECONNRESET' }] });
       }
+      if (useSina) return sinaFixture({ targetDate: recoveryDate }).collect(code, options);
       return { bars: original.filter(row => row.code === code).slice(-limit), source: 'tencent' };
     }
   };
@@ -174,6 +257,11 @@ function recoveryFixture({ failed = [], retryOnce, promote = true, clock = dateF
   original = harness.rows('etf_daily').map((row, i) => ({ ...row, _id: 'bar:' + i }));
   harness.setRows('etf_daily', original.map(row => row.trade_date === recoveryDate && gapCodes.includes(row.code)
     ? { ...row, source: 'realtime', is_final: false } : row));
+  if (useSina) {
+    harness.setRows('etf_daily', harness.rows('etf_daily').map(row =>
+      row.trade_date === '2026-11-30' && gapCodes.includes(row.code)
+        ? { ...row, source: 'realtime', is_final: false } : row));
+  }
   harness.setRows('active_run_pointer', [previous]);
   const file = path.join(fn('fetchDailyData'), 'index.js');
   const module = { exports: {} };
@@ -196,6 +284,22 @@ test('a recovery slot fills only incomplete series, publishes through Core and s
   assert.equal(again.skipped, 'already_published');
   assert.equal(requests.length, 2);
   assert.equal(chain.length, 2);
+});
+
+test('verified Sina fallback survives persistence, indicator materialization and formal publication', async () => {
+  const { harness, runDaily, chain } = recoveryFixture({ useSina: true });
+  const result = await runDaily(firstRecovery);
+  assert.equal(result.publication_status, 'PUBLISHED');
+  assert.deepEqual(chain, ['materializeIndicators', 'runDecisionEngine']);
+  const decisions = harness.rows('run_candidate_decision');
+  for (const code of gapCodes) {
+    const bars = harness.rows('etf_daily').filter(row => row.code === code);
+    const input = readCoreDailySeries(bars, recoveryDate);
+    assert.equal(input.evidence.source, SINA_IDENTITY_SOURCE);
+    assert.equal(input.evidence.count, 360);
+    assert.equal(bars.find(row => row.trade_date === '2026-11-30').is_final, true);
+    assert.deepEqual(decisions.find(row => row.code === code).core_daily_input, input.evidence);
+  }
 });
 
 test('persistent gaps leave an actionable log and keep the old formal batch', async () => {

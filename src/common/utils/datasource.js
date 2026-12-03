@@ -20,7 +20,10 @@ const biotech = require('./biotech-intel');
 const { buildGlobalQuoteProvenance } = require('./global-signal-provenance');
 // O-2 修复（2026-10-06）：交易日判定唯一权威源（canonical calendar）。纯函数模块，无网络依赖。
 const cnTradingCalendar = require('./cn-trading-calendar.js');
-const { coreProviderSeriesValid } = require('./core-daily-input.js');
+const { CORE_DAILY_WINDOW, SINA_IDENTITY_SOURCE, coreDailyWindow, coreProviderSeriesValid, dailyBarValues, dailySha }
+  = require('./core-daily-input.js');
+const sinaIdentityCodes = new Set(['513310', '159570']);
+const sinaIdentityFailures = new Set(['SINA_WINDOW_MISMATCH', 'SINA_IDENTITY_UNPROVEN', 'SINA_CROSSCHECK_MISMATCH']);
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 
@@ -165,12 +168,20 @@ async function fetchDailyTencent(code, limit = 320, { adjustedOnly = false, conf
   const node = res.data && res.data.data && res.data.data[symbol];
   if (!node) throw new Error(`腾讯日线为空 code=${code}`);
   if (adjustedOnly && !node.qfqday?.length) {
+    // Keep explicitly unadjusted rows only as corroboration for the gated Sina fallback.
     const error = new Error(`腾讯未返回前复权日线 code=${code}`);
     error.code = 'QFQ_UNAVAILABLE';
+    if (Array.isArray(node.day) && sinaIdentityCodes.has(String(code))) {
+      error.tencentReferenceBars = parseTencentDailyRows(node.day);
+    }
     throw error;
   }
   const rows = node.qfqday || node.day || [];
   if (!rows.length) throw new Error(`腾讯日线为空 code=${code}`);
+  return parseTencentDailyRows(rows);
+}
+
+function parseTencentDailyRows(rows) {
   return rows.map((r) => ({
     trade_date: r[0],
     open: num(r[1]),
@@ -189,10 +200,10 @@ async function fetchDailyTencent(code, limit = 320, { adjustedOnly = false, conf
  * @param {number} limit
  * @returns {Promise<Array<object>>}
  */
-async function fetchDailySina(code, limit = 320) {
+async function fetchDailySina(code, limit = 320, config) {
   const symbol = toSymbol(code);
   const url = `https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=${symbol}&scale=240&ma=no&datalen=${limit}`;
-  const res = await http.get(url, { responseType: 'text' });
+  const res = await http.get(url, { ...config, responseType: 'text' });
   let raw = res.data;
   if (typeof raw !== 'string') raw = JSON.stringify(raw);
   const arr = JSON.parse(raw);
@@ -209,19 +220,79 @@ async function fetchDailySina(code, limit = 320) {
   }));
 }
 
+function sinaIdentityError(code) {
+  return Object.assign(new Error(code), { code });
+}
+
+function parseSinaIdentity(text, symbol, mode) {
+  const match = typeof text === 'string' && text.match(/^\s*var\s+([a-z0-9]+)\s*=\s*(\{[^\r\n]*\})\s*(?:;|\/\*|$)/);
+  if (!match || match[1] !== symbol + mode) throw sinaIdentityError('SINA_IDENTITY_UNPROVEN');
+  let payload;
+  try {
+    payload = JSON.parse(match[2]);
+  } catch {
+    throw sinaIdentityError('SINA_IDENTITY_UNPROVEN');
+  }
+  const row = payload?.data?.[0];
+  // For funds the split multiplier is s, not f. Require an explicit unit multiplier and zero cash offset.
+  if (payload?.total !== 1 || !Array.isArray(payload.data) || payload.data.length !== 1
+    || row?.d !== '1900-01-01' || ![row.f, row.s, row.u].every(value => typeof value === 'string')
+    || !/^1(?:\.0+)?$/.test(row.f)
+    || !/^1(?:\.0+)?$/.test(row.s) || !/^0(?:\.0+)?$/.test(row.u)) {
+    throw sinaIdentityError('SINA_IDENTITY_UNPROVEN');
+  }
+  return row;
+}
+
+function extractSinaWindow(bars, dates) {
+  const first = dates[0];
+  const last = dates.at(-1);
+  const selected = bars.filter(row => row.trade_date >= first && row.trade_date <= last)
+    .sort((a, b) => a.trade_date.localeCompare(b.trade_date));
+  if (selected.length !== dates.length || selected.some((row, index) => row.trade_date !== dates[index])) {
+    throw sinaIdentityError('SINA_WINDOW_MISMATCH');
+  }
+  return selected;
+}
+
+async function fetchCoreSinaIdentity(code, dates, tencentBars, timeout) {
+  const reference = extractSinaWindow(tencentBars, dates);
+  if (!coreProviderSeriesValid(reference)) throw sinaIdentityError('SINA_CROSSCHECK_MISMATCH');
+  const symbol = toSymbol(code);
+  const config = { timeout, maxRedirects: 0, maxContentLength: 1024 * 1024,
+    headers: { Referer: 'https://finance.sina.com.cn/' } };
+  const [rawSina, ...factors] = await Promise.all([
+    fetchDailySina(code, dates.length, config),
+    ...['qfq', 'hfq'].map(async mode => {
+      const response = await http.get('https://finance.sina.com.cn/realstock/company/' + symbol + '/' + mode + '.js',
+        { ...config, responseType: 'text' });
+      return parseSinaIdentity(response.data, symbol, mode);
+    })
+  ]);
+  const sina = extractSinaWindow(rawSina, dates);
+  if (sina.some((row, i) => !['open', 'high', 'low', 'close'].every(field => row[field] === reference[i][field])
+    || !Number.isSafeInteger(row.volume) || row.volume <= 0
+    || Math.abs(row.volume / 100 - reference[i].volume) > 1)) {
+    throw sinaIdentityError('SINA_CROSSCHECK_MISMATCH');
+  }
+  const bars = sina.map(row => ({ ...row, source: SINA_IDENTITY_SOURCE, volume: row.volume / 100 }));
+  const proof = dailySha([symbol, dates.at(-1), factors, reference.map(dailyBarValues), bars.map(dailyBarValues)]);
+  return bars.map(row => ({ ...row, source_proof_sha256: proof }));
+}
+
 const dailyNetworkCodes = new Set(['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'EAI_AGAIN', 'ENETUNREACH']);
 const transientDailyHttpCodes = new Set([408, 429, 502, 503, 504]);
 
 function dailyProviderError(error) {
   if (dailyNetworkCodes.has(error.code)) return error.code;
   if (error.message === 'socket hang up') return 'ECONNRESET';
-  if (error.code === 'QFQ_UNAVAILABLE') return error.code;
+  if (error.code === 'QFQ_UNAVAILABLE' || sinaIdentityFailures.has(error.code)) return error.code;
   if (Number.isInteger(error.response?.status)) return 'HTTP_' + error.response.status;
   return 'SOURCE_ERROR';
 }
 
 /**
- * 多源日线，返回首个可用源。Core 只接受前复权的腾讯与东财。
+ * 多源日线，返回首个可用源。Core 优先采用腾讯、东财前复权，新浪仅作经核对的恒等复权备用源。
  * @param {string} code
  * @param {number} limit
  * @returns {Promise<{bars:Array<object>, source:string}>}
@@ -236,6 +307,7 @@ async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDat
   const providerFailures = [];
   let lastErr = null;
   let retryable = false;
+  let tencentReferenceBars;
   for (const s of sources) {
     if (adjustedOnly && s.name === 'sina') continue;
     const remaining = deadline == null ? null : deadline - Date.now();
@@ -260,6 +332,7 @@ async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDat
     } catch (e) {
       lastErr = e;
       if (adjustedOnly) {
+        if (s.name === 'tencent') tencentReferenceBars = e.tencentReferenceBars;
         const reason = dailyProviderError(e);
         providerFailures.push({ source: s.name, reason });
         retryable ||= dailyNetworkCodes.has(reason) || transientDailyHttpCodes.has(e.response?.status);
@@ -267,6 +340,20 @@ async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDat
     }
   }
   if (adjustedOnly) {
+    const remaining = deadline == null ? 5000 : Math.min(5000, deadline - Date.now());
+    if (sinaIdentityCodes.has(String(code)) && tencentReferenceBars?.length >= CORE_DAILY_WINDOW
+      && limit === CORE_DAILY_WINDOW && expectedDate && expectedDate === barThrough && remaining > 0) {
+      try {
+        const dates = coreDailyWindow(expectedDate);
+        if (!dates) throw sinaIdentityError('SINA_WINDOW_MISMATCH');
+        const bars = await fetchCoreSinaIdentity(code, dates, tencentReferenceBars, remaining);
+        return { bars, source: SINA_IDENTITY_SOURCE, skipped_unfinalized: 0, provider_failures: providerFailures };
+      } catch (error) {
+        const reason = dailyProviderError(error);
+        providerFailures.push({ source: SINA_IDENTITY_SOURCE, reason });
+        retryable ||= dailyNetworkCodes.has(reason) || transientDailyHttpCodes.has(error.response?.status);
+      }
+    }
     throw Object.assign(new Error('前复权日线采集未完成'), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE',
       provider_failures: providerFailures, retryableDailyProvider: retryable });
   }

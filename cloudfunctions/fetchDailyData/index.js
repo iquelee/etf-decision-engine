@@ -23,7 +23,7 @@
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
 const datasource = require('./common/utils/datasource');
-const { tagCoreDailySeries, readCoreDailySeries } = require('./common/utils/core-daily-input');
+const { SINA_IDENTITY_SOURCE, tagCoreDailySeries, readCoreDailySeries } = require('./common/utils/core-daily-input');
 const { beijingParts } = require('./common/utils/cn-trading-calendar');
 const { V365_COLLECTIONS } = require('./common/utils/v365-contracts');
 const {
@@ -117,8 +117,8 @@ async function fetchAndPersistDaily(code, opts) {
     await Promise.all(chunk.map((bar) => {
       const doc = Object.assign({ code }, bar);
       if (role === ROLE.PRODUCTION_ETF) { doc.premium_rate = null; doc.iopv = null; }
-      // 当日 bar（过了定稿时点才会走到这里）打上定稿标记，供 isFinalizedDailyBar 识别
-      if (String(bar.trade_date).slice(0, 10) === today) doc.is_final = true;
+      // A qualified Sina window is fetched after the cutoff. Its past rows can replace intraday placeholders too.
+      if (String(bar.trade_date).slice(0, 10) === today || source === SINA_IDENTITY_SOURCE) doc.is_final = true;
       return db.upsert(COLLECTIONS.ETF_DAILY, doc, { code, trade_date: bar.trade_date });
     }));
   }
