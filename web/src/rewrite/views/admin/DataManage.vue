@@ -17,13 +17,33 @@ const { data, phase, error, refresh } = useCoreFetchLog();
     </SectionHeader>
     <PageStateBlock v-if="phase !== 'ready'" :phase="phase" :error="error" loading-text="正在读取抓取日志" @retry="refresh" />
     <template v-else>
+      <div class="mb-4">
+        <h3>日线定稿</h3>
+        <dl class="kv-grid daily-summary">
+          <div class="kv"><dt class="kv-k">当前正式批次</dt><dd class="kv-v">{{ data.daily.publication }}</dd></div>
+          <template v-if="data.daily.latest">
+            <div class="kv"><dt class="kv-k">最近一轮 · {{ data.daily.latest.task }}</dt><dd class="kv-v">
+              {{ data.daily.latest.date }} <ToneBadge :text="data.daily.latest.status" :tone="data.daily.latest.tone" small />
+            </dd></div>
+            <div class="kv"><dt class="kv-k">已定稿</dt><dd class="kv-v">{{ data.daily.latest.count }}</dd></div>
+            <div class="kv"><dt class="kv-k">缺失标的</dt><dd class="kv-v">{{ data.daily.latest.missingCodes }}</dd></div>
+            <div class="kv"><dt class="kv-k">完成时间（北京时间）</dt><dd class="kv-v">{{ data.daily.latest.time }}</dd></div>
+          </template>
+        </dl>
+        <p v-if="!data.daily.latest" class="state-sub">{{ data.daily.absentText }}</p>
+        <ul v-else-if="data.daily.latest.failures.length">
+          <li v-for="failure in data.daily.latest.failures" :key="failure">{{ failure }}</li>
+        </ul>
+      </div>
       <div v-if="data.providers.length || data.controls.length" class="mb-4">
         <h3>情报采集与抽取</h3>
         <ul>
           <li v-for="task in data.controls" :key="task.title">{{ task.title }} · {{ task.status }}</li>
           <li v-for="source in data.providers" :key="source.title">
             {{ source.title }} <ToneBadge :text="source.status" :tone="source.tone" small />
-            <span v-if="source.lastSuccess"> · 最近成功 {{ source.lastSuccess }}</span>
+            <span v-if="source.lastComplete"> · 最近完整成功（北京时间） {{ source.lastComplete }}</span>
+            <span v-if="source.lastPartial"> · 最近部分成功（北京时间） {{ source.lastPartial }}</span>
+            <span v-if="source.affectedCodes"> · 本轮受影响标的 {{ source.affectedCodes }}</span>
             <span v-if="source.issue"> · {{ source.issue }}</span>
           </li>
         </ul>
@@ -44,3 +64,7 @@ const { data, phase, error, refresh } = useCoreFetchLog();
     </template>
   </section>
 </template>
+
+<style scoped>
+.daily-summary dd { margin: 0; }
+</style>

@@ -996,18 +996,58 @@ async function triggerFetch(payload) {
 }
 
 const coreNewsProviders = ['eastmoney_search', 'clinicaltrials', 'openfda'];
+const latestFetch = { orderBy: [{ field: 'fetch_time', direction: 'desc' }], limit: 1 };
+
+function fetchTimestamp(value) {
+  const date = new Date(value?.$date ?? value ?? NaN);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+async function getCoreDailyFetchHealth() {
+  const [round, authoritative] = await Promise.all([
+    Promise.all(['PUBLISHED', 'BLOCKED'].map(publication_status =>
+      db.query(COLLECTIONS.FETCH_LOG, { source: 'daily', publication_status }, latestFetch)
+    )).then(results => ({
+      latest: results.flat().sort((a, b) => (fetchTimestamp(b.fetch_time) || '').localeCompare(fetchTimestamp(a.fetch_time) || ''))[0],
+      status: 'OK'
+    })).catch(() => ({ status: 'UNAVAILABLE' })),
+    readCorePublication()
+  ]);
+  const latest = round.latest;
+  return {
+    read_status: round.status,
+    publication: authoritative?.publication ?? null,
+    latest: latest ? {
+      trade_date: latest.trade_date,
+      fetch_time: fetchTimestamp(latest.fetch_time),
+      task_name: latest.task_name,
+      ready_count: latest.ready_count,
+      expected_count: latest.expected_count,
+      publication_status: latest.publication_status,
+      missing_codes: latest.missing_codes,
+      provider_failures: latest.provider_failures
+    } : null
+  };
+}
 
 async function getCoreIntelHealth() {
-  const recent = { orderBy: [{ field: 'fetch_time', direction: 'desc' }], limit: 1 };
   const providers = await Promise.all(coreNewsProviders.map(async (name) => {
+    const source = 'provider:' + name;
     const [latest, complete, partial] = await Promise.all([
-      db.query(COLLECTIONS.FETCH_LOG, { source: 'provider:' + name }, recent),
-      db.query(COLLECTIONS.FETCH_LOG, { source: 'provider:' + name, status: 'success' }, recent),
-      db.query(COLLECTIONS.FETCH_LOG, { source: 'provider-success:' + name }, recent)
+      db.query(COLLECTIONS.FETCH_LOG, { source }, latestFetch),
+      db.query(COLLECTIONS.FETCH_LOG, { source, status: 'success' }, latestFetch),
+      db.query(COLLECTIONS.FETCH_LOG, { source, status: 'partial' }, latestFetch)
     ]);
-    const mostRecent = [...complete, ...partial].sort((a, b) => new Date(b.fetch_time) - new Date(a.fetch_time))[0];
-    return { name, status: latest[0]?.status || null, observed_at: latest[0]?.fetch_time || null,
-      last_success_at: mostRecent?.fetch_time || null, issue: latest[0]?.error || null };
+    const lastComplete = fetchTimestamp(complete[0]?.fetch_time);
+    const lastPartial = fetchTimestamp(partial[0]?.fetch_time);
+    return {
+      name, status: latest[0]?.status ?? null, observed_at: fetchTimestamp(latest[0]?.fetch_time),
+      last_success_at: [lastComplete, lastPartial].filter(Boolean).sort().at(-1) ?? null,
+      last_complete_at: lastComplete,
+      last_partial_at: lastPartial,
+      issue: latest[0]?.error || null,
+      affected_codes: latest[0]?.provider_coverage?.affected_codes ?? null
+    };
   }));
   const controls = await Promise.all(['fetchFundamentalNews', 'extractFundamental'].map(async (name) => {
     const scope = 'production/' + name;
@@ -1038,8 +1078,11 @@ async function getFetchLog(from, to) {
     if (to && t > to) return false;
     return true;
   });
-  const health = await getCoreIntelHealth().catch(() => null);
-  return { list: filtered, core_intel_health: health };
+  const [intelHealth, dailyHealth] = await Promise.all([
+    getCoreIntelHealth().catch(() => null),
+    getCoreDailyFetchHealth()
+  ]);
+  return { list: filtered, core_intel_health: intelHealth, core_daily_fetch_health: dailyHealth };
 }
 
 /* ---------- Gen-1 健康受控恢复（C-2：DEGRADED → OK） ---------- */

@@ -110,3 +110,48 @@ test('发布提示要求重算批次与读回的正式指针匹配', async () =>
   assert.match(adminDecisionStatus({ result: { ok: true, v365: { authoritative_publish_status: 'NOT_PROMOTED' } } }, publication), /尚未发布/);
   assert.match(adminDecisionStatus({ result: { ok: false, blocked_reason: 'fixture' } }, publication), /门禁拦截/);
 });
+
+test('抓取页完整保留正式批次、最新失败轮次和不同的供应商成功时间', async () => {
+  const { h, calls, request } = fixture();
+  const { adaptCoreFetchHealth } = await import('../web/src/rewrite/adapters/adminRuntime.js');
+  h.setRows('active_run_pointer', [{ scope: 'production', run_id: runId, revision, expected_trade_date: h.date }]);
+  h.setRows('run_manifest', [{ run_id: runId, status: 'COMPLETE' }]);
+  h.setRows('run_candidate_portfolio', [{ run_id: runId, candidate_key: 'portfolio' }]);
+  h.setRows('run_candidate_decision', h.rows('etf_basic').map(({ code }) => ({ run_id: runId, code })));
+  const failure = { code: '513310', source: 'tencent', reason: 'QFQ_UNAVAILABLE' };
+  h.setRows('fetch_log', [
+    { source: 'daily', publication_status: 'PUBLISHED', trade_date: h.date, fetch_time: '2026-12-01T14:00:00Z' },
+    { source: 'daily', publication_status: 'BLOCKED', task_name: 'dailyFetch-retry',
+      trade_date: '2026-12-02', fetch_time: '2026-12-02T14:40:00Z', ready_count: 3, expected_count: 5,
+      missing_codes: ['513310', '159570'], provider_failures: [failure, failure] },
+    { source: 'daily', task_name: 'daily', fetch_time: '2026-12-03T06:30:00Z' },
+    { source: 'provider:clinicaltrials', status: 'success', fetch_time: '2026-12-03T00:32:30Z' },
+    { source: 'provider:clinicaltrials', status: 'partial', fetch_time: '2026-12-03T05:02:31Z',
+      error: 'CONNECT_TIMEOUT', provider_coverage: { affected_codes: ['159570'] } },
+    { source: 'provider-success:clinicaltrials', status: 'success', fetch_time: '2026-12-03T05:02:31Z' }
+  ]);
+  const response = await request('fetchlog');
+  assert.equal(response.code, 0);
+  const health = adaptCoreFetchHealth(response.data);
+  assert.equal(health.daily.publication, h.date + ' · r51');
+  assert.equal(health.daily.latest.task, '定时补采');
+  assert.equal(health.daily.latest.time, '2026-12-02 22:40');
+  assert.equal(health.daily.latest.count, '3 / 5 只');
+  assert.equal(health.daily.latest.missingCodes, '513310、159570');
+  assert.equal(health.daily.latest.status, '本轮未发布');
+  assert.deepEqual(health.daily.latest.failures, ['513310 · 腾讯 · 未返回前复权日线']);
+  const trial = health.providers.find(row => row.title === 'ClinicalTrials.gov');
+  assert.equal(trial.lastComplete, '2026-12-03 08:32');
+  assert.equal(trial.lastPartial, '2026-12-03 13:02');
+  assert.equal(trial.affectedCodes, '159570');
+  assert.equal(trial.issue, '连接超时');
+  assert.deepEqual(calls, []);
+  assert.equal(h.writes.length, 0);
+  assert.equal((await h.run({ httpMethod: 'GET', path: '/api/admin/fetchlog' })).code, 401);
+
+  const old = adaptCoreFetchHealth({
+    core_intel_health: { providers: [{ name: 'clinicaltrials', status: 'partial', last_success_at: '2026-12-03T05:02:31Z' }] }
+  });
+  assert.equal(old.providers[0].lastComplete, null);
+  assert.equal(old.daily.latest, null);
+});

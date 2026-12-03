@@ -12,6 +12,7 @@
  */
 import { provided, missing, readField, readBlock, provenance } from '../domain/provenance.js';
 import { FIELD_STATE, MISSING_REASON, AUTHORITY } from '../domain/enums.js';
+import { formatBeijingTime } from '../domain/daily-publication.js';
 
 const P = (src, f) => provenance({ source: 'api:' + src + (f ? '.' + f : ''), authority: AUTHORITY.OPERATOR });
 
@@ -139,6 +140,70 @@ export function fetchStatusLabel(s) {
 
 export function fetchStatusTone(s) {
   return FETCH_STATUS.TONES[s] || 'muted';
+}
+
+const fetchProviderLabels = {
+  tencent: '腾讯', eastmoney: '东财', 'sina-identity-qfq': '新浪',
+  eastmoney_search: '东财搜索', clinicaltrials: 'ClinicalTrials.gov', openfda: 'openFDA'
+};
+const fetchFailureLabels = {
+  QFQ_UNAVAILABLE: '未返回前复权日线', INELIGIBLE_SERIES: '日线校验未通过',
+  TOO_FEW_BARS: '日线数量不足', SOURCE_ERROR: '数据源响应异常',
+  ECONNRESET: '连接中断', ECONNABORTED: '连接超时', ETIMEDOUT: '连接超时', CONNECT_TIMEOUT: '连接超时',
+  REQUEST_TIMEOUT: '请求超时',
+  SINA_WINDOW_MISMATCH: '交易日窗口不完整', SINA_IDENTITY_UNPROVEN: '复权因子校验未通过',
+  SINA_CROSSCHECK_MISMATCH: '行情交叉核对未通过', BUDGET_SKIP: '本轮运行时间不足'
+};
+
+function fetchIssue(reason) {
+  return fetchFailureLabels[reason] || (/^HTTP_\d{3}$/.test(reason) ? reason.replace('_', ' ') : reason);
+}
+
+export function adaptCoreFetchHealth(data) {
+  const daily = data?.core_daily_fetch_health;
+  const latest = daily?.latest;
+  const published = daily?.publication;
+  const intel = data?.core_intel_health;
+  const names = { fetchFundamentalNews: '情报采集', extractFundamental: '情报抽取' };
+  const controls = { READY: '空闲', OCCUPIED: '已占用，等待任务结束', DRAINING: '正在排空',
+    RECONCILIATION_REQUIRED: '已挂起，需核对执行结果', UNAVAILABLE: '状态待核实' };
+  const failures = new Set();
+  for (const item of Array.isArray(latest?.provider_failures) ? latest.provider_failures : []) {
+    if (item?.code && item.source && item.reason) {
+      failures.add(`${item.code} · ${fetchProviderLabels[item.source] || item.source} · ${fetchIssue(item.reason)}`);
+    }
+  }
+  const missingCodes = Array.isArray(latest?.missing_codes) ? latest.missing_codes.join('、') || '无' : '未记录';
+  return {
+    daily: {
+      publication: published?.trade_date && Number.isSafeInteger(published.revision)
+        ? `${published.trade_date} · r${published.revision}` : '暂无法确认',
+      absentText: daily?.read_status === 'OK' ? '暂无定时采集记录。' : '暂无法读取定时采集状态。',
+      latest: latest ? {
+        date: latest.trade_date || '交易日未记录',
+        time: formatBeijingTime(latest.fetch_time) || '完成时间未记录',
+        task: latest.task_name === 'dailyFetch-retry' ? '定时补采' : '定时采集',
+        count: Number.isSafeInteger(latest.ready_count) && Number.isSafeInteger(latest.expected_count)
+          ? `${latest.ready_count} / ${latest.expected_count} 只` : '未记录',
+        missingCodes,
+        status: latest.publication_status === 'PUBLISHED' ? '本轮已发布' : '本轮未发布',
+        tone: latest.publication_status === 'PUBLISHED' ? 'good' : 'warn',
+        failures: [...failures]
+      } : null
+    },
+    providers: (Array.isArray(intel?.providers) ? intel.providers : []).filter(row => row?.name).map((row) => ({
+      title: fetchProviderLabels[row.name] || row.name,
+      status: row.status ? fetchStatusLabel(row.status) : '暂无采集记录',
+      tone: fetchStatusTone(row.status),
+      lastComplete: formatBeijingTime(row.last_complete_at),
+      lastPartial: formatBeijingTime(row.last_partial_at),
+      affectedCodes: Array.isArray(row.affected_codes) ? row.affected_codes.join('、') : '',
+      issue: typeof row.issue === 'string' && row.issue ? row.issue.split(', ').map(fetchIssue).join('、') : ''
+    })),
+    controls: (Array.isArray(intel?.controls) ? intel.controls : []).filter(row => row?.name).map((row) => ({
+      title: names[row.name] || row.name, status: controls[row.status] || '状态待核实'
+    }))
+  };
 }
 
 /* ======================= 参数 ======================= */

@@ -2,11 +2,11 @@ import { api, admin } from '../api.js';
 import { adaptFundamentals, adaptIntel } from '../adapters/fundamentals.js';
 import { adaptReview } from '../adapters/review.js';
 import { adaptProduction } from '../adapters/production.js';
-import { adaptFetchLog, fetchStatusLabel, fetchStatusTone } from '../adapters/adminRuntime.js';
+import { adaptCoreFetchHealth, adaptFetchLog, fetchStatusLabel, fetchStatusTone } from '../adapters/adminRuntime.js';
 import { useCoreReadPage } from './useCoreReadPage.js';
 import { rawText, dateText, dateTimeText, pctText, scoreText, withMissingText } from '../domain/display.js';
 import { actionLabel } from '../domain/labels.js';
-import { hasValue, provided } from '../domain/provenance.js';
+import { hasValue } from '../domain/provenance.js';
 import { coreFetchLogRows } from '../../utils/core-fetch-log.js';
 
 export function useCoreIntel() {
@@ -94,23 +94,6 @@ export function useCoreFetchLog() {
       count: row.itemCount.value ?? '未记录',
       error: hasValue(row.error) && typeof row.error.value === 'string' ? row.error.value : ''
     }));
-    const health = raw?.core_intel_health;
-    const names = { eastmoney_search: '东财搜索', clinicaltrials: 'ClinicalTrials.gov', openfda: 'openFDA',
-      fetchFundamentalNews: '情报采集', extractFundamental: '情报抽取' };
-    const controls = { READY: '空闲', OCCUPIED: '已占用，等待任务结束', DRAINING: '正在排空',
-      RECONCILIATION_REQUIRED: '已挂起，需核对执行结果', UNAVAILABLE: '状态待核实' };
-    return {
-      rows,
-      providers: (health?.providers || []).map((row) => ({
-        title: names[row.name] || row.name,
-        status: row.status ? fetchStatusLabel(row.status) : '待采集证据',
-        tone: fetchStatusTone(row.status),
-        lastSuccess: row.last_success_at ? dateTimeText(provided(row.last_success_at)).text : '',
-        issue: row.issue
-      })),
-      controls: (health?.controls || []).map((row) => ({
-        title: names[row.name] || row.name, status: controls[row.status] || '状态待核实'
-      }))
-    };
+    return { rows, ...adaptCoreFetchHealth(raw) };
   });
 }

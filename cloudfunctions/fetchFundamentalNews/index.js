@@ -30,11 +30,11 @@ const STALE_RUNNING_MS = 8 * 60 * 1000;
 const RESERVE_MS = 20000;
 
 /** 记录抓取日志（失败不阻断） */
-async function logFetch(source, status, itemCount, error, taskName, durationMs) {
+async function logFetch(source, status, itemCount, error, taskName, durationMs, details = {}) {
   try {
     await db.getCollection(COLLECTIONS.FETCH_LOG).add({
       source, fetch_time: new Date(), status, item_count: itemCount || 0,
-      error: error || '', task_name: taskName || 'fetchFundamentalNews', duration_ms: durationMs || 0
+      error: error || '', task_name: taskName || 'fetchFundamentalNews', duration_ms: durationMs || 0, ...details
     });
   } catch (e) { /* ignore */ }
 }
@@ -466,7 +466,10 @@ exports.main = async (event = {}, context = {}) => {
             try {
               const intel = await fetchBiotechHoldingNews(h, startDate, endDate,
                 () => hasBudget(context, startedAt, 20500),
-                (source, reason) => errors.push(`${etf.code}/biotech/${h.stock_code}/${source}: ${reason}`), biotechCoverage);
+                (source, reason) => {
+                  (biotechCoverage[source].affectedCodes ??= new Set()).add(etf.code);
+                  errors.push(`${etf.code}/biotech/${h.stock_code}/${source}: ${reason}`);
+                }, biotechCoverage);
               for (const a of intel) {
                 total += 1;
                 const j = judgeDirection(a.title);
@@ -699,7 +702,8 @@ exports.main = async (event = {}, context = {}) => {
       const status = result.failed || result.skipped
         ? result.success ? 'partial' : result.failed ? 'fail' : 'skipped'
         : 'success';
-      await logFetch('provider:' + source, status, result.items, result.reasons.join(', '), taskName, Date.now() - startedAt);
+      await logFetch('provider:' + source, status, result.items, result.reasons.join(', '), taskName, Date.now() - startedAt,
+        { provider_coverage: { affected_codes: Array.from(result.affectedCodes ?? []).sort() } });
       if (status === 'partial') {
         // A responding supplier is useful even when only some requests succeed.
         await logFetch('provider-success:' + source, 'success', result.items, '', taskName, Date.now() - startedAt);
