@@ -484,7 +484,8 @@ function adaptCard(c, P0) {
        * ⚠️ `wait_reason` 线上实测为 `null`，语义是「**无等待原因**」（并非字段缺失）。
        *    ⇒ 展示层空串；⛔ 不显示为「字段缺失」以免误导。
        */
-      waitReasonText: hasValue(waitF) ? String(waitF.value) : '',
+      waitReasonText: current.reason ? '' : (typeof c.decision_reason?.text === 'string'
+        ? c.decision_reason.text : (hasValue(waitF) ? String(waitF.value) : '')),
       /** 决策链（首页最多展开 CHAIN_COLLAPSE_AFTER 步） */
       chain: adaptChainDisplay(c.explain_chain, P0),
       /** Gen-1（卡片级，契约下发时才有） */

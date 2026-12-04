@@ -9,7 +9,7 @@
 
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
-const { COLLECTIONS, W_STATE_LABELS, D_STATE_LABELS, H_STATE_LABELS, V_STATE_LABELS, F_STATE_LABELS, C_STATE_LABELS, ACTION_LABELS, RISK_FLAG_LABELS, SECTORS, ETF_NAMES, ENGINE_VERSION } = require('./common/constants');
+const { COLLECTIONS, W_STATE_LABELS, D_STATE_LABELS, H_STATE_LABELS, V_STATE_LABELS, F_STATE_LABELS, C_STATE_LABELS, ACTION_LABELS, RISK_FLAG_LABELS, SECTORS, ETF_NAMES, ENGINE_VERSION, MARKET_REGIME_LABELS } = require('./common/constants');
 const { readAccountLedger, readAccountSnapshots, readAccountOverview } = require('./common/utils/portfolio-account');
 const { inspectAccountPosition, bookFromRegisteredPositions } = require('./common/account-position');
 const { getAdminToken, verifyAdminToken } = require('./common/utils/admin-auth');
@@ -263,29 +263,25 @@ function withChineseActionLabel(decision) {
  * @param {object} decision decision_result 文档
  * @returns {string|null} 如「周线趋势未过；横盘结构未过」或 null（非等待状态）
  */
-function buildWaitReason(decision) {
-  if (!decision) return null;
-  const ae = decision.add_eligibility;
-  const action = decision.final_action;
-  if (!ae || !action) return null;
-  // 仅对"等待/持有/暂停"类动作展示卡点；减仓/清仓本身是动作不是等待
-  if (['BUILD', 'ADD', 'HOLD', 'WAIT'].indexOf(action) < 0) return null;
-  const labels = {
-    trend: '周线趋势未过',
-    structure: '横盘结构未过',
-    volume: '量能未缩',
-    fund: '基本面转弱',
-    chase: '位置偏高',
-    limit: '已达上限',
-    sector: '赛道超配',
-    risk: '风险暂停',
-    cooldown: '冷静期内',
-    regime: '市场环境防守'
+function formalMarketOverview(portfolio) {
+  if (!portfolio) return null;
+  const market = portfolio.decision_market_regime;
+  return {
+    snapshot_date: portfolio.snapshot_date ?? null,
+    market_regime: Object.hasOwn(MARKET_REGIME_LABELS, market) ? market : null,
+    snapshot_market_regime: portfolio.market_regime ?? null
   };
-  const blocked = Object.keys(labels).filter((k) => ae[k] === 'pause' || ae[k] === 'forbid');
-  if (!blocked.length) return null;
-  // 主因 + 次因（最多 2 个）
-  return blocked.slice(0, 2).map((k) => labels[k]).join('；');
+}
+
+function publishedDecisionReason(decision) {
+  const reason = decision?.decision_reason;
+  if (typeof reason?.text !== 'string' || typeof reason.code !== 'string') return null;
+  const format = value => Number(value.toFixed(2));
+  if (reason.code === 'ADD_GAP_BELOW_THRESHOLD'
+      && Number.isFinite(reason.gap_pp) && Number.isFinite(reason.threshold_pp)) {
+    return { ...reason, text: `目标差距 ${format(reason.gap_pp)} 个百分点，常规加仓门槛 ${format(reason.threshold_pp)} 个百分点` };
+  }
+  return reason;
 }
 
 /** 三问 + 账户总览 + 5 ETF 状态卡 */
@@ -363,8 +359,8 @@ async function getDashboard() {
     const stage = decision && decision.stage_summary
       ? decision.stage_summary
       : (decision ? `${decision.w_state}·${decision.d_state}·${decision.h_state}` : null);
-    // P2 可解释性：等待/暂停的主卡点（从 add_eligibility 分项提取，替代单一 stage 文案）
-    const waitReason = buildWaitReason(decision);
+    const reason = publishedDecisionReason(decision);
+    const execution = currentExecution(decision, accountPosition, actualPos?.shares, actualPos?.split_revision);
     const cardMl = slimCardMlShadow(
       buildEtfMlShadow(paramBag, decision, mlSignalMap[etf.code])
     );
@@ -385,10 +381,11 @@ async function getDashboard() {
       name: etf.name,
       sector: etf.sector,
       production: uiVm.production,
-      current_execution: currentExecution(decision, accountPosition, actualPos?.shares, actualPos?.split_revision),
+      current_execution: execution,
       gen1: uiVm.gen1,
       stage,
-      wait_reason: waitReason,
+      decision_reason: reason,
+      wait_reason: !execution && ['WAIT', 'HOLD'].includes(decision?.final_action) ? reason?.text ?? null : null,
       action: decision ? decision.final_action : null,
       action_label: decision
         ? resolveActionLabel(decision.final_action, decision.action_label)
@@ -438,9 +435,8 @@ async function getDashboard() {
   // 三问：市场状态 / 最值得关注 / 最需防守
   // 动作码统一：decision.final_action 为英文 code（ADD/BUILD/HOLD/TACTICAL_REDUCE/STRATEGIC_REDUCE/EXIT/WAIT），展示走 action_label
   const offensiveActions = ['ADD', 'BUILD'];
-  const hasDefense = cards.some((c) => SELL_ACTIONS.has(c.action)) ||
-    cards.some((c) => c.risk_override);
-  const marketStatus = hasDefense ? '防守' : '进攻';
+  const formalMarket = formalMarketOverview(portSnapshot);
+  const marketStatus = MARKET_REGIME_LABELS[formalMarket?.market_regime] ?? null;
 
   let mostWorth = null;
   let bestScore = -1;
@@ -488,7 +484,7 @@ async function getDashboard() {
       tech_position: book.tech_position,
       gold_position: book.gold_position,
       cash_ratio: book.cash_ratio,
-      ...(portSnapshot && { snapshot_date: portSnapshot.snapshot_date, market_regime: portSnapshot.market_regime }),
+      ...formalMarket,
       etf_total: book.etf_total,
       innovation_position: book.drug_position,
       overall_risk: overallRisk
@@ -546,6 +542,7 @@ async function getEtfList() {
       target_max: pos ? (pos.target_max != null ? pos.target_max : (pos.max_position || 0)) : null,
       final_target: decision ? decision.final_target : null,
       suggested_position: decision ? decision.suggested_position : null,
+      decision_reason: publishedDecisionReason(decision),
       current_execution: currentExecution(decision, accountPosition, pos?.shares, pos?.split_revision),
       data_time: decision ? decision.decision_date : null
     });
@@ -637,7 +634,7 @@ async function getEtfDetail(code) {
     basic: etf,
     snapshot,
     // 冷静期实时化：决策快照里的 cooldown_days 是生成时的历史值，展示用「北京今天」重算的当前剩余
-    decision: liveDecision,
+    decision: liveDecision ? { ...liveDecision, decision_reason: publishedDecisionReason(liveDecision) } : null,
     current_execution: currentExecution(liveDecision, accountPosition, pos?.shares, pos?.split_revision),
     ml_shadow,
     // PR-UI-01 review-fix：legacy 块显式声明 deprecated（权限/阶段判定只看上面三块）
@@ -752,7 +749,7 @@ async function getPortfolio() {
       tech_sector_max: techSectorMax,
       strategic_cash: snapshot?.strategic_cash ?? null,
       deployable_cash: snapshot?.deployable_cash ?? null,
-      market_regime: snapshot?.market_regime ?? null
+      market_regime: formalMarketOverview(snapshot)?.market_regime ?? null
     },
     rows,
     tech_sector_max: techSectorMax,
@@ -1175,7 +1172,7 @@ async function getPublicDashboard() {
   const dataset = await resolveAuthoritative(etfs.map(etf => etf.code));
   return {
     account_access: 'LOGIN_REQUIRED',
-    overview: dataset.available ? project(dataset.portfolio, ['market_regime', 'snapshot_date']) : null,
+    overview: dataset.available ? formalMarketOverview(dataset.portfolio) : null,
     cards: etfs.map(etf => project(etf, publicBasicFields)),
     calendar_health: calendarHealth(),
     authority: activeRead.buildAuthoritativeProvenance(dataset),

@@ -141,6 +141,7 @@ export function adaptDecision(decision) {
     targetDelta: readField(decision, 'target_delta', prov('target_delta')),
 
     /* ---- 加仓资格（★ 10 项，含旧前端遗漏的 cooldown / regime）---- */
+    decisionReason: readField(decision.decision_reason, 'text', prov('decision_reason.text')),
     addEligibility: adaptEligibility(decision),
     cooldownDays: readField(decision, 'cooldown_days', prov('cooldown_days')),
     nextAddCondition: readField(decision, 'next_add_condition', prov('next_add_condition')),

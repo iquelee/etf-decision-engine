@@ -12,7 +12,7 @@ const etf = { code: '513310', name: 'ETF', sector: 'storage' };
 const flat = { code: etf.code, shares: 0, current_position: 0 };
 const wait = { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' };
 
-function fixture(position, finalAction, available = true, execution = {}) {
+function fixture(position, finalAction, available = true, execution = {}, portfolio = null) {
   const decision = { code: etf.code, final_action: finalAction, final_target: 0,
     suggested_position: 8.3, position_gap: -4, ...execution };
   const db = {
@@ -46,7 +46,7 @@ function fixture(position, finalAction, available = true, execution = {}) {
     },
     './common/utils/v365-publish-store': { createCloudbaseStore: () => ({}) },
     './common/utils/v365-active-read': {
-      readAuthoritativeDataset: async () => ({ available, decision_map: { [etf.code]: decision } }),
+      readAuthoritativeDataset: async () => ({ available, portfolio, decision_map: { [etf.code]: decision } }),
       readActiveDecision: async () => ({ available, decision }),
       buildAuthoritativeProvenance: () => ({}),
       buildMutableStateProvenance: () => ({})
@@ -189,4 +189,20 @@ test('组合接口和标的接口对已空仓、缺份额和分仓异常使用�
   const [, , , , heldBook] = await fixture({ ...stale, shares: 1400, current_position: 1.9 }, 'WAIT')();
   assert.deepEqual([heldBook.rows[0].current_position, heldBook.rows[0].core_position, heldBook.rows[0].trade_position,
     heldBook.rows[0].split_status], [1.9, null, null, 'UNCONFIRMED']);
+});
+
+
+test('已发布的正式市场环境和动作原因在各读接口统一', async () => {
+  const prior = { market_regime: 'defensive', decision_market_regime: 'crisis', snapshot_date: '2026-12-04' };
+  const reason = { code: 'ADD_GAP_BELOW_THRESHOLD', text: '内部描述', gap_pp: 1.5, threshold_pp: 3 };
+  const [card, list, detail, headline, portfolio, overview] = await fixture(flat, 'WAIT', true,
+    { suggested_position: 0, position_gap: 0, decision_reason: reason }, prior)();
+  assert.equal(overview.market_regime, 'crisis');
+  assert.equal(overview.snapshot_market_regime, 'defensive');
+  assert.equal(headline.market_status, constants.MARKET_REGIME_LABELS.crisis);
+  assert.equal(portfolio.summary.market_regime, 'crisis');
+  const expected = '目标差距 1.5 个百分点，常规加仓门槛 3 个百分点';
+  assert.equal(card.wait_reason, expected);
+  assert.equal(list.decision_reason.text, expected);
+  assert.equal(detail.decision.decision_reason.text, expected);
 });

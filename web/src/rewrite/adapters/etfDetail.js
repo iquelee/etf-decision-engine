@@ -357,6 +357,7 @@ function adaptDecisionView(d, currentExecution) {
     gap: d.positionGap,
     gapText: executionPositionText(current.gap, current, true),
     execution: current.summary,
+    decisionReasonText: !current.reason && hasValue(d.decisionReason) ? String(d.decisionReason.value) : '',
     /** 来源标注（⛔ 组件不得硬编码这句话） */
     gapNote: current.reason === 'ALREADY_FLAT' ? '按登记持仓确认' : current.reason ? current.summary.text : GAP_SOURCE_NOTE,
     suggestedPosition: d.suggestedPosition,

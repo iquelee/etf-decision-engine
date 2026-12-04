@@ -11,6 +11,7 @@ function buildReleaseIdentity({runtime,manifest,history,decision,apiSource} = {}
   const commit=m.source_commit || h.source_commit || null;
   return {
     strategy_version:strategy,
+    ...(m.strategy_revision ? { strategy_revision: m.strategy_revision } : {}),
     release_version:release,
     release_version_source:h.engine_version ? 'run_history.engine_version' : (m.engine_version ? 'run_manifest.engine_version' : 'NOT_PROVIDED'),
     source_commit:typeof commit === 'string' && /^[a-f0-9]{40}$/.test(commit) ? commit : null,

@@ -100,6 +100,7 @@ defineProps({
           </div>
           <div class="pd-hero-note">策略批次交易日 {{ decision.dateText.text }}</div>
           <ToneBadge :text="decision.execution.text" :tone="decision.execution.state === 'adjust' ? 'accent' : 'muted'" small />
+          <div v-if="decision.decisionReasonText" class="pd-hero-note">{{ decision.decisionReasonText }}</div>
         </div>
 
         <div class="pd-hero-cell">
@@ -121,17 +122,6 @@ defineProps({
         </div>
 
         <div class="pd-hero-cell">
-          <div class="pd-hero-label">本批策略目标</div>
-          <div class="pd-hero-num" :class="{ 'is-missing': decision.finalTargetText.missing }">
-            <Fact :fact="FACT.FINAL_TARGET">{{ decision.finalTargetText.text }}</Fact>
-          </div>
-          <div class="pd-hero-note">
-            目标区间 {{ decision.targetBand.rangeText }}
-            <Fact :fact="FACT.TARGET_BAND" role="ref" :ref-to="OWNER.POSITION_RISK" />
-          </div>
-        </div>
-
-        <div class="pd-hero-cell">
           <div class="pd-hero-label">风险事件等级</div>
           <div class="pd-hero-value">
             <Fact :fact="FACT.RISK_FLAG">
@@ -142,7 +132,17 @@ defineProps({
       </div>
 
       <details class="fold mt-3">
-        <summary>查看评分与决策依据</summary>
+        <summary>查看策略目标与决策依据</summary>
+        <div class="pd-hero-cell">
+          <div class="pd-hero-label">本批策略目标</div>
+          <div class="pd-hero-num" :class="{ 'is-missing': decision.finalTargetText.missing }">
+            <Fact :fact="FACT.FINAL_TARGET">{{ decision.finalTargetText.text }}</Fact>
+          </div>
+          <div class="pd-hero-note">
+            目标区间 {{ decision.targetBand.rangeText }}
+            <Fact :fact="FACT.TARGET_BAND" role="ref" :ref-to="OWNER.POSITION_RISK" />
+          </div>
+        </div>
         <p v-if="decision.publishedActionText" class="state-sub mt-2">本批策略动作 · {{ decision.publishedActionText }}</p>
         <hr class="divider" />
 
