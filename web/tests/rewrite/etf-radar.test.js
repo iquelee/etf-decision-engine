@@ -80,7 +80,7 @@ t.ok('★ 禁止：⛔ 不得因 position_gap > 0 推导「建议加仓」', () 
   data.decision.position_gap = 12.5;
   const vm = vmOf(data);
   assert.equal(val(vm.opportunity.gap), 12.5, '缺口原样透传（服务端值）');
-  assert.equal(vm.opportunity.gapText.text, '+12.5%');
+  assert.equal(vm.opportunity.gapText.text, '+12.5 个百分点');
   // ⛔ 除「不推导」说明句外，⛔ 不得出现任何"建议/应该加仓"式措辞
   assert.ok(vm.opportunity.noDeriveNote.includes('不会因为'), '必须显式声明不推导');
   const stripped = JSON.stringify({ ...vm.opportunity, noDeriveNote: '', sectionNote: '' });

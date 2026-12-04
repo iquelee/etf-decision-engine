@@ -34,7 +34,7 @@ defineProps({
   <section class="section prio-risk">
     <SectionHeader
       eyebrow="防守雷达"
-      title="防守状态与风险"
+      title="本批防守评估"
     >
       <template v-if="defense.available" #actions>
         <ToneBadge
@@ -62,7 +62,7 @@ defineProps({
               <span class="def-level" :class="'text-tone-' + defense.levelTone">{{ defense.levelLabel }}</span>
             </Fact>
           </div>
-          <div class="def-hero-note">原因：{{ defense.reasonText }}</div>
+          <div class="def-hero-note">主要原因 · {{ defense.reasonText }}</div>
         </div>
 
         <div class="def-hero-cell">
@@ -70,7 +70,7 @@ defineProps({
           <div class="def-hero-num" :class="{ 'is-missing': defense.scoreText.missing }">
             {{ defense.scoreText.text }}
           </div>
-          <div class="def-hero-note">{{ defense.scoreNote }}</div>
+          <div class="def-hero-note">满分 100</div>
         </div>
 
         <div class="def-hero-cell">
@@ -78,7 +78,7 @@ defineProps({
           <div class="def-hero-num" :class="{ 'is-missing': defense.factorText.missing }">
             {{ defense.factorText.text }}
           </div>
-          <div class="def-hero-note">{{ defense.factorNote }}</div>
+          <div class="def-hero-note">用于修正策略目标</div>
         </div>
       </div>
 
@@ -90,7 +90,7 @@ defineProps({
       <div class="kv-grid">
         <!-- 风险旗标 = 引用位（主位在「正式决策」，⛔ 本区不形成第二个风险结论） -->
         <div class="kv">
-          <span class="kv-k">风险旗标</span>
+          <span class="kv-k">风险事件等级</span>
           <span class="kv-v">
             <Fact :fact="FACT.RISK_FLAG" role="ref" :ref-to="OWNER.PRIMARY_DECISION">
               <ToneBadge :text="defense.riskLabel" :tone="defense.riskTone" dot />
@@ -98,11 +98,11 @@ defineProps({
           </span>
         </div>
         <div class="kv">
-          <span class="kv-k">人工覆盖</span>
+          <span class="kv-k">人工风险覆盖</span>
           <span class="kv-v"><FieldValue :d="defense.riskOverrideText" /></span>
         </div>
         <div class="kv">
-          <span class="kv-k">超配状态</span>
+          <span class="kv-k">发布时超配状态</span>
           <span class="kv-v"><Fact :fact="FACT.OVER_ALLOC">{{ defense.overAllocText }}</Fact></span>
         </div>
         <div class="kv">
@@ -122,7 +122,7 @@ defineProps({
         <div>
           <div class="section-title">风险事件</div>
           <div class="section-sub">
-            完整清单与空数组文案由「情报 / 基本面」承载（主位）；本区只作条数引用。
+            事件详情可在「情报 / 基本面」查看。
           </div>
         </div>
         <ToneBadge

@@ -167,7 +167,7 @@ t.ok('★ 建议 ≠ 实际：decision.core_position(0.2) ≠ position.core_posi
   assert.equal(vm.decision.suggestedCoreText.text, '0.2%');
   assert.equal(vm.position.realCoreText.text, '12.6%');
   assert.notEqual(vm.decision.suggestedCoreText.text, vm.position.realCoreText.text, '⛔ 两者不得同值显示');
-  assert.equal(vm.position.kindLabel, '实际（当前持仓）');
+  assert.equal(vm.position.kindLabel, '账户实际持仓');
   assert.ok(vm.position.kindNote.includes('决策给出的建议值') === false);
 });
 
@@ -176,7 +176,7 @@ t.ok('★ 决策带 ≠ 配置带（0.4~0.5 vs 20~30，相差 50×）', () => {
   assert.equal(vm.decision.targetBand.rangeText, '0.4% ~ 0.5%');
   assert.equal(vm.position.configBand.rangeText, '20.0% ~ 30.0%');
   assert.notEqual(vm.decision.targetBand.rangeText, vm.position.configBand.rangeText);
-  assert.ok(vm.position.configBand.kindNote.includes('标准目标带'));
+  assert.ok(vm.position.configBand.kindNote.includes('参考仓位区间与上限'));
 });
 
 /* ==================== ⑤ 风险四变体（中英混合归一） ==================== */
@@ -450,7 +450,7 @@ t.ok('boundaries：三方身份与仓位种类说明齐备（⛔ 组件不硬编
   assert.equal(b.gen1Identity, 'GEN-1 · TIMING / ADVISORY');
   assert.ok(b.gen2Identity.includes('SELECTION'));
   assert.ok(b.gen1Note.includes('最终动作由 V3 Safety Core 决定'));
-  assert.ok(b.chainNote.includes('qualitative') === false && b.chainNote.includes('定性'));
+  assert.match(b.chainNote, /策略判断的过程.*当前操作建议见上方/);
   for (const k of ['suggested', 'actual', 'target', 'config']) {
     assert.ok(b.positionKinds[k], '缺仓位种类标签: ' + k);
     assert.ok(b.positionKindNotes[k], '缺仓位种类说明: ' + k);

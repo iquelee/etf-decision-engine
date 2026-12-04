@@ -74,24 +74,24 @@ defineProps({
           <div class="pos-num" :class="{ 'is-missing': decision.finalTargetText.missing }">
             <Fact :fact="FACT.FINAL_TARGET" role="ref" :ref-to="OWNER.PRIMARY_DECISION">{{ decision.finalTargetText.text }}</Fact>
           </div>
-          <div class="pos-num-label">最终目标</div>
+          <div class="pos-num-label">本批策略目标</div>
         </div>
         <div class="kv-grid">
           <div class="kv"><span class="kv-k">发布时建议核心仓</span><span class="kv-v">{{ decision.suggestedCoreText.text }}</span></div>
           <div class="kv"><span class="kv-k">发布时建议交易仓</span><span class="kv-v">{{ decision.suggestedTradeText.text }}</span></div>
           <div class="kv">
-            <span class="kv-k">当前建议操作后仓位</span>
+            <span class="kv-k">建议操作后仓位</span>
             <span class="kv-v"><Fact :fact="FACT.SUGGESTED_POSITION"><FieldValue :d="decision.suggestedPositionText" /></Fact></span>
           </div>
           <div class="kv">
-            <span class="kv-k">决策目标带</span>
+            <span class="kv-k">本批目标区间</span>
             <span class="kv-v"><Fact :fact="FACT.TARGET_BAND">{{ decision.targetBand.rangeText }}</Fact></span>
           </div>
         </div>
         <!-- ★ M5-P1：仓位缺口的**主位**（「正式决策」区只作引用位） -->
         <div class="kv-grid mt-2">
           <div class="kv">
-            <span class="kv-k">{{ decision.publishedActionText ? '当前调整量' : '仓位缺口（正式决策值）' }}</span>
+            <span class="kv-k">建议净调整</span>
             <span class="kv-v">
               <Fact :fact="FACT.POSITION_GAP">
                 {{ decision.gapText.text }}
@@ -126,13 +126,11 @@ defineProps({
       </div>
     </div>
 
-    <p class="state-sub mt-2">{{ boundaries.noRecomputeNote }}</p>
-
     <hr class="divider" />
 
     <!-- ★ M5-P1：风险族**不在本区展开**（各自有主位）⇒ 此处只给引用位，⛔ 不形成第二套风险结论 -->
     <p class="state-sub">
-      风险旗标：
+      风险事件等级
       <Fact :fact="FACT.RISK_FLAG" role="ref" :ref-to="OWNER.PRIMARY_DECISION">{{ risk.flagText }}</Fact>
     </p>
   </section>

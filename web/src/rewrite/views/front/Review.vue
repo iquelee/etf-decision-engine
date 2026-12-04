@@ -19,7 +19,7 @@ const trades = computed(() => (data.value?.trades || []).filter((row) => !filter
 <template>
   <div class="page">
     <section class="section">
-      <SectionHeader title="正式决策复盘" />
+      <SectionHeader title="正式决策复盘" subtitle="这里回看发布时的建议，以及复盘关联的持仓记录。当前操作建议见全局或标的页。" />
       <form class="row-wrap gap-4" @submit.prevent="!invalidDates && refresh()">
         <label>起始日 <input v-model="filters.from" type="date" class="core-input" /></label>
         <label>截止日 <input v-model="filters.to" type="date" class="core-input" /></label>
@@ -48,7 +48,7 @@ const trades = computed(() => (data.value?.trades || []).filter((row) => !filter
         <p v-else-if="!decisions.length" class="state-sub">{{ data.incomplete ? '当前条件下暂无已核验的决策记录。' : '当前条件下暂无决策记录。' }}</p>
         <div v-else class="core-table">
           <table class="tbl">
-            <thead><tr><th>决策交易日</th><th>标的</th><th>当时策略动作</th><th>记录仓位</th><th>当时建议操作后仓位</th><th>当时建议净调整</th><th>策略目标</th></tr></thead>
+            <thead><tr><th>批次交易日</th><th>标的</th><th>当时策略动作</th><th>关联持仓记录</th><th>当时建议操作后仓位</th><th>当时建议净调整</th><th>当时策略目标</th></tr></thead>
             <tbody>
               <tr v-for="(row, index) in decisions" :key="index">
                 <td>{{ row.date }}</td><td>{{ row.code }}</td><td>{{ row.actionText }}</td>
@@ -61,7 +61,7 @@ const trades = computed(() => (data.value?.trades || []).filter((row) => !filter
     </section>
 
     <section v-if="phase === 'ready'" class="section">
-      <SectionHeader title="登记操作" />
+      <SectionHeader title="已登记成交" />
       <p v-if="!data.tradesAvailable" class="state-sub">暂无法确认登记操作。</p>
       <p v-else-if="!trades.length" class="state-sub">当前日期和标的范围内暂无登记操作。</p>
       <div v-else class="core-table">

@@ -54,10 +54,10 @@ const dist = computed(() => ([
     <section class="section hero-decision">
       <SectionHeader
         eyebrow="正式决策 · V3 Safety Core"
-        title="本次仓位建议"
+        title="当前操作建议"
       >
         <template v-if="!formalUnavailable" #actions>
-          <RiskBadge :text="'风险 · ' + decision.riskLabel" :tone="decision.riskTone" />
+          <RiskBadge :text="'风险事件 · ' + decision.riskLabel" :tone="decision.riskTone" />
         </template>
       </SectionHeader>
 
@@ -96,8 +96,8 @@ const dist = computed(() => ([
               <div class="attn-nums mt-1">
                 <span>当前持仓 <b><FieldValue :d="c.display.current" /></b></span>
                 <span>建议操作后仓位 <b><FieldValue :d="c.display.suggested" /></b></span>
-                <span>策略目标 <b><FieldValue :d="c.display.target" /></b></span>
-                <span v-if="c.display.execution.deltaText">调整 <b>{{ c.display.execution.deltaText }}</b></span>
+                <span>本批策略目标 <b><FieldValue :d="c.display.target" /></b></span>
+                <span v-if="c.display.execution.deltaText">建议净调整 <b>{{ c.display.execution.deltaText }}</b></span>
               </div>
               <p class="state-sub mt-1">{{ c.display.stageText }}</p>
             </div>
@@ -140,11 +140,11 @@ const dist = computed(() => ([
 
       <div class="kv-grid">
         <div v-if="!formalUnavailable" class="kv">
-          <span class="kv-k">标的风险汇总</span>
+          <span class="kv-k">标的风险事件汇总</span>
           <span class="kv-v"><RiskBadge :text="market.riskLabel" :tone="market.riskTone" /></span>
         </div>
         <div v-if="!formalUnavailable" class="kv">
-          <span class="kv-k">需防守标的</span>
+          <span class="kv-k">防守关注</span>
           <span class="kv-v">{{ market.mostDefendLabel }}</span>
         </div>
         <div v-if="!formalUnavailable" class="kv">

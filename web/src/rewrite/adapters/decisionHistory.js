@@ -18,7 +18,7 @@
  */
 import { provenance } from '../domain/provenance.js';
 import { FIELD_STATE, MISSING_REASON, AUTHORITY } from '../domain/enums.js';
-import { pctText, scoreText, rawText } from '../domain/display.js';
+import { pctText, positionChangeText, scoreText, rawText } from '../domain/display.js';
 import {
   actionLabel, toneForAction, riskLabel, toneForRisk, overAllocLabel,
   defenseLevelLabel, toneForDefenseLevel, fieldStateText,
@@ -183,7 +183,7 @@ function adaptHistoryRow(x) {
     finalTargetText: pctText(ftF),
     /** 缺口（★ 后端已算，⛔ 不重算） */
     gap: gapF.value,
-    gapText: pctText(gapF, 1, true),
+    gapText: positionChangeText(gapF),
     /** 风险（★ 中英混用 ⇒ 归一） */
     riskFlag: riskF.value,
     riskText: riskF.value !== null ? riskLabel(riskF.value) : fieldStateText(riskF.state),

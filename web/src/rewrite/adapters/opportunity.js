@@ -17,14 +17,14 @@
  */
 import { unavailable, provenance, hasValue } from '../domain/provenance.js';
 import { FIELD_STATE, MISSING_REASON, AUTHORITY } from '../domain/enums.js';
-import { scoreText, ratioText, rawText, pctText } from '../domain/display.js';
+import { scoreText, ratioText, rawText, positionChangeText } from '../domain/display.js';
 import {
-  fieldStateText, addModeLabel, eligibilityStatusLabel,
+  actionLabel, fieldStateText, addModeLabel, eligibilityStatusLabel,
   OPPORTUNITY_FACTOR_NOTE, OPPORTUNITY_SCORE_NOTE,
   OPPORTUNITY_SECTION_NOTE, OPPORTUNITY_NO_DERIVE_NOTE, OPPORTUNITY_SCOPE_NOTE,
   CONDITION_QUANT_STRIPPED_NOTE
 } from '../domain/labels.js';
-import { ELIGIBILITY_ITEMS, eligibilityTone, opportunityLevel } from '../domain/thresholds.js';
+import { ELIGIBILITY_ITEMS, eligibilityOverallLabel, eligibilityTone, opportunityLevel } from '../domain/thresholds.js';
 import { sanitizeConditionText } from '../domain/condition.js';
 
 const SRC = 'api:/api/etf/:code#decision';
@@ -47,9 +47,21 @@ export function adaptOpportunity(decisionVm) {
   const condSanitized = sanitizeConditionText(
     hasValue(d.nextAddCondition) ? String(d.nextAddCondition.value) : null
   );
+  const publishedAction = hasValue(d.action) ? d.action.value : null;
+  const genericGap = /^仓位缺口不足（需\s*≥\s*\d+(?:\.\d+)?%\s*触发加仓）/.test(condSanitized.text);
+  let nextConditionText = condSanitized.text;
+  if (genericGap) {
+    nextConditionText = '后续新增仓位条件将在下一批次重新评估。';
+    if (publishedAction === 'WAIT' || publishedAction === 'HOLD') {
+      nextConditionText = d.finalTarget?.value === 0
+        ? '本批策略目标为 0%，等待策略重新评估。'
+        : '本批策略目标与当时持仓的差额较小。';
+    }
+  }
 
   return Object.freeze({
     available: avail,
+    publishedActionText: publishedAction ? actionLabel(publishedAction) : '',
     sectionNote: OPPORTUNITY_SECTION_NOTE,
     noDeriveNote: OPPORTUNITY_NO_DERIVE_NOTE,
     /** ★ M5-P1：本区边界自述（承载什么 / 只引用什么） */
@@ -88,7 +100,7 @@ export function adaptOpportunity(decisionVm) {
     nextAddConditionText: hasValue(d.nextAddCondition)
       ? Object.freeze({
         field: d.nextAddCondition,
-        text: condSanitized.text,
+        text: nextConditionText,
         missing: false,
         reason: null,
         reasonText: ''
@@ -97,14 +109,14 @@ export function adaptOpportunity(decisionVm) {
     /** 被移除的片段（⛔ UI 不得渲染） */
     conditionQuantRemoved: condSanitized.removed,
     conditionQuantStripped: condSanitized.hadConflict,
-    conditionQuantNote: condSanitized.hadConflict ? CONDITION_QUANT_STRIPPED_NOTE : '',
+    conditionQuantNote: condSanitized.hadConflict && !genericGap ? CONDITION_QUANT_STRIPPED_NOTE : '',
 
     /* ---- 加仓资格（★ 10 项判据 + overall） ---- */
     eligibility: adaptEligibility(d.addEligibility),
 
     /* ---- 缺口：**只引用正式决策的值**（⛔ 不重算、⛔ 不据它推导动作） ---- */
     gap: d.positionGap || null,
-    gapText: pctText(d.positionGap || unavailable(MISSING_REASON.FIELD_ABSENT, P('position_gap')), 1, true),
+    gapText: positionChangeText(d.positionGap || unavailable(MISSING_REASON.FIELD_ABSENT, P('position_gap'))),
     gapNote: d.gapNote || ''
   });
 }
@@ -121,33 +133,42 @@ function adaptEligibility(block) {
       overall: null,
       overallText: '数据未提供',
       overallTone: 'muted',
-      blockedCount: 0
+      blockedCount: 0,
+      summary: '暂无筛查记录'
     });
   }
   const items = ELIGIBILITY_ITEMS.map((it) => {
     const f = block.items.find((x) => x.key === it.key);
     const field = f ? f.field : unavailable(MISSING_REASON.FIELD_ABSENT, prov0);
-    const v = hasValue(field) ? String(field.value) : null;
+    const value = hasValue(field) ? String(field.value) : null;
+    const v = ['ok', 'pause', 'forbid', 'block'].includes(value) ? value : null;
     return Object.freeze({
       key: it.key,
       label: it.label,
       value: v,
-      statusText: v === null ? fieldStateText(field.state) : eligibilityStatusLabel(v),
+      statusText: v === null ? '待核对' : eligibilityStatusLabel(v === 'block' ? 'forbid' : v),
       tone: v === null ? 'muted' : eligibilityTone(v),
       /** 非 ok 即视为「未通过」（⛔ 语义由后端给定，前端只做展示映射） */
       blocked: v !== null && v !== 'ok'
     });
   });
   const overallF = block.overall;
-  const overallV = hasValue(overallF) ? String(overallF.value) : null;
+  const overallValue = hasValue(overallF) ? String(overallF.value) : null;
+  const overallV = ['ok', 'allow', 'pause', 'forbid', 'block'].includes(overallValue) ? overallValue : null;
+  const blockedCount = items.filter((i) => i.blocked).length;
+  const unknownCount = items.filter((i) => i.value === null).length;
+  const overallText = overallV === null ? '待核对' : eligibilityOverallLabel(overallV);
+  const summaryLabel = overallText === '通过' && (unknownCount || blockedCount) ? '筛查记录待核对' : '筛查' + overallText;
   return Object.freeze({
     available: true,
     missingReason: null,
     items: Object.freeze(items),
     overall: overallV,
-    overallText: overallV === null ? fieldStateText(overallF.state) : eligibilityStatusLabel(overallV),
-    overallTone: overallV === null ? 'muted' : eligibilityTone(overallV),
-    blockedCount: items.filter((i) => i.blocked).length
+    overallText,
+    overallTone: eligibilityTone(overallV === 'allow' ? 'ok' : overallV),
+    blockedCount,
+    summary: [summaryLabel, blockedCount ? blockedCount + ' 项受限' : '', unknownCount ? unknownCount + ' 项待核对' : '']
+      .filter(Boolean).join(' · ')
   });
 }
 

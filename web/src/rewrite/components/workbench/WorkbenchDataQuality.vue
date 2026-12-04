@@ -49,9 +49,8 @@ const freshTone = (level) => (level === 'FRESH' ? 'good' : level === 'STALE' ? '
     </div>
 
     <details class="fold mt-3">
-      <summary>查看数据来源与诊断</summary>
+      <summary>查看数据来源与待核对项目</summary>
       <p class="state-sub">标的数据 · {{ vm.provenance.source }}</p>
-      <p class="state-sub">{{ vm.boundaries.singleSourcePrinciple }}</p>
       <p class="state-sub">市场环境 · {{ vm.marketRegime.sourceNote }}</p>
       <ul v-if="vm.missingItems.length" class="block-list">
         <li v-for="m in vm.missingItems" :key="m.k">

@@ -81,6 +81,10 @@ export function hasQuant(text) {
  *      原文仍完整保留在 `conditionRaw`（供审计与未来恢复）。
  */
 const ENGINE_CONTEXT = /^市场环境\s*(?:[·・]\s*)?([\s\S]*)$/;
+const TARGET_DIFFERENCE_TEXT = new Map([
+  ['低于目标，倾向加仓', '当时持仓低于策略目标'],
+  ['明显超配，倾向减仓', '当时持仓高于策略目标']
+]);
 
 /**
  * 把链条件的**前导**「市场环境」改写为「决策时点市场环境 ·」。
@@ -107,9 +111,16 @@ export function qualitativeStep(rawStep) {
   const result = rawStep && rawStep.result;
   const conditionText = condition && condition.state === 'PROVIDED' ? String(condition.value) : null;
   const resultText = result && result.state === 'PROVIDED' ? String(result.value) : null;
-
   const conditionMasked = hasQuant(conditionText);
   const resultMasked = hasQuant(resultText);
+  let conditionDisplay = conditionText === null ? null : disambiguateEngineContext(maskQuant(conditionText));
+  let resultDisplay = resultMasked ? null : resultText;
+  if (conditionText?.startsWith('仓位缺口 ')) {
+    conditionDisplay = '策略目标与当时持仓的差额';
+    resultDisplay = TARGET_DIFFERENCE_TEXT.get(resultDisplay) ?? resultDisplay;
+  } else if (conditionText === '交易闸门') {
+    conditionDisplay = '新增仓位筛查';
+  }
 
   return Object.freeze({
     step: rawStep ? rawStep.step : null,
@@ -117,8 +128,8 @@ export function qualitativeStep(rawStep) {
     conditionRaw: conditionText,
     resultRaw: resultText,
     /** 可渲染文案（已遮蔽 + ★ UI-001 消歧） */
-    conditionDisplay: conditionText === null ? null : disambiguateEngineContext(maskQuant(conditionText)),
-    resultDisplay: resultText === null ? null : (resultMasked ? null : resultText),
+    conditionDisplay,
+    resultDisplay,
     /** 结果含定量 ⇒ 用固定说明替代（⛔ 不做部分替换） */
     resultHiddenText: resultMasked ? CHAIN_RESULT_QUANT_HIDDEN : null,
     quantHidden: conditionMasked || resultMasked,

@@ -76,7 +76,7 @@ function dirTone(f) {
           <FreshnessBadge :freshness="freshness.snapshot" />
         </div>
         <div class="wb-date-row">
-          <span class="wb-date-k">决策日</span>
+          <span class="wb-date-k">批次交易日</span>
           <span class="wb-date-v">{{ decision.dateText.text }}</span>
           <FreshnessBadge :freshness="freshness.decision" />
         </div>

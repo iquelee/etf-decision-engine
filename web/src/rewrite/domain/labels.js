@@ -508,8 +508,7 @@ export const KLINE_STALE_KEEP_NOTE = '历史数据照常保留（不清空、不
 export const CHAIN_SECTION_TITLE = '为什么（定性条件）';
 
 export const CHAIN_MODE_NOTE =
-  '本链仅保留定性条件；其中的数字与正式决策字段口径不一致（已核验冲突），故一律隐藏。'
-  + '后端统一口径后再恢复定量。';
+  '这里展示策略判断的过程。仓位数字和当前操作建议见上方。';
 
 /** 数字遮蔽标记（UI 直接渲染；⛔ 不得替换为具体数字） */
 export const CHAIN_QUANT_MASK = '［数字已隐藏］';
@@ -528,21 +527,21 @@ export function chainHiddenSummary(hiddenCount, total) {
  *   ⛔ 不得放进同一个无标签数字卡。 */
 
 export const POSITION_KIND_LABEL = Object.freeze({
-  suggested: '建议（本次决策）',
-  actual: '实际（当前持仓）',
+  suggested: '本批目标与当前建议',
+  actual: '账户实际持仓',
   target: '目标（决策带）',
   config: '配置标准（标的配置表）'
 });
 
 export const POSITION_KIND_NOTE = Object.freeze({
-  suggested: '来自 decision 块：本次决策给出的建议值',
-  actual: '来自 position 块：账户当前真实持仓',
-  target: '来自 decision 块：经组合约束后的最终目标带',
-  config: '来自 position/basic 块：配置层面的标准目标带（⛔ 不是本次决策结果）'
+  suggested: '策略目标是本批次的仓位目标，操作建议还会核对当前持仓。',
+  actual: '根据账户登记的成交与份额展示。',
+  target: '本批次的策略目标区间。',
+  config: '标的配置中的参考仓位区间与上限。'
 });
 
 /** ★ 仓位缺口来源标注（⛔ 组件不得硬编码；语义见 SPEC 附录 A.5） */
-export const GAP_SOURCE_NOTE = '服务端值，⛔ 本页不重算';
+export const GAP_SOURCE_NOTE = '按服务端发布的本批建议';
 
 /** ★ 本页「不重算」的统一声明（多个组件共用） */
 export const NO_RECOMPUTE_NOTE =
@@ -605,7 +604,7 @@ export function addModeLabel(v) {
 }
 
 /** 加仓资格单项状态（与 `eligibilityTone` 配套；⛔ 语义由后端给定） */
-export const ELIGIBILITY_STATUS_LABELS = Object.freeze({ ok: '通过', pause: '暂停' });
+export const ELIGIBILITY_STATUS_LABELS = Object.freeze({ ok: '通过', allow: '通过', pause: '暂停', forbid: '禁止新增' });
 
 export function eligibilityStatusLabel(v) {
   if (v === null || v === undefined || v === '') return '—';
@@ -619,7 +618,7 @@ export function eligibilityStatusLabel(v) {
  */
 export const OPPORTUNITY_SECTION_TITLE = '机会 / 辅助信号';
 export const OPPORTUNITY_SECTION_NOTE =
-  '本区为**辅助信号**，不是加仓建议；正式动作与目标见上方「正式决策」（V3 Safety Core）。';
+  '分数与单项筛查用于理解策略。当前操作建议见上方。';
 export const OPPORTUNITY_NO_DERIVE_NOTE =
   '⛔ 本页不会因为「仓位缺口 > 0」就推导「应该加仓」—— 缺口是后端计算结果。';
 
@@ -705,7 +704,7 @@ export const MARKET_REGIME_UNAVAILABLE_NOTE =
 
 /* ---------------- M5-P1 · 条件文案去冲突定量（owner D-M5-5） ---------------- */
 export const CONDITION_QUANT_STRIPPED_NOTE =
-  '后端原文中含与结构化字段口径冲突的缺口数字，该片段已移除（⛔ 不换算、⛔ 不重算；待后端统一口径后恢复）。';
+  '已略去条件原文中的目标差额。建议净调整以上方的正式记录为准。';
 
 /* ---------------- M5-P1 · 工作台历史边界（owner D-M5-2） ---------------- */
 export const HISTORY_INLINE_NOTE =

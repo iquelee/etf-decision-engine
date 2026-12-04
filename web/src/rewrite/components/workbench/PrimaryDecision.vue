@@ -50,7 +50,7 @@ defineProps({
   <section class="section primary-decision">
     <SectionHeader
       eyebrow="正式决策"
-      title="本次仓位建议"
+      title="当前操作建议"
       :subtitle="boundaries.safetyCoreIdentity"
     >
     </SectionHeader>
@@ -72,15 +72,15 @@ defineProps({
     -->
     <div v-if="!decision.available" class="kv-grid mb-3">
       <div class="kv">
-        <span class="kv-k">当前动作</span>
+        <span class="kv-k">当前操作建议</span>
         <span class="kv-v"><Fact :fact="FACT.ACTION">{{ decision.actionText }}</Fact></span>
       </div>
       <div class="kv">
-        <span class="kv-k">策略目标</span>
+        <span class="kv-k">本批策略目标</span>
         <span class="kv-v"><Fact :fact="FACT.FINAL_TARGET">{{ decision.finalTargetText.text }}</Fact></span>
       </div>
       <div class="kv">
-        <span class="kv-k">风险</span>
+        <span class="kv-k">风险事件等级</span>
         <span class="kv-v"><Fact :fact="FACT.RISK_FLAG">{{ risk.flagText }}</Fact></span>
       </div>
     </div>
@@ -89,7 +89,7 @@ defineProps({
       <!-- ★ 主行：动作 + 最终目标（**主位**）· 缺口（**引用位**）· 风险旗标（主位） -->
       <div class="pd-hero">
         <div class="pd-hero-main">
-          <div class="pd-hero-label">当前动作</div>
+          <div class="pd-hero-label">当前操作建议</div>
           <div class="pd-hero-value">
             <Fact :fact="FACT.ACTION">
               <!-- ★ M5-P8：此处⛔不得绑定 `code` —— 它是 adapter 的 Field 对象，
@@ -98,7 +98,7 @@ defineProps({
             <ActionBadge :text="decision.actionText" :tone="decision.actionTone" large />
             </Fact>
           </div>
-          <div class="pd-hero-note">{{ decision.dateText.text }} 决策</div>
+          <div class="pd-hero-note">策略批次交易日 {{ decision.dateText.text }}</div>
           <ToneBadge :text="decision.execution.text" :tone="decision.execution.state === 'adjust' ? 'accent' : 'muted'" small />
         </div>
 
@@ -121,18 +121,18 @@ defineProps({
         </div>
 
         <div class="pd-hero-cell">
-          <div class="pd-hero-label">策略目标</div>
+          <div class="pd-hero-label">本批策略目标</div>
           <div class="pd-hero-num" :class="{ 'is-missing': decision.finalTargetText.missing }">
             <Fact :fact="FACT.FINAL_TARGET">{{ decision.finalTargetText.text }}</Fact>
           </div>
           <div class="pd-hero-note">
-            目标带 {{ decision.targetBand.rangeText }}
+            目标区间 {{ decision.targetBand.rangeText }}
             <Fact :fact="FACT.TARGET_BAND" role="ref" :ref-to="OWNER.POSITION_RISK" />
           </div>
         </div>
 
         <div class="pd-hero-cell">
-          <div class="pd-hero-label">风险</div>
+          <div class="pd-hero-label">风险事件等级</div>
           <div class="pd-hero-value">
             <Fact :fact="FACT.RISK_FLAG">
               <ToneBadge :text="risk.flagText" :tone="risk.tone" dot />
@@ -143,12 +143,12 @@ defineProps({
 
       <details class="fold mt-3">
         <summary>查看评分与决策依据</summary>
-        <p v-if="decision.publishedActionText" class="state-sub mt-2">当时策略动作 · {{ decision.publishedActionText }}</p>
+        <p v-if="decision.publishedActionText" class="state-sub mt-2">本批策略动作 · {{ decision.publishedActionText }}</p>
         <hr class="divider" />
 
       <!-- 五维评分（点数，⛔ 不显总分）★ 主位（仅本区持有） -->
       <Fact :fact="FACT.SCORES">
-        <div class="section-title mb-2">评分维度（点数，⛔ 不加 %、⛔ 不显总分）</div>
+        <div class="section-title mb-2">分项评分</div>
         <div class="kv-grid">
           <div class="kv"><span class="kv-k">趋势</span><span class="kv-v">{{ decision.scoresView.trend.text }}</span></div>
           <div class="kv"><span class="kv-k">量能</span><span class="kv-v">{{ decision.scoresView.volume.text }}</span></div>
@@ -159,7 +159,6 @@ defineProps({
             <span class="kv-k">阶段 / 市场系数</span>
             <span class="kv-v">
               {{ decision.factorsView.stage.text }} / {{ decision.factorsView.market.text }}
-              <span class="text-11" style="color:var(--c-text-3)">（系数 0~1，⛔ 不是百分比）</span>
             </span>
           </div>
         </div>

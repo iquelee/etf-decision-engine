@@ -28,14 +28,11 @@ defineProps({
 
     <!-- 卡片整块缺失 -->
     <div v-if="cards.state !== 'PROVIDED'" class="banner">
-      <div class="banner-text">
-        标的列表：<b>{{ cards.state === 'MISSING' ? '字段缺失' : '数据未提供' }}</b>
-        <template v-if="cards.missingReason">（原因：{{ cards.missingReason }}）</template>
-      </div>
+      <div class="banner-text">暂无法读取本批标的列表。</div>
     </div>
 
     <div v-else-if="cards.value.length === 0" class="banner">
-      <div class="banner-text">标的列表为空（后端返回 0 条）。</div>
+      <div class="banner-text">本批暂无标的记录。</div>
     </div>
 
     <ul v-else-if="accountLimited" class="etf-navigation-list row-wrap gap-3">
@@ -51,13 +48,13 @@ defineProps({
           <thead>
             <tr>
               <th class="col-name">标的</th>
-              <th>当前动作</th>
+              <th>当前操作建议</th>
               <th class="num">当前持仓</th>
               <th class="num">建议操作后仓位</th>
-              <th class="num">策略目标</th>
+              <th class="num">本批策略目标</th>
               <th>超配</th>
               <th>机会</th>
-              <th>风险</th>
+              <th>风险事件</th>
               <th>阶段</th>
             </tr>
           </thead>
@@ -71,7 +68,7 @@ defineProps({
               <td>
                 <ActionBadge :text="c.display.action" :tone="c.display.actionTone" small />
                 <div class="state-sub">{{ c.display.execution.text }}</div>
-                <div v-if="c.display.publishedActionText" class="state-sub">当时策略动作 · {{ c.display.publishedActionText }}</div>
+                <div v-if="c.display.publishedActionText" class="state-sub">本批策略动作 · {{ c.display.publishedActionText }}</div>
               </td>
               <td class="num"><FieldValue :d="c.display.current" /></td>
               <td class="num"><FieldValue :d="c.display.suggested" strong /></td>
@@ -99,14 +96,14 @@ defineProps({
           <div class="row-nums">
             <div class="kv"><span class="kv-k">当前持仓</span><span class="kv-v"><FieldValue :d="c.display.current" /></span></div>
             <div class="kv"><span class="kv-k">建议操作后仓位</span><span class="kv-v"><FieldValue :d="c.display.suggested" strong /></span></div>
-            <div class="kv"><span class="kv-k">策略目标</span><span class="kv-v"><FieldValue :d="c.display.target" /></span></div>
+            <div class="kv"><span class="kv-k">本批策略目标</span><span class="kv-v"><FieldValue :d="c.display.target" /></span></div>
             <div class="kv"><span class="kv-k">超配</span><span class="kv-v">{{ c.display.overAlloc }}</span></div>
             <div class="kv"><span class="kv-k">机会</span><span class="kv-v">{{ c.display.opportunity }}</span></div>
-            <div class="kv"><span class="kv-k">风险</span><span class="kv-v">{{ c.display.risk }}</span></div>
+            <div class="kv"><span class="kv-k">风险事件</span><span class="kv-v">{{ c.display.risk }}</span></div>
           </div>
           <p class="state-sub mt-2">{{ c.display.stageText }}</p>
           <p class="state-sub">{{ c.display.execution.text }} · 数据时点 {{ c.display.dataTime }}</p>
-          <p v-if="c.display.publishedActionText" class="state-sub">当时策略动作 · {{ c.display.publishedActionText }}</p>
+          <p v-if="c.display.publishedActionText" class="state-sub">本批策略动作 · {{ c.display.publishedActionText }}</p>
         </article>
       </div>
     </template>

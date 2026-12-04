@@ -92,7 +92,7 @@ try {
 
   await ok('A normal：三类仓位分区渲染（建议 / 实际 / 配置标准 各带标签）', async () => {
     const html = await renderVm(VM(LIVE()));
-    assert.ok(html.includes('实际（当前持仓）'), '必须显式标注「实际」');
+    assert.ok(html.includes('账户实际持仓'), '必须显式标注「实际」');
     assert.ok(html.includes('配置标准（标的配置表）'), '必须显式标注「配置标准」');
     assert.ok(html.includes('8.3%'), '当前仓位应渲染');
     assert.ok(html.includes('12.6%'), '实际核心应渲染');
@@ -159,7 +159,7 @@ try {
     assert.match(hero, /等待/);
     assert.match(hero, /已空仓，无需卖出/);
     assert.doesNotMatch(hero, /战略减仓|8\.3%/);
-    assert.match(html, /当时策略动作 · 战略减仓/);
+    assert.match(html, /本批策略动作 · 战略减仓/);
   });
 
   await ok('详情标明仓位已变化和分仓待核对，决策依据仍显示发布时动作', async () => {
@@ -172,7 +172,7 @@ try {
     assert.match(hero, /待确认/);
     assert.match(hero, /持仓已变化，待重新评估/);
     assert.match(html, /核心仓与交易仓尚未确认/);
-    assert.match(html, /当时策略动作 · 等待/);
+    assert.match(html, /本批策略动作 · 等待/);
   });
 
   await ok('分仓待确认的持仓仍可显示已明确的零调整', async () => {
@@ -190,7 +190,7 @@ try {
     assert.match(hero, /本次无需调整/);
     assert.doesNotMatch(hero, /分仓待确认|战略减仓/);
     assert.match(html, /核心仓与交易仓尚未确认/);
-    assert.match(html, /当时策略动作 · 战略减仓/);
+    assert.match(html, /本批策略动作 · 战略减仓/);
   });
 
   await ok('自动分仓来源可见，旧卖出动作等待重新评估', async () => {
@@ -296,7 +296,7 @@ try {
 
   await ok('F 数据诊断默认折叠，正常页面显示具体的行情状态', async () => {
     const html = await renderVm(VM(LIVE()));
-    assert.match(html, /<details class="fold mt-3"><summary>查看数据来源与诊断<\/summary>/);
+    assert.match(html, /<details class="fold mt-3"><summary>查看数据来源与待核对项目<\/summary>/);
     assert.match(html, /暂无溢价行情/);
     assert.ok(html.includes('风险 · 溢价率'), '溢价率恒 null 应出现在缺失清单');
     assert.ok(html.includes('后端下发了该字段但值为 null'), '必须给出缺失原因');
@@ -371,10 +371,30 @@ try {
     assert.ok(html.includes('67'), '机会分必须渲染');
     assert.ok(html.includes('0.70'), '机会系数必须渲染');
     assert.ok(!html.includes('70%'), '⛔ 机会系数 0.7 不得渲染成 70%');
-    assert.ok(html.includes('加仓资格判据'));
+    assert.ok(html.includes('新增仓位的单项筛查'));
     const items = (html.match(/elig-item/g) || []).length;
     assert.equal(items, 10, '必须渲染 10 项判据，实际 ' + items);
-    assert.ok(html.includes('⛔ 本页不会因为'), '必须显式声明不推导加仓');
+    assert.ok(html.includes('这些是策略计算中的分项结果。'));
+  });
+
+  await ok('筛查全过时仍展示 513310 正式等待与零调整，部分缺失时提示核对', async () => {
+    const raw = LIVE();
+    const eligibility = Object.fromEntries(Object.keys(raw.decision.add_eligibility)
+      .map((key) => [key, key === 'overall' ? 'allow' : 'ok']));
+    Object.assign(raw.decision, {
+      final_action: 'WAIT', suggested_position: 0, final_target: 0, position_gap: 0,
+      add_mode: '无', add_eligibility: eligibility,
+      next_add_condition: '仓位缺口不足（Gap 0%，需 ≥ 3% 触发加仓），等待目标区间上移或回撤至横盘下沿'
+    });
+    const vm = VM(raw);
+    const html = await renderVm(vm);
+    assert.match(html, /本批策略动作 · 等待/);
+    assert.match(html, /新增仓位的单项筛查 · 筛查通过/);
+    assert.match(html, /本批建议净调整/);
+    assert.match(html, /本批策略目标为 0%/);
+    assert.doesNotMatch(html, /Gap 0%|总体：allow|口径冲突|回撤至横盘下沿/);
+    delete raw.decision.add_eligibility.trend;
+    assert.equal(VM(raw).opportunity.eligibility.summary, '筛查记录待核对 · 1 项待核对');
   });
 
   await ok('★ H 防守雷达：等级 / 分数 / 系数**三重量纲**各自渲染且带说明', async () => {
@@ -383,8 +403,8 @@ try {
     assert.ok(html.includes('轻度防守'), '等级中文（由 domain 映射，⛔ 前端不分档）');
     assert.doesNotMatch(html, /level = 1/, '主界面只展示档位含义');
     assert.ok(html.includes('趋势破坏'), '后端原因');
-    assert.ok(html.includes('分数 0~100'), '分数量纲说明');
-    assert.ok(html.includes('乘性系数 0.50 ~ 1.00'), '系数量纲说明');
+    assert.ok(html.includes('满分 100'), '分数量纲说明');
+    assert.ok(html.includes('用于修正策略目标'), '系数用途');
     assert.ok(html.includes('>37<'), '分数值');
     assert.ok(html.includes('0.95'), '系数值');
     assert.ok(!html.includes('95%'), '⛔ defense_penalty=0.95 不得渲染成 95%');

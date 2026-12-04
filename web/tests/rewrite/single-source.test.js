@@ -222,16 +222,15 @@ try {
     }
     assert.equal(bad.length, 0, '⛔ 结论位出现禁用表达：' + bad.join(' | '));
 
-    // ✅ 正向：必须显式声明不推导
-    assert.ok(html.includes('不会因为') || html.includes('⛔ 不由 gap 推导') || html.includes('不会用当前仓位或缺口反推'),
-      '必须有「不据缺口推导动作」的显式声明');
+    assert.ok(html.includes('当前操作建议见上方。'), '辅助区应指向正式操作建议');
   });
 
-  await ok('★ 单源原则声明全页**只出现 1 次**（⛔ 不在各区块重复）', async () => {
+  await ok('★ 页面省去架构说明，保留事实来源', async () => {
     const html = await renderVm(VM(LIVE()));
     const key = '同一后端事实在本页只有一个主位';
     const n = html.split(key).length - 1;
-    assert.equal(n, 1, '单源原则声明应恰好 1 次，实际 ' + n);
+    assert.equal(n, 0, '页面不显示内部治理说明');
+    assert.match(html, /查看数据来源与待核对项目/);
   });
 
   await ok('★ 页尾重复的「基本面摘要」段已删除（主位只在情报区）', async () => {
@@ -258,8 +257,8 @@ try {
     for (const bad of ['Gap -8%', 'Gap -8', 'Gap -7.8']) {
       assert.ok(!html.includes(bad), '⛔ 可见区域出现 ' + bad);
     }
-    assert.ok(html.includes('需 ≥ 3% 触发加仓'), '保留的定性/阈值文案必须渲染');
-    assert.ok(html.includes('该片段已移除'), '必须显式声明片段被移除（⛔ 不静默）');
+    assert.doesNotMatch(html, /需 ≥ 3% 触发加仓|回撤至横盘下沿|口径冲突/, '减仓批次不附通用的加仓引导');
+    assert.match(html, /本批策略动作 · 战略减仓/);
   });
 
   await ok('★ 组合环境：主位在页头，且带来源说明（只读引用 /api/dashboard）', async () => {
@@ -287,8 +286,8 @@ try {
     const html = await renderVm(VM(LIVE()));
     assert.ok(html.includes('建议操作后仓位'), '首屏引用建议操作后仓位');
     assert.match(html, /持仓、建议与配置/);
-    assert.match(html, /防守状态与风险/);
-    assert.ok(html.includes('本区承载机会分'), '机会区边界自述');
+    assert.match(html, /本批防守评估/);
+    assert.ok(html.includes('新增仓位的单项筛查'));
   });
 
   await ok('★ 空数据总检（重跑）：⛔ 不出现 0 / NaN / undefined / [object Object]', async () => {

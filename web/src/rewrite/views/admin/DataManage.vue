@@ -9,7 +9,7 @@ const { data, phase, error, refresh } = useCoreFetchLog();
 
 <template>
   <section class="section">
-    <SectionHeader title="抓取日志">
+    <SectionHeader title="数据源与抓取">
       <template #actions>
         <a href="./legacy.html#/admin/data" class="badge outline touch">抓取操作</a>
         <button type="button" class="badge outline touch" :disabled="phase === 'loading'" @click="refresh">刷新</button>
@@ -18,7 +18,7 @@ const { data, phase, error, refresh } = useCoreFetchLog();
     <PageStateBlock v-if="phase !== 'ready'" :phase="phase" :error="error" loading-text="正在读取抓取日志" @retry="refresh" />
     <template v-else>
       <div class="mb-4">
-        <h3>日线定稿</h3>
+        <h3>日线定稿与正式发布</h3>
         <dl class="kv-grid daily-summary">
           <div class="kv"><dt class="kv-k">当前正式批次</dt><dd class="kv-v">{{ data.daily.publication }}</dd></div>
           <template v-if="data.daily.latest">
@@ -27,7 +27,7 @@ const { data, phase, error, refresh } = useCoreFetchLog();
             </dd></div>
             <div class="kv"><dt class="kv-k">已定稿</dt><dd class="kv-v">{{ data.daily.latest.count }}</dd></div>
             <div class="kv"><dt class="kv-k">缺失标的</dt><dd class="kv-v">{{ data.daily.latest.missingCodes }}</dd></div>
-            <div class="kv"><dt class="kv-k">完成时间（北京时间）</dt><dd class="kv-v">{{ data.daily.latest.time }}</dd></div>
+            <div class="kv"><dt class="kv-k">采集结果记录时间（北京时间）</dt><dd class="kv-v">{{ data.daily.latest.time }}</dd></div>
           </template>
         </dl>
         <p v-if="!data.daily.latest" class="state-sub">{{ data.daily.absentText }}</p>

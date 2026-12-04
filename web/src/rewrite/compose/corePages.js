@@ -4,7 +4,7 @@ import { adaptReview } from '../adapters/review.js';
 import { adaptProduction } from '../adapters/production.js';
 import { adaptCoreFetchHealth, adaptFetchLog, fetchStatusLabel, fetchStatusTone } from '../adapters/adminRuntime.js';
 import { useCoreReadPage } from './useCoreReadPage.js';
-import { rawText, dateText, dateTimeText, pctText, scoreText, withMissingText } from '../domain/display.js';
+import { rawText, dateText, dateTimeText, pctText, positionChangeText, scoreText, withMissingText } from '../domain/display.js';
 import { actionLabel } from '../domain/labels.js';
 import { hasValue } from '../domain/provenance.js';
 import { coreFetchLogRows } from '../../utils/core-fetch-log.js';
@@ -57,8 +57,7 @@ export function useCoreReview(filters) {
         target: withMissingText(pctText(row.finalTarget), '未记录').text,
         suggested: withMissingText(pctText(row.suggestedPosition), '未记录').text,
         adjustment: Number.isFinite(row.positionGap.value)
-          ? row.positionGap.value === 0 ? '无需调整（0 个百分点）'
-            : `${row.positionGap.value > 0 ? '+' : ''}${row.positionGap.value.toFixed(1)} 个百分点`
+          ? row.positionGap.value === 0 ? '无需调整（0 个百分点）' : positionChangeText(row.positionGap).text
           : '未记录',
         current: withMissingText(pctText(row.currentPosition), '未记录').text
       })),

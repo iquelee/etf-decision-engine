@@ -1,6 +1,5 @@
 import { hasValue, readField } from '../domain/provenance.js';
-import { formatPercent } from '../domain/format.js';
-import { pctText, withMissingText } from '../domain/display.js';
+import { pctText, positionChangeText, withMissingText } from '../domain/display.js';
 
 const ACTIONS = new Set(['BUILD', 'ADD', 'HOLD', 'WAIT', 'TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT']);
 const PENDING_LABEL = {
@@ -25,7 +24,7 @@ export function executionSummary(action, suggested, gap) {
     return { state: 'unknown', text: '执行仓位待确认' };
   }
   if (value === 0) return { state: 'steady', text: '本次无需调整' };
-  return { state: 'adjust', text: '本次有调整', deltaText: formatPercent(value, 1, true).replace('%', ' 个百分点') };
+  return { state: 'adjust', text: '本次有调整', deltaText: positionChangeText(gap).text };
 }
 
 export function adaptCurrentExecution(action, suggested, gap, current, prov) {
@@ -53,8 +52,8 @@ export function adaptCurrentExecution(action, suggested, gap, current, prov) {
   return { action, suggested, gap, reason: null, summary: executionSummary(action, suggested, gap) };
 }
 
-export function executionPositionText(field, execution, signed = false) {
-  return withMissingText(pctText(field, 1, signed),
+export function executionPositionText(field, execution, isChange = false) {
+  return withMissingText(isChange ? positionChangeText(field) : pctText(field),
     PENDING_LABEL[execution.reason] || '待确认', execution.summary.text);
 }
 

@@ -111,10 +111,10 @@ t.ok('★ position_gap：逐位透传服务端值，⛔ 不重算（SPEC 附录 
   const vm = adaptDashboard(live, RS(), {});
   const c0 = vm.cards.value[0];
   assert.equal(val(c0.positionGap), live.cards[0].position_gap);
-  assert.equal(c0.display.gap.text, '0.0%');
+  assert.equal(c0.display.gap.text, '0.0 个百分点');
   // 反证：若按 final_target − current 重算会得到 -7.8
   assert.notEqual(live.cards[0].final_target - live.cards[0].current_position, live.cards[0].position_gap);
-  assert.notEqual(c0.display.gap.text, '-7.8%');
+  assert.notEqual(c0.display.gap.text, '-7.8 个百分点');
 });
 
 /* ==================== ★ 数字语义（SPEC §10 / 附录 A） ==================== */

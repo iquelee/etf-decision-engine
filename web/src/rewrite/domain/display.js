@@ -79,6 +79,9 @@ export function dispTri(field) {
 /** 仓位 / 涨跌百分比（数值即百分数）：`final_target=0.5` ⇒ `0.5%` */
 export const pctText = (field, digits = 1, withSign = false) => disp(field, (v) => formatPercent(v, digits, withSign));
 
+/** 仓位净变化以百分点显示，保留服务端给出的方向和值。 */
+export const positionChangeText = (field) => disp(field, (v) => formatPercent(v, 1, true).replace('%', ' 个百分点'));
+
 /** 概率 0~1 ⇒ 百分数：`probability=0.72` ⇒ `72.0%`（⛔ 不是 0.7%） */
 export const probText = (field, digits = 1) => disp(field, (v) => formatProbability(v, digits));
 

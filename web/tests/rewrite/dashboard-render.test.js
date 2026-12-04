@@ -151,7 +151,7 @@ try {
     assert.equal(vm.cards.value[0].display.suggested.text, '1.9%');
     assert.equal(vm.decision.adjustmentCount, 0);
     assert.match(html, /本次无需调整/);
-    assert.match(html, /当时策略动作 · 战略减仓/);
+    assert.match(html, /本批策略动作 · 战略减仓/);
     assert.doesNotMatch(html, /分仓待确认/);
   });
 
