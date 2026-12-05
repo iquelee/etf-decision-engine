@@ -246,7 +246,7 @@ t.ok('★ Gen-1：三级全空 ⇒ NONE，「数据未提供」（⛔ 不得显�
   // ⚠️ gen1Detail 对外是 **display 形态** ⇒ 断言 .missing / .reason；原 Field 挂在 .field 上
   assert.equal(vm.gen1Detail.authority.missing, true);
   assert.equal(vm.gen1Detail.authority.reason, MISSING_REASON.CONTRACT_NOT_PROVIDED);
-  assert.equal(vm.gen1Detail.authority.text, '数据未提供');
+  assert.equal(vm.gen1Detail.authority.text, '暂无可用数据');
   assert.equal(vm.gen1Detail.authority.field.state, FIELD_STATE.UNAVAILABLE);
   assert.equal(vm.gen1Detail.healthStatus.missing, true);
   for (const s of ['正常', '无信号', '关闭']) {

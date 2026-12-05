@@ -71,7 +71,7 @@ export function adaptMarketRegime(dashboardRaw, publication) {
   }
   if (dashboardRaw === null || typeof dashboardRaw !== 'object' || Array.isArray(dashboardRaw)) {
     return shell(FIELD_STATE.ERROR, MISSING_REASON.CONTRACT_NOT_PROVIDED,
-      '组合环境读取失败（请求未成功）⇒ 本页不猜测市场状态。');
+      '正式市场环境读取失败，请刷新重试。');
   }
 
   const overview = dashboardRaw.overview && typeof dashboardRaw.overview === 'object'
@@ -80,7 +80,7 @@ export function adaptMarketRegime(dashboardRaw, publication) {
 
   if (!overview) {
     return shell(FIELD_STATE.MISSING, MISSING_REASON.FIELD_ABSENT,
-      '后端响应中没有 `overview` 块 ⇒ 组合环境字段缺失（NOT_PROVIDED）。');
+      '当前发布记录暂无市场环境。');
   }
 
   const regime = readField(overview, 'market_regime', P0);

@@ -36,7 +36,6 @@ defineProps({
     <div class="struct-states">
       <div v-for="r in structure.stateRows" :key="r.dim" class="struct-state">
         <div class="struct-state-dim">{{ r.dim }}</div>
-        <div class="struct-state-code">{{ r.raw && r.raw.value ? r.raw.value : '—' }}</div>
         <div class="struct-state-text">{{ r.codeText }}</div>
       </div>
     </div>
@@ -50,7 +49,7 @@ defineProps({
           <div class="kv"><span class="kv-k">趋势背景</span><span class="kv-v"><FieldValue :d="structure.consolidation.trendContextText" /></span></div>
           <div class="kv"><span class="kv-k">横盘天数</span><span class="kv-v">{{ structure.consolidation.sidewayDaysText.text }}</span></div>
           <div class="kv"><span class="kv-k">横盘振幅</span><span class="kv-v">{{ structure.consolidation.sidewayRangeText.text }}</span></div>
-          <div class="kv"><span class="kv-k">MA20 斜率</span><span class="kv-v">{{ structure.consolidation.ma20SlopeText.text }}</span></div>
+          <div class="kv"><span class="kv-k">20 日均线斜率</span><span class="kv-v">{{ structure.consolidation.ma20SlopeText.text }}</span></div>
           <div class="kv"><span class="kv-k">整理评分</span><span class="kv-v">{{ structure.consolidation.scoreText.text }}<span class="text-11" style="color:var(--c-text-3)">（点数）</span></span></div>
         </div>
       </div>
@@ -59,7 +58,7 @@ defineProps({
         <div class="kv-grid">
           <div class="kv">
             <span class="kv-k">量比</span>
-            <span class="kv-v">{{ structure.volume.ratioText.text }}<span class="text-11" style="color:var(--c-text-3)">（0~1 比例）</span></span>
+            <span class="kv-v">{{ structure.volume.ratioText.text }}<span class="text-11" style="color:var(--c-text-3)">（5 日均量 ÷ 20 日均量）</span></span>
           </div>
           <div class="kv"><span class="kv-k">放量滞涨</span><span class="kv-v"><FieldValue :d="structure.volume.highVolumeStagnation" /></span></div>
           <div class="kv"><span class="kv-k">放量下跌</span><span class="kv-v"><FieldValue :d="structure.volume.highVolumeDecline" /></span></div>
@@ -68,7 +67,7 @@ defineProps({
             <span class="kv-v">{{ price.pricePositionText.text }}<span class="text-11" style="color:var(--c-text-3)">（0~1 比例）</span></span>
           </div>
           <div class="kv"><span class="kv-k">5 日涨跌</span><span class="kv-v">{{ price.change5dText.text }}</span></div>
-          <div class="kv"><span class="kv-k">20 日乖离</span><span class="kv-v">{{ price.bias20dText.text }}</span></div>
+          <div class="kv"><span class="kv-k">较 20 日均线偏离</span><span class="kv-v">{{ price.bias20dText.text }}</span></div>
         </div>
       </div>
     </div>
@@ -77,14 +76,13 @@ defineProps({
 
     <div class="section-title mb-2">均线（价格，元）</div>
     <div class="kv-grid">
-      <div class="kv"><span class="kv-k">MA5</span><span class="kv-v"><FieldValue :d="structure.ma.ma5" /></span></div>
-      <div class="kv"><span class="kv-k">MA10</span><span class="kv-v"><FieldValue :d="structure.ma.ma10" /></span></div>
-      <div class="kv"><span class="kv-k">MA20</span><span class="kv-v"><FieldValue :d="structure.ma.ma20" /></span></div>
-      <div class="kv"><span class="kv-k">MA60</span><span class="kv-v"><FieldValue :d="structure.ma.ma60" /></span></div>
-      <div class="kv"><span class="kv-k">MA120</span><span class="kv-v"><FieldValue :d="structure.ma.ma120" /></span></div>
-      <div class="kv"><span class="kv-k">波动 / 量能</span><span class="kv-v">ATR20 {{ price.atr20Text.text }} · 20 日均量 {{ price.vol20Text.text }}</span></div>
+      <div class="kv"><span class="kv-k">5 日均线</span><span class="kv-v"><FieldValue :d="structure.ma.ma5" /></span></div>
+      <div class="kv"><span class="kv-k">10 日均线</span><span class="kv-v"><FieldValue :d="structure.ma.ma10" /></span></div>
+      <div class="kv"><span class="kv-k">20 日均线</span><span class="kv-v"><FieldValue :d="structure.ma.ma20" /></span></div>
+      <div class="kv"><span class="kv-k">60 日均线</span><span class="kv-v"><FieldValue :d="structure.ma.ma60" /></span></div>
+      <div class="kv"><span class="kv-k">120 日均线</span><span class="kv-v"><FieldValue :d="structure.ma.ma120" /></span></div>
+      <div class="kv"><span class="kv-k">波动 / 量能</span><span class="kv-v">20 日平均真实波幅 {{ price.atr20Text.text }} · 20 日均量 {{ price.vol20Text.text }}</span></div>
     </div>
 
-    <p class="state-sub mt-2">{{ structure.defenseLevelNote }}</p>
   </section>
 </template>

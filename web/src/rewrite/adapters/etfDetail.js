@@ -339,7 +339,7 @@ function adaptDecisionView(d, currentExecution) {
     dateText: dateText(d.decisionDate),
 
     actionText: current.actionText || (hasValue(current.action) ? actionLabel(current.action.value) : fieldStateText(current.action.state)),
-    actionTone: hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
+    actionTone: !current.actionText && hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
     publishedActionText: current.reason && hasValue(d.action) ? actionLabel(d.action.value) : null,
 
     /* 目标与仓位（★ 建议口径，单位=百分数） */
@@ -359,7 +359,7 @@ function adaptDecisionView(d, currentExecution) {
     execution: current.summary,
     decisionReasonText: !current.reason && hasValue(d.decisionReason) ? String(d.decisionReason.value) : '',
     /** 来源标注（⛔ 组件不得硬编码这句话） */
-    gapNote: current.reason === 'ALREADY_FLAT' ? '按登记持仓确认' : current.reason ? current.summary.text : GAP_SOURCE_NOTE,
+    gapNote: current.reason === 'ALREADY_FLAT' ? '按登记持仓确认' : current.reason && current.reason !== 'ZERO_ADJUSTMENT' ? current.summary.text : GAP_SOURCE_NOTE,
     suggestedPosition: d.suggestedPosition,
     suggestedPositionText: executionPositionText(current.suggested, current),
     maxPosition: d.maxPosition,

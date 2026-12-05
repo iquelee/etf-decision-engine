@@ -15,9 +15,9 @@ defineProps({
   /** 错误文案（由 compose 层给出，⛔ 不回显原始堆栈） */
   error: { type: String, default: '' },
   /** 空态说明 */
-  emptyText: { type: String, default: '后端未返回可展示的数据。' },
+  emptyText: { type: String, default: '当前范围暂无可查看的记录。' },
   /** 加载态副文案（各页可覆盖；默认保持 M3 文案） */
-  loadingText: { type: String, default: '正在读取 /api/dashboard 与 /api/constants' },
+  loadingText: { type: String, default: '正在读取页面数据' },
   retryable: { type: Boolean, default: true }
 });
 

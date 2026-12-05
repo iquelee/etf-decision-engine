@@ -3,7 +3,7 @@ import { ref, onMounted } from 'vue';
 import { adminApi } from '../../api/request.js';
 import { formatDateTime } from '../../utils/format.js';
 import {dispatchMessage} from '../../utils/core-dispatch.js';
-import { coreFetchLogRows } from '../../utils/core-fetch-log.js';
+import { coreFetchLogRows, fetchSourceLabel, fetchTaskLabel } from '../../utils/core-fetch-log.js';
 
 const loading = ref(true);
 const error = ref('');
@@ -13,7 +13,7 @@ const triggerMsg = ref('');
 
 // 数据源状态卡（key 与 fetch_log 的 source 字段一一对应）
 const sources = [
-  { name: '日线行情', key: 'daily', desc: '5 ETF 日线 OHLCV + 折溢价（腾讯优先，东财/新浪备份）' },
+  { name: '日线行情', key: 'daily', desc: '5 ETF 日线价格、成交量和折溢价（腾讯优先，东财/新浪备份）' },
   { name: '实时行情', key: 'realtime', desc: '盘中 5 分钟实时快照（腾讯）' },
   { name: '美元指数', key: 'dollar_index', desc: '黄金ETF（518880）宏观（腾讯）' },
   { name: '存储价格', key: 'storage_price', desc: '中韩半导体ETF（513310）DRAM/NAND 现货价（CFM 闪存市场）' },
@@ -22,7 +22,7 @@ const sources = [
   { name: '海外标的', key: 'global', desc: '美光/EWY/纳指/XBI 实时快照（腾讯，每日累积）' },
   { name: 'SEC财报', key: 'sec_financial', desc: '美光 10-Q/10-K 财报（SEC EDGAR 官方 API）' },
   { name: '新闻搜集', key: 'fundamental_news', aliases: ['eastmoney_fastnews', 'news', 'cninfo_holding', 'hkex_holding', 'dart_holding', 'hk_income', 'dart_financial', 'eastmoney_search', 'clinicaltrials', 'openfda', 'biotech_intel', 'etf_holdings'], desc: '赛道公告 / 港交所 / OpenDART / 东财搜索 / 临床与 FDA。点一次即可，约 5～8 分钟；超时请先核对结果，勿作为新操作重复提交' },
-  { name: 'LLM 提取', key: 'llm_extract', aliases: ['llm_global', 'llm_financial'], desc: '重仓股周评 + SEC 硬数字' }
+  { name: '情报自动整理', key: 'llm_extract', aliases: ['llm_global', 'llm_financial'], desc: '重仓股周评 + SEC 硬数字' }
 ];
 
 async function load() {
@@ -72,7 +72,7 @@ function sourceStatus(s) {
   if (liveRun) return { label: '执行中', tone: 'warn' };
   if (last.status === 'running') return { label: '超时未完成', tone: 'bad' };
   if (last.status === 'success') return { label: '正常', tone: 'good' };
-  if (last.status === 'partial') return { label: '降级', tone: 'warn' };
+  if (last.status === 'partial') return { label: '部分成功', tone: 'warn' };
   return { label: '失败', tone: 'bad' };
 }
 
@@ -143,10 +143,10 @@ onMounted(load);
         <tbody>
           <tr v-for="(l, i) in logs" :key="i" :class="{ 'row-over': l.status === 'fail' }">
             <td>{{ formatDateTime(l.fetch_time) }}</td>
-            <td>{{ l.source }}</td>
+            <td>{{ fetchSourceLabel(l.source) }}</td>
             <td><span class="badge" :class="logTone(l.status)">{{ logStatusLabel(l.status) }}</span></td>
             <td>{{ l.item_count ?? '未记录' }}</td>
-            <td>{{ l.task_name || '—' }}</td>
+            <td>{{ fetchTaskLabel(l.task_name) }}</td>
             <td>{{ l.duration_ms ?? '未记录' }}</td>
             <td class="text-small text-2">{{ l.error || '—' }}</td>
           </tr>

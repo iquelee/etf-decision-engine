@@ -2,7 +2,6 @@
 import SectionHeader from '../SectionHeader.vue';
 import FieldValue from '../domain/FieldValue.vue';
 import FreshnessBadge from '../domain/FreshnessBadge.vue';
-import ProvenanceLine from '../domain/ProvenanceLine.vue';
 
 defineProps({
   asOf: { type: Object, required: true },
@@ -21,32 +20,32 @@ defineProps({
 
     <div class="kv-grid">
       <div class="kv">
-        <span class="kv-k">组合快照交易日</span>
+        <span class="kv-k">组合数据交易日</span>
         <span class="kv-v"><FieldValue :d="asOf.snapshotDate" /></span>
       </div>
       <div class="kv">
-        <span class="kv-k">最近决策运行时间（北京时间）</span>
+        <span class="kv-k">引擎状态更新时间（北京时间）</span>
         <span class="kv-v">{{ asOf.decisionRunTime }}</span>
       </div>
       <div class="kv">
-        <span class="kv-k">标的卡数据时点</span>
+        <span class="kv-k">标的最新数据时点</span>
         <span class="kv-v">{{ asOf.cardDataTimeText }}</span>
       </div>
       <div class="kv">
-        <span class="kv-k">取数时刻（北京时间）</span>
+        <span class="kv-k">页面查询时间（北京时间）</span>
         <span class="kv-v">{{ asOf.retrievedAtText }}</span>
       </div>
     </div>
 
     <div class="row-wrap gap-4 mt-3">
       <span class="kv-k">总体</span><FreshnessBadge :freshness="freshness.overall" />
-      <span class="kv-k">组合快照</span><FreshnessBadge :freshness="freshness.snapshot" />
+      <span class="kv-k">组合数据</span><FreshnessBadge :freshness="freshness.snapshot" />
       <span class="kv-k">正式决策</span><FreshnessBadge :freshness="freshness.decision" />
     </div>
 
     <details class="fold mt-3">
       <summary>查看数据来源</summary>
-      <ProvenanceLine :source="provenance.source" :retrieved-at="asOf.retrievedAtText" />
+      <p class="state-sub">决策和仓位建议来自已发布的正式批次。账户持仓和估值来自账户登记及对应行情。</p>
     </details>
 
     <hr class="divider" />

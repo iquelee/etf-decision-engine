@@ -61,7 +61,7 @@ try {
     const html = await renderVm(vm);
 
     assert.ok(html.includes('防守'), '市场环境应渲染「防守」');
-    assert.ok(html.includes('V3 Safety Core'), '必须显式标注正式决策的权威归属');
+    assert.ok(html.includes('正式决策'), '必须显式标注正式决策的权威归属');
     assert.match(html, /当前正式批次/);
     assert.doesNotMatch(html, /组合目标合计|代码上线|资格演进|后端枚举/);
     assert.ok(html.includes('战略减仓'), '关注标的需要渲染动作');
@@ -205,8 +205,8 @@ try {
 
     const vm = adaptDashboard(data, RS(), { retrievedAt: REAL });
     const html = await renderVm(vm);
-    assert.match(html, /暂无关注标的/);
-    assert.match(html, /暂无已确认的防守标的/);
+    assert.match(html, /当前操作建议/);
+    assert.doesNotMatch(html, /暂无关注标的|暂无已确认的防守标的/);
     assert.match(html, /正式策略版本[\s\S]{0,120}v3\.6\.1/);
     assert.match(html, /工程发布版本[\s\S]{0,120}v3\.6\.8/);
     assert.match(html, /已核对的 ETF 仓位/);
@@ -222,7 +222,7 @@ try {
     assert.equal(selection.market.mostDefendLabel, '暂无法确认');
     data.authority.available = false;
     const unavailable = await renderVm(adaptDashboard(data, RS(), { retrievedAt: REAL }));
-    assert.match(unavailable, /当前正式决策暂无法确认/);
+    assert.match(unavailable, /暂无法确认当前正式批次/);
     assert.doesNotMatch(unavailable, /暂无已确认的防守标的|标的风险汇总/);
   });
 
@@ -311,7 +311,7 @@ try {
     assert.ok(!html.includes('>50%'), '⛔ 不得渲染成 50%');
     assert.ok(html.includes('8.3%'), '当前仓位 8.3% 应正常渲染');
     assert.ok(html.includes('15.4%'), '组合仓位 15.4% 应正常渲染');
-    assert.ok(html.includes('0.4% ~ 0.5%'), '目标带应逐项带百分号');
+    assert.doesNotMatch(html, /0\.4% ~ 0\.5%/, '详细参考区间在标的页查看');
   });
 
   await ok('★ 金额默认遮罩：页面渲染 •••• 而非真实金额（隐私默认）', async () => {

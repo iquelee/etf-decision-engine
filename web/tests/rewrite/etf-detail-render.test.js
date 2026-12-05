@@ -86,7 +86,7 @@ try {
       prev = at;
     }
     assert.ok(html.includes('中韩半导体ETF(QDII)'), '页头应渲染标的名称');
-    assert.ok(html.includes('V3 Safety Core · 安全与最终权威'), '正式决策归属必须可见');
+    assert.ok(html.includes('正式决策'), '正式决策归属必须可见');
     assert.doesNotMatch(html, /gen[-_ ]?[12]|反事实/i);
   });
 
@@ -135,8 +135,8 @@ try {
     data.decision.suggested_position = 8.3;
     const html = await renderVm(VM(data));
     const hero = sectionOf(html, 'primary-decision', ['pos-grid']);
-    assert.match(hero, /战略减仓/);
-    assert.match(hero, /本次无需调整/);
+    assert.match(hero, /本批策略动作 · 战略减仓/);
+    assert.match(hero, /本批建议净调整为 0 个百分点/);
     assert.match(hero, /当前持仓/);
     assert.match(hero, /建议操作后仓位/);
     assert.equal((hero.match(/8\.3%/g) || []).length, 2);
@@ -172,7 +172,7 @@ try {
     assert.match(hero, /待确认/);
     assert.match(hero, /持仓已变化，待重新评估/);
     assert.match(html, /核心仓与交易仓尚未确认/);
-    assert.match(html, /本批策略动作 · 等待/);
+    assert.match(html, /等待/);
   });
 
   await ok('分仓待确认的持仓仍可显示已明确的零调整', async () => {
@@ -299,7 +299,7 @@ try {
     assert.match(html, /<details class="fold mt-3"><summary>查看数据来源与待核对项目<\/summary>/);
     assert.match(html, /暂无溢价行情/);
     assert.ok(html.includes('风险 · 溢价率'), '溢价率恒 null 应出现在缺失清单');
-    assert.ok(html.includes('后端下发了该字段但值为 null'), '必须给出缺失原因');
+    assert.ok(html.includes('当前记录暂无该项数值'), '必须给出缺失原因');
   });
 
   /* ==================== G 安全与工程约束 ==================== */
@@ -328,7 +328,7 @@ try {
 
   await ok('G 数据质量：各域新鲜度并列且独立渲染', async () => {
     const html = await renderVm(VM(LIVE()));
-    for (const label of ['决策', 'K 线', '快照', '基本面']) {
+    for (const label of ['正式决策', 'K 线', '技术指标', '基本面']) {
       assert.match(html, new RegExp('class="kv-k">' + label + '</span>'));
     }
     // K 线过期天数量化
@@ -352,8 +352,7 @@ try {
      * ⚠️ 2026-10-02：原断言文本含内部 milestone 编号「（M6）」，该编号属开发期痕迹、
      *   已从生产 UI 移除 ⇒ 契约改为**不含编号的归属页声明**（语义不变：仍须声明归属页）。
      */
-    assert.ok(html.includes('本区<b>不消费</b>的载荷块：'), '必须声明本区不消费的载荷块（边界）');
-    assert.ok(html.includes('属「基本面」页范围，⛔ 不搬进工作台。'), '必须声明深层内容的归属页');
+    assert.ok(!html.includes('不消费'), '情报区只显示用户可读的证据');
     /**
      * ⚠️ 第二阶段起 `layer_breakdown` **已在情报区展示**（属 `fundamental.detail` 内嵌，
      *    M4-P0 曾误记为「属 M6」）⇒ 本条只拦真正不消费的两个**块**。
@@ -367,14 +366,14 @@ try {
 
   await ok('H 机会雷达：分数（点）/ 系数（⛔ 非 %）/ 加仓模式 / 资格 10 项渲染', async () => {
     const html = await renderVm(VM(LIVE()));
-    assert.ok(html.includes('机会 / 辅助信号'), '区块标题');
+    assert.ok(html.includes('机会评分与新增仓位筛查'), '区块标题');
     assert.ok(html.includes('67'), '机会分必须渲染');
-    assert.ok(html.includes('0.70'), '机会系数必须渲染');
+    assert.doesNotMatch(html, /机会系数/, '不重复展示内部系数');
     assert.ok(!html.includes('70%'), '⛔ 机会系数 0.7 不得渲染成 70%');
-    assert.ok(html.includes('新增仓位的单项筛查'));
+    assert.ok(html.includes('查看新增仓位的筛查项目'));
     const items = (html.match(/elig-item/g) || []).length;
     assert.equal(items, 10, '必须渲染 10 项判据，实际 ' + items);
-    assert.ok(html.includes('这些是策略计算中的分项结果。'));
+    assert.ok(html.includes('是否调整由上方的正式决策确定。'));
   });
 
   await ok('筛查全过时仍展示 513310 正式等待与零调整，部分缺失时提示核对', async () => {
@@ -388,10 +387,10 @@ try {
     });
     const vm = VM(raw);
     const html = await renderVm(vm);
-    assert.match(html, /本批策略动作 · 等待/);
-    assert.match(html, /新增仓位的单项筛查 · 筛查通过/);
-    assert.match(html, /本批建议净调整/);
-    assert.match(html, /本批策略目标为 0%/);
+    assert.match(html, /等待/);
+    assert.match(html, /单项通过代表该项符合条件/);
+    assert.match(html, /本次无需调整/);
+    assert.match(html, /策略参考仓位[\s\S]{0,260}0\.0%/);
     assert.doesNotMatch(html, /Gap 0%|总体：allow|口径冲突|回撤至横盘下沿/);
     delete raw.decision.add_eligibility.trend;
     assert.equal(VM(raw).opportunity.eligibility.summary, '筛查记录待核对 · 1 项待核对');
@@ -399,28 +398,26 @@ try {
 
   await ok('★ H 防守雷达：等级 / 分数 / 系数**三重量纲**各自渲染且带说明', async () => {
     const html = await renderVm(VM(LIVE()));
-    assert.ok(html.includes('防守雷达'));
+    assert.ok(html.includes('风险与防守依据'));
     assert.ok(html.includes('轻度防守'), '等级中文（由 domain 映射，⛔ 前端不分档）');
     assert.doesNotMatch(html, /level = 1/, '主界面只展示档位含义');
     assert.ok(html.includes('趋势破坏'), '后端原因');
     assert.ok(html.includes('满分 100'), '分数量纲说明');
-    assert.ok(html.includes('用于修正策略目标'), '系数用途');
     assert.ok(html.includes('>37<'), '分数值');
-    assert.ok(html.includes('0.95'), '系数值');
     assert.ok(!html.includes('95%'), '⛔ defense_penalty=0.95 不得渲染成 95%');
   });
 
   await ok('★ H 防守雷达：`[]` ⇒ 「当前没有返回风险事件数据」（⛔ 不得说「没有风险」）', async () => {
     const html = await renderVm(VM(LIVE()));
     assert.ok(html.includes('当前没有返回风险事件数据。'));
-    assert.ok(html.includes('不等于'), '必须说明 ≠ 没有风险');
+    assert.ok(html.includes('当前风险等级见上方「正式决策」。'));
     assert.ok(!/没有风险[。，]/.test(html), '⛔ 不得出现「没有风险」');
   });
 
   await ok('H 防守雷达：level=0 且无 score/factor ⇒ 显式缺失（⛔ 不补 0 / 1.00）', async () => {
     const html = await renderVm(adaptEtfDetail(FIXTURES.m4('etf-defense-inactive.json'), null, { klineRaw: [], retrievedAt: REAL }));
     assert.ok(html.includes('无防守信号'));
-    assert.ok(html.includes('数据未提供') || html.includes('字段缺失'));
+    assert.ok(html.includes('数据未提供') || html.includes('暂未记录'));
     /**
      * ⚠️ 用 `>1.00<`（元素内容）而非裸 `1.00` —— 量纲说明文案本身就含「0.50 ~ 1.00」。
      */
@@ -436,7 +433,7 @@ try {
     assert.ok(html.includes('情报 / 基本面'));
     assert.ok(html.includes('硬数据') && html.includes('景气 / 财报'));
     assert.ok(html.includes('后端原始信号值'), '必须标注量纲未解释');
-    assert.ok(html.includes('不消费'), '必须登记未消费载荷块');
+    assert.ok(!html.includes('不消费'), '数据详情只显示数据来源与待核对项');
     assert.ok(!html.includes('fundamental_config'), '⛔ 不得出现后端块名');
   });
 
@@ -449,16 +446,16 @@ try {
     const cards = (html.match(/hist-card-nums/g) || []).length;
     assert.equal(cards, 5, '★ 移动卡必须为最近 5 条（D-M5-2），实际 ' + cards);
     assert.ok(html.includes('另有 1 条更早记录，完整审阅见「复盘」页。'), '必须显式说明截断与归口');
-    assert.ok(html.includes('不由当前字段拼装'), '必须声明不伪造');
-    assert.ok(html.includes('完整历史审阅属「复盘」页'), '必须声明完整历史不在此复制');
+    assert.ok(html.includes('各批次发布时的策略记录'));
+    assert.ok(html.includes('完整记录见「复盘」'));
   });
 
   await ok('★★ H 历史四态：文案**两两不同**且都**不伪造**条目', async () => {
     const cases = [
-      ['unavailable', undefined, '数据未提供'],
+      ['unavailable', undefined, '暂无法核实历史决策'],
       ['error', null, '读取失败'],
-      ['empty', [], '为空'],
-      ['malformed', FIXTURES.m4('decisions-error.json'), '缺失']
+      ['empty', [], '暂无历史决策'],
+      ['malformed', FIXTURES.m4('decisions-error.json'), '格式异常']
     ];
     const texts = [];
     for (const [name, raw, expectWord] of cases) {

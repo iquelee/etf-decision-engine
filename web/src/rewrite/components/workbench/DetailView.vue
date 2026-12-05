@@ -79,10 +79,10 @@ defineProps({
     />
 
     <!-- ⑤ Advisory & Opportunity：机会 / 辅助信号（⛔ 不是加仓建议） -->
-    <OpportunityRadar v-if="!vm.accountLoginRequired" :opportunity="vm.opportunity" />
+    <OpportunityRadar v-if="!vm.accountLoginRequired && vm.opportunity.available" :opportunity="vm.opportunity" :formal-reason="vm.decision.decisionReasonText" />
 
     <!-- ⑥ Risk & Defense：防守雷达（★ 只用后端已算结果） -->
-    <DefenseRadar v-if="!vm.accountLoginRequired" :defense="vm.defense" />
+    <DefenseRadar v-if="!vm.accountLoginRequired && vm.defense.available" :defense="vm.defense" />
 
     <!-- ⑧⑨ Evidence：K 线 / 结构 -->
     <KlineSection :kline="vm.kline" :code="vm.identity.codeText" />

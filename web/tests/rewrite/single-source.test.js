@@ -267,7 +267,7 @@ try {
     assert.equal(c.owner, 1, '组合环境 owner 必须为 1（页头）');
     assert.equal(c.ref, 0, '组合环境不得有引用位');
     assert.ok(html.includes('组合环境'), '必须标注标题');
-    assert.ok(html.includes('只读引用：/api/dashboard#overview.market_regime'), '必须带来源说明');
+    assert.ok(html.includes('来自当前已发布批次的市场判断'), '必须显示可读的数据来源');
   });
 
   await ok('★ 组合环境三态：未请求 / 请求失败 / 字段缺失 ⇒ 均「数据未提供」且**不猜**', async () => {
@@ -285,9 +285,9 @@ try {
   await ok('★ 各区块使用业务标题，保留各自的主要信息', async () => {
     const html = await renderVm(VM(LIVE()));
     assert.ok(html.includes('建议操作后仓位'), '首屏引用建议操作后仓位');
-    assert.match(html, /持仓、建议与配置/);
-    assert.match(html, /本批防守评估/);
-    assert.ok(html.includes('新增仓位的单项筛查'));
+    assert.match(html, /持仓与仓位配置/);
+    assert.match(html, /风险与防守依据/);
+    assert.ok(html.includes('查看新增仓位的筛查项目'));
   });
 
   await ok('★ 空数据总检（重跑）：⛔ 不出现 0 / NaN / undefined / [object Object]', async () => {
@@ -448,11 +448,8 @@ try {
      *   那是**接口路径引用**（M5-P5 要求带 provenance），⛔ 不是字段名泄露。
      */
     const html = await renderVm(VM(LIVE()));
-    const occurrences = html.split('market_regime').length - 1;
-    assert.ok(occurrences >= 1, '组合环境必须带来源路径（M5-P5）');
-    const asPath = html.split('#overview.market_regime').length - 1;
-    assert.equal(asPath, occurrences,
-      '⛔ `market_regime` 只能以 `#overview.market_regime` 接口路径形式出现（实际 ' + occurrences + ' 次，其中路径形式 ' + asPath + ' 次）');
+    assert.doesNotMatch(html, /market_regime/, '页面不显示内部字段名');
+    assert.match(VM(LIVE()).marketRegime.provenance.source, /overview\.market_regime$/);
   });
 } finally {
   await server.close();

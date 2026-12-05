@@ -211,7 +211,7 @@ onMounted(loadEtfs);
 
     <div class="card">
       <div class="card-title flex-between">
-        雷达模板指标
+        基本面指标
         <button class="btn" :disabled="loading" @click="selectedCode ? loadConfigs() : loadEtfs()">刷新</button>
       </div>
       <p v-if="seriesFailures.size && !loading" class="text-small text-2" role="status">部分指标最近值读取失败，请刷新重试。</p>
@@ -220,7 +220,7 @@ onMounted(loadEtfs);
         <thead>
           <tr>
             <th>指标</th><th>上次值</th><th>方向</th><th>本次值</th><th>来源</th>
-            <th>数据日期</th><th>置信度(0~1)</th><th>操作</th>
+            <th>数据日期</th><th>记录可信度（0–1）</th><th>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -228,7 +228,7 @@ onMounted(loadEtfs);
             <!-- 定性指标：AI 自动提取，只读展示 -->
             <tr v-if="isQualitative(cfg)">
               <td>
-                <div>{{ cfg.name || cfg.indicator }}</div>
+                <div>{{ cfg.name || '未命名指标' }}</div>
                 <div class="flex gap-4" style="align-items:center;margin-top:4px">
                   <span class="text-small text-2">权重</span>
                   <input v-model="weightInputs[cfg.indicator]" type="number" min="0" max="100" class="input" style="width:64px" />
@@ -236,7 +236,7 @@ onMounted(loadEtfs);
                     {{ savingWeight === cfg.indicator ? '…' : '保存' }}
                   </button>
                 </div>
-                <div class="text-small text-2">{{ cfg.indicator }} · 定性 · AI 自动提取</div>
+                <div class="text-small text-2">文字材料自动整理</div>
               </td>
               <td colspan="3">
                 <span v-if="seriesMap[cfg.indicator]" class="badge" :class="gradeClass(seriesMap[cfg.indicator].value)">
@@ -267,7 +267,7 @@ onMounted(loadEtfs);
             <!-- 量化指标：人工录入数值 -->
             <tr v-else>
               <td>
-                <div>{{ cfg.name || cfg.indicator }}</div>
+                <div>{{ cfg.name || '未命名指标' }}</div>
                 <div class="flex gap-4" style="align-items:center;margin-top:4px">
                   <span class="text-small text-2">权重</span>
                   <input v-model="weightInputs[cfg.indicator]" type="number" min="0" max="100" class="input" style="width:64px" />

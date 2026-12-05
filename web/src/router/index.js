@@ -25,8 +25,8 @@ const routes = [
       { path: 'structure', redirect: '/etf/513310' },
       { path: 'structure/:code', redirect: (to) => ({ name: 'EtfDetail', params: to.params, query: to.query }) },
       { path: 'portfolio', redirect: '/dashboard' },
-      { path: 'review', name: 'Review', component: () => import('../views/Review.vue'), meta: { title: '历史', requiresAuth: true } },
-      { path: 'fundamentals', name: 'Fundamentals', component: () => import('../views/Fundamentals.vue'), meta: { title: '基本面' } },
+      { path: 'review', name: 'Review', component: CoreEntry, beforeEnter: openCore('/review'), meta: { title: '复盘', requiresAuth: true } },
+      { path: 'fundamentals', name: 'Fundamentals', component: CoreEntry, beforeEnter: openCore('/intel'), meta: { title: '情报' } },
       { path: 'intel', redirect: '/fundamentals' }
     ]
   },

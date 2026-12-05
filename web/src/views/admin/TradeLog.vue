@@ -192,7 +192,7 @@ onMounted(() => { load(); loadEtfs(); loadAccount(); });
       <div v-if="loading" class="empty">加载中…</div>
       <table v-else-if="filtered.length" class="table">
         <thead>
-          <tr><th>日期</th><th>标的</th><th>动作</th><th>数量(份)</th><th>价格</th><th>操作后仓位</th><th>原因</th><th>操作</th></tr>
+          <tr><th>日期</th><th>标的</th><th>成交方向</th><th>成交份额</th><th>成交价（元）</th><th>登记成交后仓位</th><th>原因</th><th>操作</th></tr>
         </thead>
         <tbody>
           <tr v-for="t in filtered" :key="t._id">
@@ -235,11 +235,11 @@ onMounted(() => { load(); loadEtfs(); loadAccount(); });
           <div class="form-row"><label class="form-label">数量(份) *</label><input v-model="form.shares" type="number" class="input" /></div>
           <div class="form-row"><label class="form-label">价格 *</label><input v-model="form.price" type="number" step="any" class="input" /></div>
           <div class="form-row">
-            <label class="form-label"><input v-model="overridePosition" type="checkbox" /> 手动覆盖当前仓位</label>
+            <label class="form-label"><input v-model="overridePosition" type="checkbox" /> 手动填写登记成交后的仓位</label>
             <input v-if="overridePosition" v-model="form.position_after" type="number" min="0" max="100" step="any" class="input" aria-label="手动仓位百分比" placeholder="输入 0–100 的仓位百分比" />
           </div>
         </div>
-        <div class="form-row"><label class="form-label">原因 *</label><textarea v-model="form.reason" class="textarea" placeholder="必填，如：横盘缩量加仓 / 风险熔断减仓"></textarea></div>
+        <div class="form-row"><label class="form-label">原因 *</label><textarea v-model="form.reason" class="textarea" placeholder="必填，如：按计划买入 / 风险因素卖出"></textarea></div>
         <div class="text-small text-2" style="margin:-8px 0 4px">仓位按持仓市值 ÷ 总资产自动计算。总资产由现金余额与持仓市值相加得出。</div>
         <div class="flex gap-8 mt-12">
           <button class="btn primary" @click="save">保存</button>

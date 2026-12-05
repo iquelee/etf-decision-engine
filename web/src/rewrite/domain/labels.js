@@ -112,7 +112,7 @@ export function toneForRegime(v) {
 export const STATE_LABELS = Object.freeze({
   W1: '强趋势', W2: '趋势完整', W3: '周线震荡', W4: '趋势破坏', W5: '趋势反转',
   D1: '上涨', D2: '上涨后横盘', D3: '正常回调', D4: '高位震荡', D5: '趋势破坏',
-  H1: '优秀整理(Score≥75·上涨后)', H2: '良好整理(Score≥65)', H3: '一般(量未降)',
+  H1: '上涨后整理充分', H2: '整理较充分', H3: '整理中，成交量未下降',
   H4: '危险(高点下降)', H5: '防守(放量破位)',
   V1: '强缩量', V2: '温和缩量', V3: '正常量能', V4: '放量', V5: '异常放量',
   F1: '加速', F2: '稳定', F3: '中性', F4: '恶化', F5: '证伪',
@@ -127,6 +127,15 @@ export const STATE_DIM_LABELS = Object.freeze({
 export function stateLabel(code) {
   if (code === null || code === undefined || code === '') return '—';
   return STATE_LABELS[String(code)] || String(code);
+}
+
+const TREND_STAGE_LABELS = Object.freeze({
+  S0: '下行', S1: '筑底', S2: '启动', S3: '横盘确认',
+  S4: '突破', S5: '主升', S6: '过热', S7: '结构破坏'
+});
+
+export function trendStageLabel(stage) {
+  return TREND_STAGE_LABELS[stage] || '趋势阶段待确认';
 }
 
 export function stateDimLabel(kind) {
@@ -226,9 +235,9 @@ export const GEN2_BOUNDARY_NOTE = 'Gen-2 当前仅做选池观察与研究，不
 
 export const FIELD_STATE_TEXT = Object.freeze({
   PROVIDED: '',
-  MISSING: '字段缺失',
-  UNAVAILABLE: '数据未提供',
-  STALE: '数据已过期',
+  MISSING: '暂未记录',
+  UNAVAILABLE: '暂无可用数据',
+  STALE: '数据滞后',
   ERROR: '读取失败'
 });
 
@@ -238,11 +247,11 @@ export function fieldStateText(state) {
 }
 
 export const MISSING_REASON_TEXT = Object.freeze({
-  FIELD_ABSENT: '后端未下发该字段',
-  NULL_IN_CONTRACT: '后端下发了该字段但值为 null',
-  CONTRACT_NOT_PROVIDED: '后端契约未下发',
+  FIELD_ABSENT: '当前记录未包含该项',
+  NULL_IN_CONTRACT: '当前记录暂无该项数值',
+  CONTRACT_NOT_PROVIDED: '当前记录未包含该项',
   RUNTIME_STATUS_UNAVAILABLE: '运行时状态不可读',
-  NO_BACKEND_CONTRACT: '尚无后端契约'
+  NO_BACKEND_CONTRACT: '该项暂无可核实记录'
 });
 
 export function missingReasonText(reason) {
@@ -494,7 +503,7 @@ export const KLINE_STATUS_LABEL = Object.freeze({
    * ★ M5-P7（2026-10-01）新增：**畸形载荷**（非数组 / 无可解析日期）⇒ 字段缺失。
    *   此前该态与「无时间戳」共用同一标签 ⇒ 两种语义塌陷成一个（违反 SPEC §9 与 §十一）。
    */
-  FIELD_MISSING: '字段缺失',
+  FIELD_MISSING: '暂未记录',
   /** ★ M5-P7 新增：**合法空数组**（0 根）—— 与「缺失」「失败」都不同 */
   EMPTY: '无行情数据（0 根）'
 });
@@ -624,7 +633,7 @@ export const OPPORTUNITY_NO_DERIVE_NOTE =
 
 /* ---------------- 情报 / 基本面 ---------------- */
 export const INTELLIGENCE_SECTION_TITLE = '情报 / 基本面摘要';
-export const INTELLIGENCE_SECTION_NOTE = '只展示有助于理解当前决策的证据；完整基本面属「基本面」页。';
+export const INTELLIGENCE_SECTION_NOTE = '查看基本面信号和已记录的风险事件。';
 
 /** 基本面分层（`fundamental.detail.layer_breakdown` 的键 → 中文） */
 export const FUND_LAYER_LABELS = Object.freeze({
@@ -652,7 +661,7 @@ export const FUND_WEIGHT_NOTE = '后端原始权重（⛔ 不是百分比）';
  *   `[]` 只能说明「当前没有返回事件数据」，⛔ **不得**说成「没有风险」。
  */
 export const RISK_EVENTS_EMPTY_TEXT = '当前没有返回风险事件数据。';
-export const RISK_EVENTS_EMPTY_NOTE = '⛔ 这不等于「没有风险」—— 只表示接口未返回事件记录。';
+export const RISK_EVENTS_EMPTY_NOTE = '当前风险等级见上方「正式决策」。';
 
 export const RISK_EVENT_STATUS_LABELS = Object.freeze({
   ACTIVE: '生效中', RESOLVED: '已解除', CLOSED: '已关闭'
@@ -671,12 +680,12 @@ export function riskEventStatusLabel(v) {
  *     也 ⛔ 不得据当前字段猜测「持有 → 加仓 → 防守」。
  */
 export const HISTORY_SECTION_TITLE = '历史决策变化';
-export const HISTORY_SOURCE_NOTE = '来源：后端历史决策记录（逐条实测，⛔ 不由当前字段拼装）';
-export const HISTORY_EMPTY_TEXT = '后端返回的历史决策记录为空。';
-export const HISTORY_EMPTY_NOTE = '⛔ 「记录为空」与「接口未提供」是两种不同状态，故文案不同。';
-export const HISTORY_UNAVAILABLE_TEXT = '历史决策变化：数据未提供。';
+export const HISTORY_SOURCE_NOTE = '各批次发布时的策略记录';
+export const HISTORY_EMPTY_TEXT = '当前范围内暂无历史决策。';
+export const HISTORY_EMPTY_NOTE = '';
+export const HISTORY_UNAVAILABLE_TEXT = '暂无法核实历史决策。';
 export const HISTORY_UNAVAILABLE_NOTE =
-  '⛔ 本页不会用当前决策字段拼装历史，也不会据当前字段推测历史动作变化。';
+  '可在复盘页按日期重新查询。';
 
 /** 变化维度（相邻两条实测值的差异，⛔ 不推断原因） */
 export const HISTORY_CHANGE_KINDS = Object.freeze([
@@ -686,7 +695,7 @@ export const HISTORY_CHANGE_KINDS = Object.freeze([
   { key: 'defense', label: '防守' }
 ]);
 
-export const HISTORY_CHANGE_NOTE = '变化 = 相邻两条后端记录的实测值差异（⛔ 不推断原因）。';
+export const HISTORY_CHANGE_NOTE = '变化按相邻两次发布记录比较。';
 
 /* ---------------- M5-P1 · 组合环境（只读引用，owner D-M5-3） ----------------
  * ★ 契约已证实（2026-10-01 只读核对）：
@@ -695,12 +704,12 @@ export const HISTORY_CHANGE_NOTE = '变化 = 相邻两条后端记录的实测�
  *   ⇒ 属**可证明的正式 contract**，故允许只读引用；
  *     ⛔ 但**不得**由标的字段（如 snapshot 的 trend_context）推导市场状态。
  */
-export const MARKET_REGIME_TITLE = '组合环境';
+export const MARKET_REGIME_TITLE = '正式市场环境';
 export const MARKET_REGIME_SOURCE_NOTE =
-  '只读引用：/api/dashboard#overview.market_regime（组合级事实，⛔ 不由标的字段推导）';
+  '来自当前已发布批次的市场判断';
 export const MARKET_REGIME_UNAVAILABLE = '数据未提供';
 export const MARKET_REGIME_UNAVAILABLE_NOTE =
-  '未取到正式契约的组合环境 ⇒ NOT_PROVIDED（⛔ 本页不猜测市场状态）。';
+  '暂无法确认正式市场环境。';
 
 /* ---------------- M5-P1 · 条件文案去冲突定量（owner D-M5-5） ---------------- */
 export const CONDITION_QUANT_STRIPPED_NOTE =
@@ -708,7 +717,7 @@ export const CONDITION_QUANT_STRIPPED_NOTE =
 
 /* ---------------- M5-P1 · 工作台历史边界（owner D-M5-2） ---------------- */
 export const HISTORY_INLINE_NOTE =
-  '工作台只展示与当前判断直接相关的**最近变化**；完整历史审阅属「复盘」页，⛔ 不在此复制完整历史能力。';
+  '查看最近的变化，完整记录见「复盘」。';
 
 /**
  * 截断提示（`shown` 之外还有记录时使用）。
