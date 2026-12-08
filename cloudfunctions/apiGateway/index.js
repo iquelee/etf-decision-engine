@@ -7,6 +7,7 @@
 
 'use strict';
 
+const { createHash, timingSafeEqual } = require('crypto');
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
 const { COLLECTIONS, W_STATE_LABELS, D_STATE_LABELS, H_STATE_LABELS, V_STATE_LABELS, F_STATE_LABELS, C_STATE_LABELS, ACTION_LABELS, RISK_FLAG_LABELS, SECTORS, ETF_NAMES, ENGINE_VERSION, MARKET_REGIME_LABELS } = require('./common/constants');
@@ -28,7 +29,7 @@ const {
 //   ⛔ 不得用 orderBy(...desc).limit(1) 猜"当前权威结果"（见 v365-active-read 的 FORBIDDEN_READ_PATTERNS）
 const publishStore = require('./common/utils/v365-publish-store');
 const activeRead = require('./common/utils/v365-active-read');
-const { readProductionHistory } = require('./common/utils/production-history');
+const { readProductionHistory, validateRun } = require('./common/utils/production-history');
 const { buildReleaseIdentity } = require('./common/utils/release-identity');
 const { V365_COLLECTIONS: RUN_COLLECTIONS } = require('./common/utils/v365-contracts');
 let apiBuildSource = null;
@@ -1202,6 +1203,70 @@ function privateResponse(payload, statusCode = 200) {
   };
 }
 
+function verifyBoardToken(event) {
+  const digest = process.env.ETF_BOARD_TOKEN_SHA256;
+  if (!/^[a-f0-9]{64}$/i.test(digest ?? '')) return false;
+
+  const headers = Object.entries(event.headers || {})
+    .filter(([name]) => name.toLowerCase() === 'authorization');
+  const header = headers.length === 1 ? headers[0][1] : null;
+  const match = typeof header === 'string' && /^Bearer (etf_board_[a-f0-9]{64})$/i.exec(header);
+  if (!match) return false;
+
+  const presented = createHash('sha256').update(match[1]).digest();
+  return timingSafeEqual(presented, Buffer.from(digest, 'hex'));
+}
+
+async function boardRequest(event, method) {
+  if (method !== 'GET') {
+    const response = privateResponse(fail('看板接口仅支持 GET', 405), 405);
+    response.headers.Allow = 'GET';
+    return response;
+  }
+  if (!verifyBoardToken(event)) {
+    const response = privateResponse(fail('看板凭据无效', 401), 401);
+    response.headers['WWW-Authenticate'] = 'Bearer realm="ETF board"';
+    return response;
+  }
+
+  const unavailable = () => privateResponse(fail('正式决策暂不可用', 503), 503);
+  const dataset = await resolveAuthoritative();
+  const { run_status: manifest, expected_trade_date: tradeDate, active_revision: revision } = dataset;
+  const codes = manifest?.expected_codes;
+  if (!dataset.available || !Number.isSafeInteger(revision) || revision <= 0 ||
+      typeof tradeDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(tradeDate) ||
+      !validateRun(dataset, manifest, dataset.decisions, dataset.portfolio) ||
+      codes.some(code => typeof code !== 'string' || !/^\d{6}$/.test(code))) return unavailable();
+
+  const byCode = new Map(dataset.decisions.map(row => [row.code, row]));
+  if (codes.some(code => {
+    const row = byCode.get(code);
+    return !row || typeof row.final_action !== 'string' || !Object.hasOwn(ACTION_LABELS, row.final_action) ||
+      !Number.isFinite(row.final_target) || row.final_target < 0 || row.final_target > 100;
+  })) return unavailable();
+
+  const etfs = await Promise.all(codes.map(code => db.getEtf(code)));
+  const { strategy_version, release_version } = dataset.version_identity || {};
+  return privateResponse(ok({
+    trade_date: tradeDate,
+    revision,
+    strategy_version: typeof strategy_version === 'string' ? strategy_version : null,
+    release_version: typeof release_version === 'string' ? release_version : null,
+    market_regime: formalMarketOverview(dataset.portfolio).market_regime,
+    decisions: codes.map((code, index) => {
+      const row = byCode.get(code);
+      const name = etfs[index]?.name;
+      return {
+        code,
+        name: typeof name === 'string' && name ? name : ETF_NAMES[code] || code,
+        final_action: row.final_action,
+        action_label: ACTION_LABELS[row.final_action],
+        final_target_pct: row.final_target
+      };
+    })
+  }));
+}
+
 async function accountRequest(path, method, event, query) {
   const deny = (message, status) => privateResponse(fail(message, status), status);
   if (method !== 'GET') return deny('账户读取仅支持 GET', 405);
@@ -1232,7 +1297,9 @@ exports.main = async (event = {}, context = {}) => {
   const query = event.queryStringParameters || event.query || {};
   const privateRead = path.startsWith('/api/account/') || path === '/api/review' || path === '/api/portfolio'
     || /^\/api\/etf\/[^/]+\/decisions$/.test(path);
+  const boardRead = path === '/api/board/v1/decisions';
   try {
+    if (boardRead) return await boardRequest(event, method);
     if (privateRead) {
       const accountPath = path.endsWith('/decisions') && path.startsWith('/api/etf/')
         ? path.replace('/api/etf/', '/api/account/etf/') : path;
@@ -1273,6 +1340,7 @@ exports.main = async (event = {}, context = {}) => {
 
     return fail(`未匹配路由: ${method} ${path}`, 404);
   } catch (e) {
+    if (boardRead) return privateResponse(fail('正式决策暂不可用', 503), 503);
     if (privateRead) return privateResponse(fail('账户数据读取失败', 500), 500);
     return fail(String(e.message || e), 500);
   }
