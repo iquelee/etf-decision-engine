@@ -350,7 +350,8 @@ try {
     assert.ok(rawKept, '原始文案必须保留在 VM（供审计）');
     const html = await renderVm(vm);
     assert.ok(!html.includes('Gap -8%'), '⛔ 可见区域不得出现 Gap -8%');
-    assert.ok(html.includes('该片段已移除'), '必须显式声明片段已移除（⛔ 不静默）');
+    assert.doesNotMatch(html, /需 ≥ 3% 触发加仓|口径冲突/);
+    assert.match(html, /本批策略动作 · 战略减仓/);
   });
 } finally {
   await server.close();

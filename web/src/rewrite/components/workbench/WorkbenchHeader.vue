@@ -16,6 +16,7 @@
  *   · 「K 线止于」标注为 **引用位**（主位在「K 线」区，⛔ 页头不渲染第二张图）。
  */
 import ToneBadge from '../domain/ToneBadge.vue';
+import FreshnessBadge from '../domain/FreshnessBadge.vue';
 /* ★ M5-P10（2026-10-01）：删除 dead import `FieldValue`
    （模板与本组件脚本内零引用 —— 用未使用导入扫描器逐项核实） */
 import Fact from '../domain/Fact.vue';
@@ -72,12 +73,12 @@ function dirTone(f) {
         <div class="wb-date-row">
           <span class="wb-date-k">快照日</span>
           <span class="wb-date-v">{{ identity.asOfText.text }}</span>
-          <ToneBadge :text="freshness.snapshot.text" :tone="freshness.snapshot.level === 'FRESH' ? 'good' : 'risk'" small />
+          <FreshnessBadge :freshness="freshness.snapshot" />
         </div>
         <div class="wb-date-row">
-          <span class="wb-date-k">决策日</span>
+          <span class="wb-date-k">批次交易日</span>
           <span class="wb-date-v">{{ decision.dateText.text }}</span>
-          <ToneBadge :text="freshness.decision.text" :tone="freshness.decision.level === 'FRESH' ? 'good' : 'risk'" small />
+          <FreshnessBadge :freshness="freshness.decision" />
         </div>
         <div class="wb-date-row">
           <span class="wb-date-k">K 线止于</span>

@@ -17,6 +17,7 @@ defineProps({
   /** adapter 的 cards Field<Array> */
   cards: { type: Object, required: true },
   title: { type: String, default: '标的' },
+  accountLimited: { type: Boolean, default: false },
   subtitle: { type: String, default: '' }
 });
 </script>
@@ -27,15 +28,18 @@ defineProps({
 
     <!-- 卡片整块缺失 -->
     <div v-if="cards.state !== 'PROVIDED'" class="banner">
-      <div class="banner-text">
-        标的列表：<b>{{ cards.state === 'MISSING' ? '字段缺失' : '数据未提供' }}</b>
-        <template v-if="cards.missingReason">（原因：{{ cards.missingReason }}）</template>
-      </div>
+      <div class="banner-text">暂无法读取本批标的列表。</div>
     </div>
 
     <div v-else-if="cards.value.length === 0" class="banner">
-      <div class="banner-text">标的列表为空（后端返回 0 条）。</div>
+      <div class="banner-text">本批暂无标的记录。</div>
     </div>
+
+    <ul v-else-if="accountLimited" class="etf-navigation-list row-wrap gap-3">
+      <li v-for="c in cards.value" :key="c.display.code">
+        <a class="badge outline touch" :href="c.display.detailHref">{{ c.display.name }} {{ c.display.code }}</a>
+      </li>
+    </ul>
 
     <template v-else>
       <!-- 桌面：表格 -->
@@ -44,38 +48,36 @@ defineProps({
           <thead>
             <tr>
               <th class="col-name">标的</th>
-              <th>动作</th>
-              <th class="num">当前</th>
-              <th class="num">目标</th>
-              <th class="num">缺口</th>
+              <th>当前操作建议</th>
+              <th class="num">当前持仓</th>
+              <th class="num">建议操作后仓位</th>
+              <th class="num">本批策略目标</th>
               <th>超配</th>
               <th>机会</th>
-              <th>风险</th>
+              <th>风险事件</th>
               <th>阶段</th>
-              <th>Gen-1</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="c in cards.value" :key="c.display.code">
               <td class="col-name">
-                <div class="fw-semibold">{{ c.display.name }}</div>
+                <a v-if="c.display.detailHref" class="fw-semibold" :href="c.display.detailHref">{{ c.display.name }}</a>
+                <div v-else class="fw-semibold">{{ c.display.name }}</div>
                 <div class="attn-code">{{ c.display.code }} · {{ c.sectorLabel }}</div>
               </td>
-              <td><ActionBadge :text="c.display.action" :tone="c.display.actionTone" small /></td>
+              <td>
+                <ActionBadge :text="c.display.action" :tone="c.display.actionTone" small />
+                <div class="state-sub">{{ c.display.execution.text }}</div>
+                <div v-if="c.display.waitReasonText" class="state-sub">{{ c.display.waitReasonText }}</div>
+                <div v-if="c.display.publishedActionText" class="state-sub">本批策略动作 · {{ c.display.publishedActionText }}</div>
+              </td>
               <td class="num"><FieldValue :d="c.display.current" /></td>
+              <td class="num"><FieldValue :d="c.display.suggested" strong /></td>
               <td class="num"><FieldValue :d="c.display.target" strong /></td>
-              <td class="num"><FieldValue :d="c.display.gap" /></td>
               <td>{{ c.display.overAlloc }}</td>
               <td><ToneBadge :text="c.display.opportunity" :tone="c.display.opportunityTone" small /></td>
               <td>{{ c.display.risk }}</td>
               <td class="stage-cell" :title="c.display.stageText">{{ c.display.trendStageText }}</td>
-              <td>
-                <ToneBadge
-                  :text="c.display.gen1.available ? c.display.gen1.statusText : '数据未提供'"
-                  :tone="c.display.gen1.available ? c.display.gen1.statusTone : 'muted'"
-                  small
-                />
-              </td>
             </tr>
           </tbody>
         </table>
@@ -86,21 +88,24 @@ defineProps({
         <article v-for="c in cards.value" :key="c.display.code" class="row-card">
           <div class="row-head">
             <div>
-              <div class="fw-semibold">{{ c.display.name }}</div>
+              <a v-if="c.display.detailHref" class="fw-semibold" :href="c.display.detailHref">{{ c.display.name }}</a>
+              <div v-else class="fw-semibold">{{ c.display.name }}</div>
               <div class="attn-code">{{ c.display.code }} · {{ c.sectorLabel }}</div>
             </div>
             <ActionBadge :text="c.display.action" :tone="c.display.actionTone" small />
           </div>
           <div class="row-nums">
-            <div class="kv"><span class="kv-k">当前</span><span class="kv-v"><FieldValue :d="c.display.current" /></span></div>
-            <div class="kv"><span class="kv-k">目标</span><span class="kv-v"><FieldValue :d="c.display.target" strong /></span></div>
-            <div class="kv"><span class="kv-k">缺口</span><span class="kv-v"><FieldValue :d="c.display.gap" /></span></div>
+            <div class="kv"><span class="kv-k">当前持仓</span><span class="kv-v"><FieldValue :d="c.display.current" /></span></div>
+            <div class="kv"><span class="kv-k">建议操作后仓位</span><span class="kv-v"><FieldValue :d="c.display.suggested" strong /></span></div>
+            <div class="kv"><span class="kv-k">本批策略目标</span><span class="kv-v"><FieldValue :d="c.display.target" /></span></div>
             <div class="kv"><span class="kv-k">超配</span><span class="kv-v">{{ c.display.overAlloc }}</span></div>
             <div class="kv"><span class="kv-k">机会</span><span class="kv-v">{{ c.display.opportunity }}</span></div>
-            <div class="kv"><span class="kv-k">风险</span><span class="kv-v">{{ c.display.risk }}</span></div>
+            <div class="kv"><span class="kv-k">风险事件</span><span class="kv-v">{{ c.display.risk }}</span></div>
           </div>
           <p class="state-sub mt-2">{{ c.display.stageText }}</p>
-          <p class="state-sub">Gen-1：{{ c.display.gen1.available ? c.display.gen1.statusText : '数据未提供' }} · 数据时点 {{ c.display.dataTime }}</p>
+          <p v-if="c.display.waitReasonText" class="state-sub">{{ c.display.waitReasonText }}</p>
+          <p class="state-sub">{{ c.display.execution.text }} · 数据时点 {{ c.display.dataTime }}</p>
+          <p v-if="c.display.publishedActionText" class="state-sub">本批策略动作 · {{ c.display.publishedActionText }}</p>
         </article>
       </div>
     </template>

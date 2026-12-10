@@ -1,0 +1,28 @@
+{
+  "status": "SEALED_REAPPLICATION_NOT_AUTHORIZED",
+  "controller_source": "15078b05bb2a0daba536807020b02e47c995949e",
+  "payload_source": "50fcd0f88d120bdf044b7994cf6c87a1596833ab",
+  "zip_sha256": "6ae6099096a6d35760b31a88c6044dbf8d0a820a45200340f79dde4bbc43f5cb",
+  "application_sha256": "752ec53ba34c5f3ae1bb5befd1c92d3e4d578d964f5da5882cf2896ad99d4057",
+  "application_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\budget-reapply-15078b0-20261121\\APPLICATION.json",
+  "original_application_sha256": "2e354d8b1f07eaf942c80cf272562899ffefc669c46b8dddd4c4423e94517b73",
+  "stopped_receipt_sha256": "f68f1e17355e6ce84f0340349f7c5a8a182c984fbbeb9890f430ad2a38398c27",
+  "tty_evidence_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\budget-tty-final-qualified-20261121.json",
+  "tty_evidence_sha256": "6a52eb6a66c43287380083cdce0bf8934825c11f405bd2b6a9035cb17b517f46",
+  "bridge_sha256": "4a8e2d940ecc079224417343c364ffb0f2b131d04a80e764afc68481170aaded",
+  "fresh_preflight_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\budget-reapply-preflight-20261121.json",
+  "fresh_preflight_sha256": "2ac439918c41e52f45d64d9f0275ad72b229dfa3d32e1bf360cf0b7c19ae762d",
+  "stage_a": "137/137",
+  "stage_e": "PASS",
+  "cloud_mutations": 0,
+  "approval_granted": false,
+  "production_recovery_authorized": false,
+  "stage_a_log": {
+    "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\budget-bridge-final-stage-a-20261121.log",
+    "sha256": "eb2683b17ea0add97387a2676cc3066869e51fa59e828d148269bf72d993c6af"
+  },
+  "old_stopped_ledger_preserved": true,
+  "new_upload_url_lookups_authorized_only_after_new_approval": 1,
+  "cloud_function_invocations": 0,
+  "no_new_execution_ledger_created": true
+}

@@ -1,0 +1,16 @@
+{
+  "status": "REAPPLICATION_ONLY_NOT_AUTHORIZED_NOT_APPLIED",
+  "control_source_commit": "95aea86be734a5d87bd865b8c09132f917937d0f",
+  "payload_source_commit": "eff3bf68632b89e22fc0f289758ca54e8b5dec04",
+  "evidence_dir": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-platform-reapplication-95aea86-20261112",
+  "application_sha256": "b2f383fa5628c832c876c4bf4a9ff0dca82139eadc82ee7d39e412e818f2fded",
+  "application_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-platform-reapplication-95aea86-20261112\\APPLICATION.json",
+  "zip_sha256": "c8890a73682116556fa28a63dbf9c1d5f67ffa0c067302bc47ed32dd004cc017",
+  "original_application_sha256": "3d64c494fc03192f044d1fe2938d4da1d88411180fe0b05d998606733a0afcd0",
+  "original_execution_state": "STOPPED_UNCHANGED",
+  "new_uploads_requested": 0,
+  "new_create_submissions_requested": 1,
+  "cloud_mutations": 0,
+  "cloud_invocations": 0,
+  "deployment_authorized": false
+}

@@ -1,0 +1,104 @@
+{
+  "status": "PASS_OFFLINE_RECOVERY_CORE_NOT_DEPLOYABLE",
+  "source_commit": "9094ca918d1c45d060fa3afcc564c6ff76f4c412",
+  "scope": "V3_CORE_ONLY",
+  "source_files_sha256": {
+    "probes/v3-core-recovery/natural-activation-store.js": "ed934dbcf7333387ba15db0f9bb88b1e037853618b2e441a1fed20ef9166943c",
+    "probes/v3-core-recovery/quiescence-plan.js": "f62c4d429b6fde555c0c58e08c94c5cf8da72766555d33d66708488c1601cc46",
+    "tests/core-natural-activation.test.js": "8334575c1267c9caa650a276cb2202016911602cbb74de0509ea3d9c57c93f61",
+    "tests/core-recovery-quiescence.test.js": "ce5cec5bd3c3b941b022294d8fe73ba6adbbbdedcf9bc13702cce1a2c0c4f63c"
+  },
+  "readonly_observed_at": "2026-11-21T14:05:30.387Z",
+  "root_state": "HOLD_UNKNOWN_REV2_EPOCH1",
+  "materializer_state": "HOLD_IDLE_REV3_EPOCH1",
+  "formal_trade_date": "2026-11-17",
+  "formal_pointer_revision": 44,
+  "current_rollout_state": "OPEN",
+  "dispatch_job_count": 0,
+  "unfinished_cycle_count": 0,
+  "daily_coverage": {
+    "2026-11-17": {
+      "rows": 6,
+      "structurally_valid": 6,
+      "benchmark_present": true,
+      "explicit_final": 6
+    },
+    "2026-11-18": {
+      "rows": 5,
+      "structurally_valid": 0,
+      "benchmark_present": false,
+      "explicit_final": 0
+    },
+    "2026-11-19": {
+      "rows": 5,
+      "structurally_valid": 0,
+      "benchmark_present": false,
+      "explicit_final": 0
+    },
+    "2026-11-20": {
+      "rows": 5,
+      "structurally_valid": 0,
+      "benchmark_present": false,
+      "explicit_final": 0
+    }
+  },
+  "production_async_ttl_seconds": 21600,
+  "production_default_retry_num": 2,
+  "production_432_retry_num": -1,
+  "conservative_per_hop_model_seconds": 65415,
+  "entry_only_model_seconds": 22265,
+  "entry_only_model_proven": false,
+  "actual_entries_closed": false,
+  "platform_quiescence_proven": false,
+  "activation_cases_each": 38,
+  "quiescence_negative_cases": 22,
+  "actual_sdk_database": "1.4.1",
+  "node24_actual_sdk": "PASS_38",
+  "node22_actual_sdk": "PASS_38",
+  "network_attempts_in_replays": 0,
+  "stage_a": "141/141",
+  "stage_e": "PASS",
+  "immutable_locks": "23/23",
+  "gen1_feature_locks": "11/11",
+  "production_payload_source_unchanged": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855",
+  "proposed_code_targets": [
+    "materializeIndicatorsNode24",
+    "fetchDailyDataNode24",
+    "adminGatewayNode24"
+  ],
+  "host_execution_entry": "ABSENT",
+  "rollout_cas_adapter": "ABSENT",
+  "production_application": "DRAFT_NOT_EXECUTABLE",
+  "approval_requested": false,
+  "cloud_mutations": 0,
+  "cloud_function_invocations": 0,
+  "live_sdk_transactions": 0,
+  "gen1_gen2_changes": 0,
+  "production_recovery_authorized": false,
+  "proofs": {
+    "READONLY_SURVEY.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/recovery-preparation-20261121/READONLY_SURVEY.json",
+      "sha256": "eff68630674fdf41a9651cf5b4d3294dca3a767866cda3a213507b5c4c5ecd2b"
+    },
+    "QUIESCENCE_MODEL.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/recovery-preparation-20261121/QUIESCENCE_MODEL.json",
+      "sha256": "1ef4d498266a223b7b9026bcdb7752e022ceb88b09ee7017b1f48217d68364af"
+    },
+    "RECOVERY_DRAFT_WITH_QUALIFICATION.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/recovery-preparation-20261121/RECOVERY_DRAFT_WITH_QUALIFICATION.json",
+      "sha256": "9037377d195cc703d61199b3f527d69b8050a60c3657662db54f999e999de53d"
+    },
+    "activation-sdk24.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/recovery-preparation-20261121/activation-sdk24.json",
+      "sha256": "70beba86e37adcadf68babaf7853844231e87b926650caf12d090c1f2977918d"
+    },
+    "activation-sdk22.json": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/recovery-preparation-20261121/activation-sdk22.json",
+      "sha256": "77e4c1363c6157a0676512265636126bd956bbbf7a5eb8742610f30f7df4980c"
+    },
+    "stage-a-final.log": {
+      "path": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/recovery-preparation-20261121/stage-a-final.log",
+      "sha256": "54ee39c98d4081c08387ec9c3420ac8510511e2d53705ddf1fe07a2e8cffe23c"
+    }
+  }
+}

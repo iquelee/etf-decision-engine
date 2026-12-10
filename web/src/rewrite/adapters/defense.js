@@ -20,7 +20,7 @@
  */
 import { readField, unavailable, provenance, hasValue } from '../domain/provenance.js';
 import { FIELD_STATE, MISSING_REASON, AUTHORITY } from '../domain/enums.js';
-import { scoreText, ratioText, rawText, disp, pctText } from '../domain/display.js';
+import { scoreText, ratioText, rawText, disp, pctText, withMissingText } from '../domain/display.js';
 import {
   defenseLevelLabel, toneForDefenseLevel, riskLabel, toneForRisk, overAllocLabel,
   normalizeRisk, fieldStateText, DEFENSE_SCORE_NOTE, DEFENSE_PENALTY_NOTE, DEFENSE_READONLY_NOTE,
@@ -119,7 +119,7 @@ export function adaptDefense(decisionVm, riskEventsField, snapshot) {
     })(),
     premiumRate: readField(snapshot, 'premium_rate', P('snapshot.premium_rate')),
     /** ★ display 形态（⛔ 组件不得自行拼 % 或判断缺失） */
-    premiumRateText: pctText(readField(snapshot, 'premium_rate', P('snapshot.premium_rate'))),
+    premiumRateText: withMissingText(pctText(readField(snapshot, 'premium_rate', P('snapshot.premium_rate'))), '暂无溢价行情'),
 
     events,
     readonlyNote: DEFENSE_READONLY_NOTE,

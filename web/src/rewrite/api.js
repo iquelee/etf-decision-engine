@@ -14,6 +14,8 @@
 
 // ⚠️ `import.meta.env` 由 Vite 注入；裸 Node（跑测试）下为 undefined ⇒ 用空对象兜底，
 //    使本模块可在无打包器环境下被 import（api-client 测试需要）。
+import {fetchAdminOperation} from '../utils/admin-operations.js';
+import {isDispatchEndpoint, unwrapCoreDispatch} from '../utils/core-dispatch.js';
 const ENV = import.meta.env || {};
 const API_BASE = ENV.VITE_API_BASE || '';
 const ADMIN_BASE = ENV.VITE_ADMIN_BASE || '';
@@ -47,7 +49,8 @@ export const API_ERROR_KIND = Object.freeze({
   HTTP: 'HTTP',
   UNAUTHORIZED: 'UNAUTHORIZED',
   ENVELOPE: 'ENVELOPE',
-  PARSE: 'PARSE'
+  PARSE: 'PARSE',
+  PENDING_OPERATION: 'PENDING_OPERATION'
 });
 
 export class ApiError extends Error {
@@ -97,13 +100,16 @@ async function call(base, path, { method = 'GET', body, auth = false, signal, ti
 
   let res;
   try {
-    res = await fetch(base + path, {
+    const init = {
       method,
       headers,
+      cache: auth ? 'no-store' : undefined,
       body: method === 'GET' ? undefined : JSON.stringify(body === undefined ? {} : body),
       signal: controller ? controller.signal : signal
-    });
+    };
+    res = method === 'POST' && path.startsWith('/api/admin/') ? await fetchAdminOperation(base + path, init) : await fetch(base + path, init);
   } catch (e) {
+    if (e && e.pendingOperation) throw new ApiError(API_ERROR_KIND.PENDING_OPERATION, e.message);
     if (e && e.name === 'AbortError') {
       throw new ApiError(API_ERROR_KIND.TIMEOUT, '请求超时（' + timeoutMs + 'ms）');
     }
@@ -134,7 +140,7 @@ async function call(base, path, { method = 'GET', body, auth = false, signal, ti
   if (json && json.code != null && json.code !== 0) {
     throw new ApiError(API_ERROR_KIND.ENVELOPE, json.message || '请求失败', { code: json.code, httpStatus: res.status });
   }
-  return json && 'data' in json ? json.data : json;
+  return isDispatchEndpoint(path) ? unwrapCoreDispatch(json,path) : json && 'data' in json ? json.data : json;
 }
 
 const q = (obj = {}) => {
@@ -146,15 +152,23 @@ const q = (obj = {}) => {
   return t ? '?' + t : '';
 };
 
+function readAccountOrPublic(path) {
+  return getToken()
+    ? call(API_BASE, path.replace(/^\/api\//, '/api/account/'), { auth: true })
+    : call(API_BASE, path);
+}
+
 /* ---------------- 前台只读端点 ---------------- */
 
 export const api = {
-  constants: () => call(API_BASE, '/api/constants'),
-  dashboard: () => call(API_BASE, '/api/dashboard'),
-  etfList: () => call(API_BASE, '/api/etf/list'),
-  etfDetail: (code) => call(API_BASE, '/api/etf/' + encodeURIComponent(code)),
+  constants: () => readAccountOrPublic('/api/constants'),
+  dashboard: () => readAccountOrPublic('/api/dashboard'),
+  etfList: () => readAccountOrPublic('/api/etf/list'),
+  etfDetail: (code) => readAccountOrPublic('/api/etf/' + encodeURIComponent(code)),
   kline: (code, period = 'daily') => call(API_BASE, '/api/etf/' + encodeURIComponent(code) + '/kline' + q({ period })),
-  decisions: (code, from, to) => call(API_BASE, '/api/etf/' + encodeURIComponent(code) + '/decisions' + q({ from, to })),
+  decisions: (code, from, to) => getToken()
+    ? call(API_BASE, '/api/account/etf/' + encodeURIComponent(code) + '/decisions' + q({ from, to, include_provenance: '1' }), { auth: true })
+    : Promise.resolve(undefined),
   /** ⚠️ 需鉴权（SPEC §8.1） */
   review: (from, to, code, action) => call(API_BASE, '/api/review' + q({ from, to, code, action }), { auth: true }),
   fundamentals: () => call(API_BASE, '/api/fundamentals'),
@@ -193,9 +207,7 @@ export const admin = {
   trades: () => call(ADMIN_BASE, '/api/admin/trade', { auth: true }),
   tradeCreate: (body) => call(ADMIN_BASE, '/api/admin/trade', { method: 'POST', body: { ...body, _op: 'create' }, auth: true }),
   tradeUpdate: (body) => call(ADMIN_BASE, '/api/admin/trade', { method: 'POST', body: { ...body, _op: 'update' }, auth: true }),
-  tradeDelete: (id) => call(ADMIN_BASE, '/api/admin/trade', { method: 'POST', body: { _id: id, _op: 'delete' }, auth: true }),
-
-  portfolioSnapshot: (body) => call(ADMIN_BASE, '/api/admin/portfolio/snapshot', { method: 'POST', body, auth: true })
+  tradeDelete: (id) => call(ADMIN_BASE, '/api/admin/trade', { method: 'POST', body: { _id: id, _op: 'delete' }, auth: true })
 };
 
 export default { api, admin };

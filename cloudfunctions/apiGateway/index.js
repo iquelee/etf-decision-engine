@@ -7,11 +7,14 @@
 
 'use strict';
 
+const { createHash, timingSafeEqual } = require('crypto');
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
-const { COLLECTIONS, W_STATE_LABELS, D_STATE_LABELS, H_STATE_LABELS, V_STATE_LABELS, F_STATE_LABELS, C_STATE_LABELS, ACTION_LABELS, RISK_FLAG_LABELS, SECTORS, ETF_NAMES, ENGINE_VERSION } = require('./common/constants');
-const { bookFromPositions } = require('./common/utils/live-asset');
-const { replayAverageCost, unrealizedPnl } = require('./common/utils/pnl');
+const { COLLECTIONS, W_STATE_LABELS, D_STATE_LABELS, H_STATE_LABELS, V_STATE_LABELS, F_STATE_LABELS, C_STATE_LABELS, ACTION_LABELS, RISK_FLAG_LABELS, SECTORS, ETF_NAMES, ENGINE_VERSION, MARKET_REGIME_LABELS } = require('./common/constants');
+const { readAccountLedger, readAccountSnapshots, readAccountOverview } = require('./common/utils/portfolio-account');
+const { inspectAccountPosition, bookFromRegisteredPositions } = require('./common/account-position');
+const { getAdminToken, verifyAdminToken } = require('./common/utils/admin-auth');
+const { calendarExpiryStatus, loadRepoCalendar, resolveExpectedTradeDate } = require('./common/utils/cn-trading-calendar');
 const { actualHeldPosition } = require('./common/utils/review-position');
 const { computeReviewStats } = require('./common/utils/review-stats');
 const { computeCooldownDays } = require('./common/utils/cooldown');
@@ -21,8 +24,191 @@ const { buildPortfolioMlShadow, buildEtfMlShadow, slimCardMlShadow } = require('
 const {
   buildSystemRuntime, buildEtfUiViewModel, buildReviewGen1, buildLegacyNotice, engineFromDecision
 } = require('./common/utils/gen1-ui-view-model');
+// V3.6.5 Reader Migration：统一 Authoritative Read Resolver
+//   语义：endpoint → resolver → active_run_pointer → active run_id → 只读该 run_id 的数据
+//   ⛔ 不得用 orderBy(...desc).limit(1) 猜"当前权威结果"（见 v365-active-read 的 FORBIDDEN_READ_PATTERNS）
+const publishStore = require('./common/utils/v365-publish-store');
+const activeRead = require('./common/utils/v365-active-read');
+const { readProductionHistory, validateRun } = require('./common/utils/production-history');
+const { buildReleaseIdentity } = require('./common/utils/release-identity');
+const { V365_COLLECTIONS: RUN_COLLECTIONS } = require('./common/utils/v365-contracts');
+let apiBuildSource = null;
+try { apiBuildSource = require('./RELEASE_SOURCE.json'); } catch (e) { /* older/source-only packages have no build identity */ }
+
+async function withReleaseIdentity(dataset, runtime) {
+  const manifest = dataset.run_status;
+  let history = null;
+  if (manifest && manifest.run_id) {
+    try {
+      const rows=await db.query(RUN_COLLECTIONS.RUN_HISTORY, {run_id:manifest.run_id},{limit:1});
+      history=rows[0] || null;
+    } catch (e) { /* expose missing identity as null; never infer it from another run */ }
+  }
+  const identity=buildReleaseIdentity({runtime,manifest,history,decision:dataset.decisions && dataset.decisions[0],apiSource:apiBuildSource});
+  return {...dataset,version_identity:identity,
+    run_status:manifest ? {...manifest,engine_version:identity.release_version} : null};
+}
 
 const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV });
+
+/* ------------------------------------------------------------------ *
+ * V3.6.5 authoritative 读取入口（唯一；⛔ endpoint 不得自行拼装）
+ * ------------------------------------------------------------------ */
+
+let _authStore = null;
+/** 懒建发布存储适配器（只读用途；读 pointer + candidate 集合） */
+function authoritativeStore() {
+  if (!_authStore) {
+    try {
+      _authStore = publishStore.createCloudbaseStore({ db });
+    } catch (e) {
+      _authStore = null;
+    }
+  }
+  return _authStore;
+}
+
+/**
+ * 解析 authoritative 数据集（**一次请求只调一次** ⇒ 单请求 run pinning）。
+ * store 不可用时返回 fail-closed 结果（⛔ 绝不回退 latest）。
+ */
+async function resolveAuthoritative(codes) {
+  const store = authoritativeStore();
+  if (!store) {
+    return activeRead.readAuthoritativeDataset({
+      // 空 store：所有读取均视为不可用 ⇒ fail-closed
+      getPointer: async () => null,
+      listCandidates: async () => [],
+      getCandidate: async () => null,
+      getManifest: async () => null
+    }, { expected_codes: codes });
+  }
+  return withReleaseIdentity(await activeRead.readAuthoritativeDataset(store, { expected_codes: codes }));
+}
+
+/** 读一个 code 的 authoritative decision（薄封装，内部仍只读一次 pointer） */
+async function resolveAuthoritativeDecision(code) {
+  return activeRead.readActiveDecision(authoritativeStore() || {
+    getPointer: async () => null,
+    listCandidates: async () => [],
+    getCandidate: async () => null,
+    getManifest: async () => null
+  }, { code, expected_codes: [code] });
+}
+
+/**
+ * 兼容投影：把「run 产物」与「用户维护的可变资产字段」合成一个 **legacy-shape** 快照对象。
+ *
+ * ⚠️ 两轴来源不同，必须分别取：
+ *   - run 轴（`run_candidate_portfolio`）：snapshot_date / market_regime / strategic_cash /
+ *     deployable_cash / semi_position / 诊断字段 / intended_* …
+ *   - 可变轴（legacy `portfolio_snapshot` 最新）：total_asset / cash_balance / total_pnl /
+ *     asset_source / auto_pnl / holdings_mv —— 账户快照，独立于决策发布
+ * ⛔ 不是"大一统 snapshot"；两条轴的时间语义不同（见 provenance）。
+ */
+const MUTABLE_ASSET_FIELDS = Object.freeze([
+  'total_asset', 'cash_balance', 'total_pnl', 'asset_source', 'auto_pnl', 'holdings_mv'
+]);
+
+function projectCompatSnapshot(runPortfolio, mutableLatest) {
+  if (!runPortfolio && !mutableLatest) return null;
+  const out = {};
+  // 1) 先铺可变轴（仅限用户维护字段）
+  if (mutableLatest) {
+    MUTABLE_ASSET_FIELDS.forEach((f) => {
+      if (mutableLatest[f] !== undefined) out[f] = mutableLatest[f];
+    });
+  }
+  // 2) run 轴覆盖（run 产物优先；可变字段不在覆盖集内，故不会被冲掉）
+  if (runPortfolio) {
+    Object.keys(runPortfolio).forEach((k) => {
+      if (MUTABLE_ASSET_FIELDS.indexOf(k) >= 0) return;   // 可变字段跳过
+      if (k === 'run_id' || k === 'candidate_key' || k === 'written_at') return;
+      out[k] = runPortfolio[k];
+    });
+  }
+  return out;
+}
+
+const SELL_ACTIONS = new Set(['TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT']);
+
+function currentExecution(decision, position, shares, splitRevision) {
+  if (!decision?.final_action) return null;
+  const { final_action, suggested_position, position_gap, risk_flag, risk_override } = decision;
+  const current = position.current_position;
+  if (current === 0 && shares === 0 && SELL_ACTIONS.has(final_action)) {
+    return { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' };
+  }
+  if (current == null) return { reason: 'POSITION_UNCONFIRMED' };
+  // Both strategy paths store the signed execution adjustment rounded to one decimal.
+  if (Number.isFinite(suggested_position) && Number.isFinite(position_gap)
+    && Math.abs(current - (suggested_position - position_gap)) > 0.050001) {
+    return { reason: 'POSITION_CHANGED' };
+  }
+  if ((final_action === 'STRATEGIC_REDUCE' || final_action === 'TACTICAL_REDUCE')
+    && Number.isFinite(shares) && shares > 0 && current > 0
+    && suggested_position === current && position_gap === 0
+    && risk_flag !== 'RED' && risk_override !== true) {
+    return { action: 'HOLD', suggested_position: current, position_gap: 0, reason: 'NO_POSITION_ADJUSTMENT' };
+  }
+  if (SELL_ACTIONS.has(final_action)) {
+    if (position.split_status === 'UNCONFIRMED') return { reason: 'POSITION_SPLIT_UNCONFIRMED' };
+    if (splitRevision > 0 && decision.account_split_revision !== splitRevision) {
+      return { reason: 'POSITION_SPLIT_CHANGED' };
+    }
+  }
+  return null;
+}
+
+/** 可变轴 provenance（§8） */
+async function mutableStateProvenance(positions) {
+  const rows = positions || [];
+  let latest = null;
+  rows.forEach((r) => {
+    const t = r && r.updated_at != null ? String(r.updated_at) : null;
+    if (t && (latest == null || t > latest)) latest = t;
+  });
+  return activeRead.buildMutableStateProvenance({
+    rows,
+    position_source: 'portfolio_position(current mutable state, admin/trade-maintained)'
+  });
+}
+
+/**
+ * 轻量 pointer provenance（供只读单文档的端点用，例如 `getConstants`）。
+ * 只读 pointer，不读 run 数据 ⇒ 开销最小；⛔ 仍走同一 selector，不得用 latest 猜。
+ */
+async function resolvePointerProvenance(runtime) {
+  const store = authoritativeStore();
+  if (!store) {
+    return activeRead.buildAuthoritativeProvenance({
+      status: activeRead.AUTH_READ_STATUS.AUTHORITATIVE_READ_UNAVAILABLE,
+      available: false, reason: activeRead.AUTH_READ_REASON.READ_ERROR
+    });
+  }
+  try {
+    const ptr = await activeRead.resolveActivePointer(store);
+    if (!ptr.resolved) {
+      return activeRead.buildAuthoritativeProvenance({
+        status: activeRead.AUTH_READ_STATUS.AUTHORITATIVE_READ_UNAVAILABLE,
+        available: false, reason: activeRead.AUTH_READ_REASON.NO_ACTIVE_POINTER
+      });
+    }
+    const manifests=await db.query(RUN_COLLECTIONS.RUN_MANIFEST,{run_id:ptr.run_id},{limit:1});
+    const ds=await withReleaseIdentity({run_status:manifests[0] || null,decisions:[]},runtime);
+    const authority=activeRead.buildAuthoritativeProvenance({
+      status: activeRead.AUTH_READ_STATUS.OK, available: true, reason: null,
+      active_run_id: ptr.run_id, active_revision: ptr.revision,
+      expected_trade_date: ptr.expected_trade_date, run_status: ds.run_status
+    });
+    return {...authority,version_identity:ds.version_identity};
+  } catch (e) {
+    return activeRead.buildAuthoritativeProvenance({
+      status: activeRead.AUTH_READ_STATUS.AUTHORITATIVE_READ_UNAVAILABLE,
+      available: false, reason: activeRead.AUTH_READ_REASON.READ_ERROR
+    });
+  }
+}
 
 async function getLatestMlShadowSignal(code) {
   try {
@@ -78,44 +264,25 @@ function withChineseActionLabel(decision) {
  * @param {object} decision decision_result 文档
  * @returns {string|null} 如「周线趋势未过；横盘结构未过」或 null（非等待状态）
  */
-function buildWaitReason(decision) {
-  if (!decision) return null;
-  const ae = decision.add_eligibility;
-  const action = decision.final_action;
-  if (!ae || !action) return null;
-  // 仅对"等待/持有/暂停"类动作展示卡点；减仓/清仓本身是动作不是等待
-  if (['BUILD', 'ADD', 'HOLD', 'WAIT'].indexOf(action) < 0) return null;
-  const labels = {
-    trend: '周线趋势未过',
-    structure: '横盘结构未过',
-    volume: '量能未缩',
-    fund: '基本面转弱',
-    chase: '位置偏高',
-    limit: '已达上限',
-    sector: '赛道超配',
-    risk: '风险暂停',
-    cooldown: '冷静期内',
-    regime: '市场环境防守'
+function formalMarketOverview(portfolio) {
+  if (!portfolio) return null;
+  const market = portfolio.decision_market_regime;
+  return {
+    snapshot_date: portfolio.snapshot_date ?? null,
+    market_regime: Object.hasOwn(MARKET_REGIME_LABELS, market) ? market : null,
+    snapshot_market_regime: portfolio.market_regime ?? null
   };
-  const blocked = Object.keys(labels).filter((k) => ae[k] === 'pause' || ae[k] === 'forbid');
-  if (!blocked.length) return null;
-  // 主因 + 次因（最多 2 个）
-  return blocked.slice(0, 2).map((k) => labels[k]).join('；');
 }
 
-async function computeDashboardPnl(etfs) {
-  const raw = await db.query(COLLECTIONS.TRADE_LOG, {}, {
-    orderBy: [{ field: 'trade_date', direction: 'asc' }]
-  }).catch(() => []);
-  const holdings = replayAverageCost(raw || []);
-  const prices = {};
-  await Promise.all((etfs || []).map(async (e) => {
-    const daily = await db.query(COLLECTIONS.ETF_DAILY, { code: e.code }, {
-      orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 1
-    }).catch(() => []);
-    if (daily.length) prices[e.code] = Number(daily[0].close);
-  }));
-  return unrealizedPnl(holdings, prices);
+function publishedDecisionReason(decision) {
+  const reason = decision?.decision_reason;
+  if (typeof reason?.text !== 'string' || typeof reason.code !== 'string') return null;
+  const format = value => Number(value.toFixed(2));
+  if (reason.code === 'ADD_GAP_BELOW_THRESHOLD'
+      && Number.isFinite(reason.gap_pp) && Number.isFinite(reason.threshold_pp)) {
+    return { ...reason, text: `目标差距 ${format(reason.gap_pp)} 个百分点，常规加仓门槛 ${format(reason.threshold_pp)} 个百分点` };
+  }
+  return reason;
 }
 
 /** 三问 + 账户总览 + 5 ETF 状态卡 */
@@ -158,34 +325,43 @@ async function getDashboard() {
   } catch (e) { /* 读不到不阻断 */ }
   // 组合级 Shadow 状态（顶栏）；标的级信号挂在 cards[].ml_shadow
   const ml_shadow = buildPortfolioMlShadow(paramBag);
-  const snapshots = await db.query(COLLECTIONS.PORTFOLIO_SNAPSHOT, {}, {
-    orderBy: [{ field: 'snapshot_date', direction: 'desc' }], limit: 1
-  });
-  const portSnapshot = snapshots[0] || null;  // P2-2：并发拉取所有 ETF 的最新决策（原顺序 await → Promise.all，标的池扩大不线性变慢）
-  // PR-UI-01：三层契约的运行时真相（authority/health 只来自 runtime_status）
+
+  // ================= V3.6.5 Reader Migration：双轴读取 =================
+  // ① Authoritative 轴（不可变 run 产物）：decision + run portfolio —— selector = active_run_pointer.run_id
+  const auth = await resolveAuthoritative(etfs.map((e) => e.code));
+  // ② Mutable 轴：先取成交再取现金基准，避免首次记录基准时混用新成交和旧快照。
+  const ledger = await readAccountLedger(db).catch(() => null);
+  const mutableSnapshots = await readAccountSnapshots(db).catch(() => null);
+  const mutableLatest = mutableSnapshots?.[0] || null;
+  // 兼容投影：run 轴供决策字段、可变轴供资产字段（⛔ 两者不是同一时间轴）
+  const portSnapshot = projectCompatSnapshot(auth.available ? auth.portfolio : null, mutableLatest);
+
+  // PR-UI-01：三层契约的运行时真相（authority/health 只来自 runtime_status —— 单文档按 key 取，不可能读到 candidate）
   const runtime = await getRuntimeStatus();
   const decisionsMap = {};
   const mlSignalMap = {};
   await Promise.all(etfs.map(async (etf) => {
-    const [dec, sig] = await Promise.all([
-      db.getLatestDecision(etf.code),
+    const [sig] = await Promise.all([
       getLatestMlShadowSignal(etf.code)
     ]);
-    decisionsMap[etf.code] = dec;
+    // ★ authoritative decision 只来自 active run（⛔ 不再 db.getLatestDecision 取最新）
+    decisionsMap[etf.code] = auth.available ? (auth.decision_map[etf.code] || null) : null;
     mlSignalMap[etf.code] = sig;
   }));
 
   const cards = [];
   for (const etf of etfs) {
     const decision = decisionsMap[etf.code];
-    const pos = positions.find((p) => p.code === etf.code) || {
+    const actualPos = positions.find((p) => p.code === etf.code);
+    const pos = actualPos || {
       current_position: 0, target_position: etf.target_position || 0, max_position: etf.max_position || 30
     };
+    const accountPosition = inspectAccountPosition(actualPos);
     const stage = decision && decision.stage_summary
       ? decision.stage_summary
       : (decision ? `${decision.w_state}·${decision.d_state}·${decision.h_state}` : null);
-    // P2 可解释性：等待/暂停的主卡点（从 add_eligibility 分项提取，替代单一 stage 文案）
-    const waitReason = buildWaitReason(decision);
+    const reason = publishedDecisionReason(decision);
+    const execution = currentExecution(decision, accountPosition, actualPos?.shares, actualPos?.split_revision);
     const cardMl = slimCardMlShadow(
       buildEtfMlShadow(paramBag, decision, mlSignalMap[etf.code])
     );
@@ -206,9 +382,11 @@ async function getDashboard() {
       name: etf.name,
       sector: etf.sector,
       production: uiVm.production,
+      current_execution: execution,
       gen1: uiVm.gen1,
       stage,
-      wait_reason: waitReason,
+      decision_reason: reason,
+      wait_reason: !execution && ['WAIT', 'HOLD'].includes(decision?.final_action) ? reason?.text ?? null : null,
       action: decision ? decision.final_action : null,
       action_label: decision
         ? resolveActionLabel(decision.final_action, decision.action_label)
@@ -217,7 +395,7 @@ async function getDashboard() {
       opportunity_grade: decision ? decision.opportunity_grade : null,
       risk_flag: decision ? decision.risk_flag : null,
       risk_override: decision ? decision.risk_override === true : false,
-      current_position: pos.current_position || 0,
+      current_position: accountPosition.current_position,
       target_position: decision ? decision.target_position : (pos.target_position || 0),
       target_min: decision ? decision.target_min : (pos.target_min != null ? pos.target_min : null),
       target_std: decision ? decision.target_std : (pos.target_std != null ? pos.target_std : (pos.target_position || 0)),
@@ -257,16 +435,14 @@ async function getDashboard() {
 
   // 三问：市场状态 / 最值得关注 / 最需防守
   // 动作码统一：decision.final_action 为英文 code（ADD/BUILD/HOLD/TACTICAL_REDUCE/STRATEGIC_REDUCE/EXIT/WAIT），展示走 action_label
-  const defensiveActions = ['TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT'];
   const offensiveActions = ['ADD', 'BUILD'];
-  const hasDefense = cards.some((c) => c.action && defensiveActions.indexOf(c.action) >= 0) ||
-    cards.some((c) => c.risk_override);
-  const marketStatus = hasDefense ? '防守' : '进攻';
+  const formalMarket = formalMarketOverview(portSnapshot);
+  const marketStatus = MARKET_REGIME_LABELS[formalMarket?.market_regime] ?? null;
 
   let mostWorth = null;
   let bestScore = -1;
   cards.forEach((c) => {
-    if (c.action && offensiveActions.indexOf(c.action) >= 0) {
+    if (!c.current_execution && offensiveActions.includes(c.action)) {
       if (c.opportunity_score != null && c.opportunity_score > bestScore) {
         bestScore = c.opportunity_score;
         mostWorth = c;
@@ -276,27 +452,18 @@ async function getDashboard() {
 
   let mostDefend = null;
   cards.forEach((c) => {
-    if (c.risk_override || (c.action && defensiveActions.indexOf(c.action) >= 0)) {
+    if (c.current_position > 0 && !c.current_execution && (c.risk_override || SELL_ACTIONS.has(c.action))) {
       if (!mostDefend) mostDefend = c;
     }
   });
 
   // 账户总览补字段
-  const etfTotal = cards.reduce((s, c) => s + (c.current_position || 0), 0);
-  const innovationCard = cards.find((c) => c.code === '159570');
-  const innovationPosition = innovationCard ? innovationCard.current_position || 0 : 0;
   let overallRisk = '正常';
   if (cards.some((c) => c.risk_override || c.risk_flag === 'RED')) overallRisk = '高风险';
   else if (cards.some((c) => c.risk_flag === 'YELLOW')) overallRisk = '注意';
 
-  const book = bookFromPositions(etfs, positions);
-  const pick = (snapVal, fallback) => (snapVal != null && !Number.isNaN(Number(snapVal)) ? snapVal : fallback);
-  let displayPnl = portSnapshot
-    ? (portSnapshot.total_pnl != null ? portSnapshot.total_pnl : portSnapshot.auto_pnl)
-    : null;
-  if (displayPnl == null) {
-    try { displayPnl = await computeDashboardPnl(etfs); } catch (e) { displayPnl = null; }
-  }
+  const book = bookFromRegisteredPositions(etfs, positions);
+  const { total_asset, cash_balance, ...account } = await readAccountOverview(db, mutableSnapshots, positions, ledger);
 
   return {
     engine_mode,
@@ -311,28 +478,29 @@ async function getDashboard() {
       most_worth: mostWorth ? { code: mostWorth.code, name: mostWorth.name } : null,
       most_defend: mostDefend ? { code: mostDefend.code, name: mostDefend.name } : null
     },
-    overview: portSnapshot ? {
-      total_asset: portSnapshot.total_asset,
-      cash_balance: portSnapshot.cash_balance,
-      holdings_mv: portSnapshot.holdings_mv,
-      asset_source: portSnapshot.asset_source,
-      tech_position: pick(book.tech_position, portSnapshot.tech_position),
-      gold_position: pick(book.gold_position, portSnapshot.gold_position),
-      cash_ratio: pick(book.cash_ratio, portSnapshot.cash_ratio),
-      total_pnl: displayPnl,
-      auto_pnl: portSnapshot.auto_pnl != null ? portSnapshot.auto_pnl : displayPnl,
-      snapshot_date: portSnapshot.snapshot_date,
-      market_regime: portSnapshot.market_regime,
-      etf_total: etfTotal,
-      innovation_position: innovationPosition,
-      overall_risk: overallRisk
-    } : {
+    overview: {
+      total_asset,
+      cash_balance,
+      ...account,
       tech_position: book.tech_position,
       gold_position: book.gold_position,
       cash_ratio: book.cash_ratio,
-      etf_total: etfTotal, innovation_position: innovationPosition, overall_risk: overallRisk
+      ...(formalMarket ? {
+        snapshot_date: formalMarket.snapshot_date,
+        market_regime: formalMarket.market_regime,
+        snapshot_market_regime: formalMarket.snapshot_market_regime
+      } : {}),
+      etf_total: book.etf_total,
+      innovation_position: book.drug_position,
+      overall_risk: overallRisk
     },
-    cards
+    cards,
+    calendar_health: calendarHealth(),
+    // ================= V3.6.5 Reader Migration：双轴 provenance（additive）=================
+    // ⛔ 不改变任何既有业务字段语义；两轴分别标注，不得合成一句。
+    authority: activeRead.buildAuthoritativeProvenance(auth),
+    version_identity: auth.version_identity || null,
+    mutable_axis: await mutableStateProvenance(positions)
   };
 }
 
@@ -340,16 +508,17 @@ async function getDashboard() {
 async function getEtfList() {
   const etfs = await db.getEtfList();
   const positions = await db.query(COLLECTIONS.PORTFOLIO_POSITION, {});
-  // P2-2：并发拉取决策 + 快照
-  const [decisionsArr, snapshotsArr] = await Promise.all([
-    Promise.all(etfs.map((etf) => db.getLatestDecision(etf.code))),
-    Promise.all(etfs.map((etf) => db.getLatestSnapshot(etf.code)))
-  ]);
+  // ===== V3.6.5 Reader Migration =====
+  // ① authoritative 轴：decision 只来自 active run（一次 pointer 读取 + run pinning）
+  const auth = await resolveAuthoritative(etfs.map((e) => e.code));
+  // ② 输入数据（indicator_snapshot）：非决策产物，沿用原语义
+  const snapshotsArr = await Promise.all(etfs.map((etf) => db.getLatestSnapshot(etf.code)));
   const list = [];
   etfs.forEach((etf, i) => {
-    const decision = decisionsArr[i];
+    const decision = auth.available ? (auth.decision_map[etf.code] || null) : null;
     const snapshot = snapshotsArr[i];
     const pos = positions.find((p) => p.code === etf.code);
+    const accountPosition = inspectAccountPosition(pos);
     // 防守级：放量下跌/周线反转=高；放量滞涨/周线破坏=中；否则低
     let defense = null;
     if (snapshot) {
@@ -371,37 +540,52 @@ async function getEtfList() {
       opportunity_score: decision ? decision.opportunity_score : null,
       opportunity_grade: decision ? decision.opportunity_grade : null,
       defense,
-      current_position: pos ? pos.current_position || 0 : 0,
+      current_position: accountPosition.current_position,
       target_position: pos ? pos.target_position || 0 : etf.target_position || 0,
       target_min: pos ? (pos.target_min != null ? pos.target_min : null) : null,
       target_std: pos ? (pos.target_std != null ? pos.target_std : (pos.target_position || 0)) : null,
       target_max: pos ? (pos.target_max != null ? pos.target_max : (pos.max_position || 0)) : null,
       final_target: decision ? decision.final_target : null,
       suggested_position: decision ? decision.suggested_position : null,
+      decision_reason: publishedDecisionReason(decision),
+      current_execution: currentExecution(decision, accountPosition, pos?.shares, pos?.split_revision),
       data_time: decision ? decision.decision_date : null
     });
   });
   const actionRank = { 'TACTICAL_REDUCE': 0, 'STRATEGIC_REDUCE': 1, 'EXIT': 2, 'ADD': 3, 'BUILD': 4, 'HOLD': 5, 'WAIT': 6 };
   list.sort((a, b) => {
-    const ra = a.action ? (actionRank[a.action] != null ? actionRank[a.action] : 6) : 6;
-    const rb = b.action ? (actionRank[b.action] != null ? actionRank[b.action] : 6) : 6;
+    const ra = actionRank[a.current_execution ? a.current_execution.action : a.action] ?? 6;
+    const rb = actionRank[b.current_execution ? b.current_execution.action : b.action] ?? 6;
     return ra - rb;
   });
-  return { list };
+  return {
+    list,
+    // V3.6.5 Reader Migration：additive 双轴 provenance
+    authority: activeRead.buildAuthoritativeProvenance(auth),
+    version_identity: auth.version_identity || null,
+    mutable_axis: await mutableStateProvenance(positions)
+  };
 }
 
 /** ETF 详情 */
 async function getEtfDetail(code) {
-  // P2-2：并发拉取（原顺序 await）
-  const [etf, snapshot, decision, fundamental, riskEvents, pos] = await Promise.all([
+  // ===== V3.6.5 Reader Migration =====
+  // ① authoritative 轴：decision 来自 active run（一次 pointer 读取 + pinning）
+  // ② 输入/可变轴：indicator_snapshot / fundamental / position 沿用原语义
+  const [etf, snapshot, authOne, fundamental, riskEvents, pos] = await Promise.all([
     db.getEtf(code),
     db.getLatestSnapshot(code),
-    db.getLatestDecision(code),
+    resolveAuthoritativeDecision(code),
     db.getLatestFundamentalState(code),
     db.getActiveRiskEvents(code),
     db.getPosition(code)
   ]);
+  const decision = authOne.available ? authOne.decision : null;
   if (!etf) return null;
+  const accountPosition = inspectAccountPosition(pos);
+  const {
+    core_shares: _coreShares, trade_shares: _tradeShares, split_opening_ratio: _openingRatio, ...publicPosition
+  } = pos || { target_position: etf.target_position || 0, max_position: etf.max_position || 30 };
 
   // 基本面雷达明细：模板指标 + 每个指标最新 series
   const fundamentalConfigAll = await db.query(COLLECTIONS.FUNDAMENTAL_CONFIG, { code }, {
@@ -410,7 +594,7 @@ async function getEtfDetail(code) {
   const fundamentalConfig = fundamentalConfigAll.filter((c) => (Number(c.weight) || 0) > 0);
   const seriesRows = await Promise.all(fundamentalConfig.map((cfg) =>
     db.query(COLLECTIONS.FUNDAMENTAL_SERIES, { code, indicator: cfg.indicator }, {
-      orderBy: [{ field: 'data_date', direction: 'desc' }], limit: 40
+      orderBy: [{ field: 'data_date', direction: 'desc' }], limit: 40 // v365-reader-allow:input-data (基本面序列，非决策产物)
     })
   ));
   const fundamentalSeries = {};
@@ -455,7 +639,8 @@ async function getEtfDetail(code) {
     basic: etf,
     snapshot,
     // 冷静期实时化：决策快照里的 cooldown_days 是生成时的历史值，展示用「北京今天」重算的当前剩余
-    decision: liveDecision,
+    decision: liveDecision ? { ...liveDecision, decision_reason: publishedDecisionReason(liveDecision) } : null,
+    current_execution: currentExecution(liveDecision, accountPosition, pos?.shares, pos?.split_revision),
     ml_shadow,
     // PR-UI-01 review-fix：legacy 块显式声明 deprecated（权限/阶段判定只看上面三块）
     legacy: buildLegacyNotice(),
@@ -464,29 +649,43 @@ async function getEtfDetail(code) {
     system_runtime: buildSystemRuntime(runtime),
     fundamental,
     risk_events: riskEvents,
-    position: pos || { current_position: 0, target_position: etf.target_position || 0, max_position: etf.max_position || 30 },
+    position: {
+      ...publicPosition,
+      ...accountPosition,
+      avg_cost: pos?.shares === 0 ? null : pos?.avg_cost ?? null
+    },
     fundamental_config: fundamentalConfig,
     fundamental_series: fundamentalSeries,
     holdings,
-    holdings_date: reportDate || null
+    holdings_date: reportDate || null,
+    // V3.6.5 Reader Migration：additive 双轴 provenance（⛔ 不改上面任何字段语义）
+    authority: activeRead.buildAuthoritativeProvenance({
+      status: authOne.status, available: authOne.available, reason: authOne.reason,
+      active_run_id: authOne.active_run_id, active_revision: authOne.active_revision,
+      expected_trade_date: authOne.expected_trade_date, run_status: null
+    }),
+    mutable_axis: await mutableStateProvenance(pos ? [pos] : [])
   };
 }
 
 /** K 线 */
 async function getKline(code, period) {
+  // Select the latest bounded window in storage, then restore chart order.
+  // Ascending LIMIT selects the oldest bars once history exceeds the limit.
   if (period === 'weekly') {
     const rows = await db.query(COLLECTIONS.ETF_WEEKLY, { code }, {
-      orderBy: [{ field: 'week_end_date', direction: 'asc' }], limit: 260
+      orderBy: [{ field: 'week_end_date', direction: 'desc' }], limit: 260
     });
-    return rows.map((r) => ({
+    return rows.reverse().map((r) => ({
       date: r.week_end_date, open: r.open, high: r.high, low: r.low, close: r.close, volume: r.volume
     }));
   }
   const rows = await db.query(COLLECTIONS.ETF_DAILY, { code }, {
-    orderBy: [{ field: 'trade_date', direction: 'asc' }], limit: 320
+    orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 320
   });
   return rows
     .filter((r) => r.close != null)
+    .reverse()
     .map((r) => ({
       date: r.trade_date, open: r.open, high: r.high, low: r.low, close: r.close,
       volume: r.volume, amount: r.amount, premium_rate: r.premium_rate
@@ -494,99 +693,83 @@ async function getKline(code, period) {
 }
 
 /** 历史信号（与 getReview 同一套日期命令，避免只 from 或只 to 时内存过滤漏网） */
-async function getDecisions(code, from, to) {
-  const _ = db.getCommand();
-  const where = { code };
-  if (from && to) {
-    where.decision_date = _.and(_.gte(from), _.lte(to));
-  } else if (from) {
-    where.decision_date = _.gte(from);
-  } else if (to) {
-    where.decision_date = _.lte(to);
-  }
-  const rows = await db.query(COLLECTIONS.DECISION_RESULT, where, {
-    orderBy: [{ field: 'decision_date', direction: 'desc' }],
-    limit: (from || to) ? 500 : 60
-  });
-  return (rows || []).map(withChineseActionLabel);
+async function getDecisions(code, from, to, includeProvenance) {
+  const result = await readProductionHistory(db,{code,from,to,limit:(from || to) ? 500 : 60});
+  const rows = result.decisions.map(withChineseActionLabel);
+  // Keep the legacy array contract. New clients request coverage metadata,
+  // including failures and empty ranges; every returned row also carries its axis.
+  return includeProvenance ? {rows,history:result.history} : rows;
 }
 
 /** 组合仓位 */
 async function getPortfolio() {
   const etfs = await db.getEtfList();
   const positions = await db.query(COLLECTIONS.PORTFOLIO_POSITION, {});
-  const snapshots = await db.query(COLLECTIONS.PORTFOLIO_SNAPSHOT, {}, {
-    orderBy: [{ field: 'snapshot_date', direction: 'desc' }], limit: 1
-  });
-  const snapshot = snapshots[0] || null;
+  // ===== V3.6.5 Reader Migration：双轴 =====
+  // ① authoritative 轴：run 产出的组合快照（market_regime / strategic_cash / deployable_cash / semi_position …）
+  const auth = await resolveAuthoritative(etfs.map((e) => e.code));
+  // ② mutable 轴：现金基准 + 成交和行情估值
+  const ledger = await readAccountLedger(db).catch(() => null);
+  const mutableSnapshots = await readAccountSnapshots(db).catch(() => null);
+  const snapshot = projectCompatSnapshot(auth.available ? auth.portfolio : null, mutableSnapshots?.[0] || null);
 
-  const techSectors = ['storage', 'ai_network', 'semi_equip'];
-  const semiSectors = ['storage', 'semi_equip'];
-  let techTotal = 0;
-  let semiTotal = 0;
-  let goldTotal = 0;
-  let totalPos = 0;
-  let innovationPosition = 0;
+  const book = bookFromRegisteredPositions(etfs, positions);
   const rows = positions.map((p) => {
     const etf = etfs.find((e) => e.code === p.code);
-    const sector = etf ? etf.sector : '';
-    if (techSectors.indexOf(sector) >= 0) techTotal += p.current_position || 0;
-    if (semiSectors.indexOf(sector) >= 0) semiTotal += p.current_position || 0;
-    if (sector === 'gold') goldTotal += p.current_position || 0;
-    totalPos += p.current_position || 0;
-    if (p.code === '159570') innovationPosition = p.current_position || 0;
-    const overMax = (p.current_position || 0) > (p.target_max != null ? p.target_max : (p.max_position || 0));
-    const addSpace = Math.max(0, (p.target_std != null ? p.target_std : (p.target_position || 0)) - (p.current_position || 0));
+    const actual = inspectAccountPosition(p);
+    const current = actual.current_position;
+    const max = p.target_max ?? p.max_position ?? 0;
+    const target = p.target_std ?? p.target_position ?? 0;
     return {
       code: p.code,
       name: etf ? etf.name : p.code,
-      sector,
-      current_position: p.current_position || 0,
+      sector: etf?.sector || '',
+      current_position: actual.current_position,
+      core_position: actual.core_position,
+      trade_position: actual.trade_position,
+      split_status: actual.split_status,
       target_position: p.target_position || 0,
       max_position: p.max_position || 0,
       target_min: p.target_min != null ? p.target_min : null,
       target_std: p.target_std != null ? p.target_std : (p.target_position || 0),
       target_max: p.target_max != null ? p.target_max : (p.max_position || 0),
       max_strategic_position: p.max_strategic_position != null ? p.max_strategic_position : (p.max_position || 0),
-      core_position: p.core_position != null ? p.core_position : null,
-      trade_position: p.trade_position != null ? p.trade_position : null,
       core_ratio_grade: p.core_ratio_grade || null,
-      add_space: addSpace,
-      over_max: overMax
+      add_space: current == null ? null : Math.max(0, target - current),
+      over_max: current == null ? null : current > max
     };
   });
 
   // 科技赛道上限从 param_config 读（缺省 65）
   const { params } = await db.getParamConfig();
   const techSectorMax = params.tech_sector_max != null ? params.tech_sector_max : 65;
+  const { total_asset, cash_balance, ...account } = await readAccountOverview(db, mutableSnapshots, positions, ledger);
 
   return {
-    summary: snapshot ? {
-      total_asset: snapshot.total_asset,
-      cash_balance: snapshot.cash_balance,
-      holdings_mv: snapshot.holdings_mv,
-      asset_source: snapshot.asset_source,
-      // 仓位类字段实时优先（portfolio_position 为用户维护的当前仓位，快照可能滞后/时序不一致）
-      cash_ratio: totalPos > 0 ? Math.round(Math.max(0, 100 - totalPos) * 10) / 10 : snapshot.cash_ratio,
-      tech_position: techTotal > 0 ? Math.round(techTotal * 10) / 10 : snapshot.tech_position,
-      semi_position: semiTotal > 0 ? Math.round(semiTotal * 10) / 10 : snapshot.semi_position,
-      gold_position: goldTotal > 0 ? Math.round(goldTotal * 10) / 10 : snapshot.gold_position,
-      drug_position: innovationPosition > 0 ? Math.round(innovationPosition * 10) / 10 : (snapshot.drug_position != null ? snapshot.drug_position : innovationPosition),
-      total_pnl: snapshot.total_pnl,
-      tech_total: techTotal,
-      semi_total: semiTotal,
-      innovation_position: innovationPosition,
+    summary: {
+      total_asset,
+      cash_balance,
+      ...account,
+      tech_position: book.tech_position,
+      semi_position: book.semi_position,
+      gold_position: book.gold_position,
+      drug_position: book.drug_position,
+      cash_ratio: book.cash_ratio,
+      etf_total: book.etf_total,
+      tech_total: book.tech_position,
+      semi_total: book.semi_position,
+      innovation_position: book.drug_position,
       tech_sector_max: techSectorMax,
-      strategic_cash: snapshot.strategic_cash != null ? snapshot.strategic_cash : null,
-      deployable_cash: snapshot.deployable_cash != null ? snapshot.deployable_cash : null,
-      market_regime: snapshot.market_regime || null
-    } : {
-      tech_total: techTotal, semi_total: semiTotal, innovation_position: innovationPosition,
-      tech_sector_max: techSectorMax, semi_position: semiTotal, drug_position: innovationPosition,
-      strategic_cash: null, deployable_cash: null, market_regime: null
+      strategic_cash: snapshot?.strategic_cash ?? null,
+      deployable_cash: snapshot?.deployable_cash ?? null,
+      market_regime: formalMarketOverview(snapshot)?.market_regime ?? null
     },
     rows,
-    tech_sector_max: techSectorMax
+    tech_sector_max: techSectorMax,
+    // V3.6.5 Reader Migration：additive 双轴 provenance
+    authority: activeRead.buildAuthoritativeProvenance(auth),
+    version_identity: auth.version_identity || null,
+    mutable_axis: await mutableStateProvenance(positions)
   };
 }
 
@@ -594,28 +777,23 @@ async function getPortfolio() {
 async function getReview(from, to) {
   // S-001 修复（2026-08-22）：加 where 范围过滤 + limit，防公网全表扫描刷慢整库（GLM 深审）
   const _ = db.getCommand();
-  const decisionWhere = {};
   const tradeWhere = {};
   if (from && to) {
-    decisionWhere.decision_date = _.and(_.gte(from), _.lte(to));
     tradeWhere.trade_date = _.and(_.gte(from), _.lte(to));
   } else if (from) {
-    decisionWhere.decision_date = _.gte(from);
     tradeWhere.trade_date = _.gte(from);
   } else if (to) {
-    decisionWhere.decision_date = _.lte(to);
     tradeWhere.trade_date = _.lte(to);
   }
-  const decisions = await db.query(COLLECTIONS.DECISION_RESULT, decisionWhere, {
-    orderBy: [{ field: 'decision_date', direction: 'desc' }], limit: 500
-  });
+  const historical = await readProductionHistory(db,{from,to,limit:500});
+  const decisions = historical.decisions;
   const trades = await db.query(COLLECTIONS.TRADE_LOG, tradeWhere, {
     orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 500
   });
   // 持仓要能看到筛选日前的快照/成交，不能跟复盘日期带绑死
   const [snapshots, heldTrades] = await Promise.all([
     db.query(COLLECTIONS.PORTFOLIO_SNAPSHOT, {}, {
-      orderBy: [{ field: 'snapshot_date', direction: 'desc' }], limit: 200
+      orderBy: [{ field: 'snapshot_date', direction: 'desc' }], limit: 200 // v365-reader-allow:mutable-axis (actual holding evidence; run portfolio targets must never substitute for actual holdings)
     }),
     (from || to)
       ? db.query(COLLECTIONS.TRADE_LOG, {}, {
@@ -631,7 +809,6 @@ async function getReview(from, to) {
   // —— 否则引擎升级到 v4 后回看今天的历史决策会显示 v4，破坏审计。
   // 当前生产引擎只在 system_runtime.production.engine 表达。
 
-  // 安全：复盘为公网无鉴权接口，不返回成交明细（仅聚合统计与决策链），成交明细走后台 adminGateway
   const target = d => (d.final_target != null ? d.final_target : d.target_position);
   // PR-UI-01 review-fix：Review 行改为「production 块 + gen1 块」分层，
   // 使复盘页可直接渲染「生产决策 | Gen-1 反事实 | 实际操作」，不必再从旧字段拼装；
@@ -646,8 +823,11 @@ async function getReview(from, to) {
       final_target: target(d),
       target_position: target(d),
       suggested_position: d.suggested_position,
+      position_gap: Number.isFinite(d.position_gap) ? d.position_gap : null,
       current_position: held,
       engine: eng.engine,
+      run_id: d.run_id || null,
+      history_provenance: d.history_provenance,
       // 生产（该条决策真实的产生者）唯一决策口径
       production: {
         engine: eng.engine,
@@ -663,7 +843,7 @@ async function getReview(from, to) {
     };
   });
 
-  // 实际操作（去敏：不含股数/金额，公网接口安全约束）——登记的操作立即可见，附匹配到的最近系统建议（决策日≤操作日）
+  // 安全：登录复盘只展示登记动作与仓位，成交份额和金额由后台成交页展示。
   const tradesSafe = (heldTrades || []).map((t) => {
     const d = (decisions || []).find((x) => x.code === t.code && x.decision_date <= t.trade_date);
     return {
@@ -677,8 +857,10 @@ async function getReview(from, to) {
 
   return {
     decisions: decisionsSafe,
+    history: historical.history,
     deviations: review.deviations,
-    stats: review.stats,
+    stats: historical.history.status === 'OK' ? review.stats : null,
+    stats_status: historical.history.status === 'OK' ? 'AVAILABLE' : 'INCOMPLETE_HISTORY',
     trades: tradesSafe
   };
 }
@@ -943,13 +1125,14 @@ async function getFundamentals() {
 }
 
 /** 常量同步接口（D5）：后端单一事实源，供前端启动时拉取，消除前后端常量双写 */
-async function getConstants() {
+async function getConstants(accountAllowed = false) {
   // 运行状态唯一真相：读 runDecisionEngine 落库的 runtime_status，不再凭硬编码 ENGINE_VERSION / VERSION.txt / shadow log
   let runtime = null;
   try {
     const rows = await db.query(COLLECTIONS.RUNTIME_STATUS, { key: 'runtime-status' }, { limit: 1 });
     runtime = rows[0] || null;
   } catch (e) { /* runtime_status 未建时兜底 */ }
+  const authority=await resolvePointerProvenance(runtime);
   return {
     w_state_labels: W_STATE_LABELS,
     d_state_labels: D_STATE_LABELS,
@@ -962,8 +1145,159 @@ async function getConstants() {
     sectors: SECTORS,
     etf_names: ETF_NAMES,
     engine_version: (runtime && runtime.production_engine) || ENGINE_VERSION,
-    runtime_status: runtime || null
+    runtime_status: accountAllowed ? runtime : project(runtime, [
+      'production_engine', 'shadow_engine', 'decision_engine', 'stage_engine', 'trend_stage_enabled',
+      'v3_6_1_enabled', 'v3_6_1_shadow', 'v3_shadow_enabled', 'last_run_at', 'release_version'
+    ]),
+    // V3.6.5 Reader Migration：additive provenance。
+    // ⚠️ `runtime_status` 是按 key 取的单文档 ⇒ **不可能**读到 candidate/partial；
+    //    此处只是把「当前 authoritative run 是谁」显式回显，供前端/审计对齐。
+    authority,
+    version_identity: authority.version_identity || null
   };
+}
+
+function calendarHealth(now = new Date()) {
+  const calendar = loadRepoCalendar();
+  const gate = resolveExpectedTradeDate(now, calendar);
+  return { ...calendarExpiryStatus(now, calendar), calendar_version: gate.calendar_version,
+    expected_trade_date: gate.expected_trade_date, blocked_reason: gate.fail_closed_code };
+}
+
+// Anonymous responses are allowlisted. A new candidate or ledger field does not
+// become public when a writer adds it to an existing database row.
+function project(row, fields) {
+  return row == null ? null : Object.fromEntries(fields.filter((field) => Object.hasOwn(row, field))
+    .map((field) => [field, row[field]]));
+}
+
+const publicBasicFields = ['code', 'name', 'sector', 'status', 'is_qdii'];
+const publicSnapshotFields = [
+  'code', 'calc_date', 'ma5', 'ma10', 'ma20', 'ma60', 'ma120', 'ma250', 'atr20',
+  'vol20', 'sideway_days', 'sideway_range', 'ma20_slope', 'trend_context', 'consolidation_score',
+  'breakout', 'breakout_nd', 'volume_ratio', 'volume_slope', 'w_state', 'd_state', 'h_state', 'v_state',
+  'stage_summary', 'high_volume_stagnation', 'high_volume_decline', 'price_position',
+  'premium_rate', 'change_5d', 'bias_20d', 'data_complete'
+];
+
+async function getPublicDashboard() {
+  const etfs = await db.getEtfList();
+  const dataset = await resolveAuthoritative(etfs.map(etf => etf.code));
+  return {
+    account_access: 'LOGIN_REQUIRED',
+    overview: dataset.available ? formalMarketOverview(dataset.portfolio) : null,
+    cards: etfs.map(etf => project(etf, publicBasicFields)),
+    calendar_health: calendarHealth(),
+    authority: activeRead.buildAuthoritativeProvenance(dataset),
+    version_identity: dataset.version_identity || null
+  };
+}
+
+async function getPublicEtfDetail(code) {
+  const [basic, snapshot, fundamental] = await Promise.all([
+    db.getEtf(code), db.getLatestSnapshot(code), db.getLatestFundamentalState(code)
+  ]);
+  return basic ? {
+    account_access: 'LOGIN_REQUIRED',
+    basic: project(basic, publicBasicFields),
+    snapshot: project(snapshot, publicSnapshotFields),
+    fundamental: project(fundamental, ['code', 'f_state', 'f_score', 'updated_at'])
+  } : null;
+}
+
+function privateResponse(payload, statusCode = 200) {
+  return {
+    statusCode,
+    headers: { 'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'private, no-store', Vary: 'X-Admin-Token, Authorization' },
+    isBase64Encoded: false,
+    body: JSON.stringify(payload)
+  };
+}
+
+function verifyBoardToken(event) {
+  const digest = process.env.ETF_BOARD_TOKEN_SHA256;
+  if (!/^[a-f0-9]{64}$/i.test(digest ?? '')) return false;
+
+  const headers = Object.entries(event.headers || {})
+    .filter(([name]) => name.toLowerCase() === 'authorization');
+  const header = headers.length === 1 ? headers[0][1] : null;
+  const match = typeof header === 'string' && /^Bearer (etf_board_[a-f0-9]{64})$/i.exec(header);
+  if (!match) return false;
+
+  const presented = createHash('sha256').update(match[1]).digest();
+  return timingSafeEqual(presented, Buffer.from(digest, 'hex'));
+}
+
+async function boardRequest(event, method) {
+  if (method !== 'GET') {
+    const response = privateResponse(fail('看板接口仅支持 GET', 405), 405);
+    response.headers.Allow = 'GET';
+    return response;
+  }
+  if (!verifyBoardToken(event)) {
+    const response = privateResponse(fail('看板凭据无效', 401), 401);
+    response.headers['WWW-Authenticate'] = 'Bearer realm="ETF board"';
+    return response;
+  }
+
+  const unavailable = () => privateResponse(fail('正式决策暂不可用', 503), 503);
+  const dataset = await resolveAuthoritative();
+  const { run_status: manifest, expected_trade_date: tradeDate, active_revision: revision } = dataset;
+  const codes = manifest?.expected_codes;
+  if (!dataset.available || !Number.isSafeInteger(revision) || revision <= 0 ||
+      typeof tradeDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(tradeDate) ||
+      !validateRun(dataset, manifest, dataset.decisions, dataset.portfolio) ||
+      codes.some(code => typeof code !== 'string' || !/^\d{6}$/.test(code))) return unavailable();
+
+  const byCode = new Map(dataset.decisions.map(row => [row.code, row]));
+  if (codes.some(code => {
+    const row = byCode.get(code);
+    return !row || typeof row.final_action !== 'string' || !Object.hasOwn(ACTION_LABELS, row.final_action) ||
+      !Number.isFinite(row.final_target) || row.final_target < 0 || row.final_target > 100;
+  })) return unavailable();
+
+  const etfs = await Promise.all(codes.map(code => db.getEtf(code)));
+  const { strategy_version, release_version } = dataset.version_identity || {};
+  return privateResponse(ok({
+    trade_date: tradeDate,
+    revision,
+    strategy_version: typeof strategy_version === 'string' ? strategy_version : null,
+    release_version: typeof release_version === 'string' ? release_version : null,
+    market_regime: formalMarketOverview(dataset.portfolio).market_regime,
+    decisions: codes.map((code, index) => {
+      const row = byCode.get(code);
+      const name = etfs[index]?.name;
+      return {
+        code,
+        name: typeof name === 'string' && name ? name : ETF_NAMES[code] || code,
+        final_action: row.final_action,
+        action_label: ACTION_LABELS[row.final_action],
+        final_target_pct: row.final_target
+      };
+    })
+  }));
+}
+
+async function accountRequest(path, method, event, query) {
+  const deny = (message, status) => privateResponse(fail(message, status), status);
+  if (method !== 'GET') return deny('账户读取仅支持 GET', 405);
+  if (!await verifyAdminToken(db, getAdminToken(event))) return deny('未登录或登录已过期', 401);
+  if (path === '/api/review') return privateResponse(ok(await getReview(query.from, query.to)));
+  if (path === '/api/portfolio' || path === '/api/account/portfolio') return privateResponse(ok(await getPortfolio()));
+  if (path === '/api/account/dashboard') return privateResponse(ok(await getDashboard()));
+  if (path === '/api/account/constants') return privateResponse(ok(await getConstants(true)));
+  if (path === '/api/account/etf/list') return privateResponse(ok(await getEtfList()));
+  const history = path.match(/^\/api\/account\/etf\/([^/]+)\/decisions$/);
+  if (history) {
+    return privateResponse(ok(await getDecisions(history[1], query.from, query.to, query.include_provenance === '1')));
+  }
+  const detail = path.match(/^\/api\/account\/etf\/([^/]+)$/);
+  if (detail) {
+    const data = await getEtfDetail(detail[1]);
+    return data ? privateResponse(ok(data)) : deny('ETF 不存在', 404);
+  }
+  return deny('账户接口不存在', 404);
 }
 
 /** 路由分发 */
@@ -973,35 +1307,34 @@ exports.main = async (event = {}, context = {}) => {
   // 剥掉 HTTP 网关路径前缀（兼容 /apiGateway 或 /adminGateway 前缀透传）
   path = path.replace(/^\/(apiGateway|adminGateway)/, '') || '/';
   const query = event.queryStringParameters || event.query || {};
-  const body = event.body ? (typeof event.body === 'string' ? JSON.parse(event.body || '{}') : event.body) : {};
-
+  const privateRead = path.startsWith('/api/account/') || path === '/api/review' || path === '/api/portfolio'
+    || /^\/api\/etf\/[^/]+\/decisions$/.test(path);
+  const boardRead = path === '/api/board/v1/decisions';
   try {
+    if (boardRead) return await boardRequest(event, method);
+    if (privateRead) {
+      const accountPath = path.endsWith('/decisions') && path.startsWith('/api/etf/')
+        ? path.replace('/api/etf/', '/api/account/etf/') : path;
+      return await accountRequest(accountPath, method, event, query);
+    }
+
     // GET /api/dashboard
-    if (path === '/api/dashboard') return ok(await getDashboard());
+    if (path === '/api/dashboard') return ok(await getPublicDashboard());
 
     // GET /api/etf/list
-    if (path === '/api/etf/list') return ok(await getEtfList());
+    if (path === '/api/etf/list') return ok({ account_access: 'LOGIN_REQUIRED',
+      list: (await db.getEtfList()).map(etf => project(etf, publicBasicFields)) });
 
     // GET /api/etf/:code/kline
     const klineMatch = path.match(/^\/api\/etf\/([^/]+)\/kline$/);
     if (klineMatch) return ok(await getKline(klineMatch[1], query.period || 'daily'));
 
-    // GET /api/etf/:code/decisions
-    const decMatch = path.match(/^\/api\/etf\/([^/]+)\/decisions$/);
-    if (decMatch) return ok(await getDecisions(decMatch[1], query.from, query.to));
-
     // GET /api/etf/:code
     const detailMatch = path.match(/^\/api\/etf\/([^/]+)$/);
     if (detailMatch) {
-      const detail = await getEtfDetail(detailMatch[1]);
+      const detail = await getPublicEtfDetail(detailMatch[1]);
       return detail ? ok(detail) : fail('ETF 不存在', 404);
     }
-
-    // GET /api/portfolio
-    if (path === '/api/portfolio') return ok(await getPortfolio());
-
-    // GET /api/review
-    if (path === '/api/review') return ok(await getReview(query.from, query.to));
 
     // 原 POST /api/intel/refresh 匿名接口已迁移至后台管理端（/api/admin/intel/refresh）
 
@@ -1019,6 +1352,8 @@ exports.main = async (event = {}, context = {}) => {
 
     return fail(`未匹配路由: ${method} ${path}`, 404);
   } catch (e) {
+    if (boardRead) return privateResponse(fail('正式决策暂不可用', 503), 503);
+    if (privateRead) return privateResponse(fail('账户数据读取失败', 500), 500);
     return fail(String(e.message || e), 500);
   }
 };

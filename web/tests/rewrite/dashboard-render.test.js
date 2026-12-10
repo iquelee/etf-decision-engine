@@ -56,51 +56,116 @@ try {
 
   /* ==================== A canonical ==================== */
 
-  await ok('A canonical：首屏渲染出市场环境 / 正式决策 / Gen-1 身份 / 生命周期三轴', async () => {
+  await ok('A canonical：首屏渲染出市场环境、正式决策及批次信息', async () => {
     const vm = adaptDashboard(FIXTURES.canonicalDashboard(), RS(), { retrievedAt: REAL });
     const html = await renderVm(vm);
 
     assert.ok(html.includes('防守'), '市场环境应渲染「防守」');
     assert.ok(html.includes('V3 Safety Core'), '必须显式标注正式决策的权威归属');
-    assert.ok(html.includes('GEN-1 · TIMING / ADVISORY'), 'Gen-1 身份必须显式');
-    assert.ok(html.includes('代码上线') && html.includes('生产运行') && html.includes('资格演进'), '生命周期三轴必须分开渲染');
+    assert.match(html, /当前正式批次/);
+    assert.doesNotMatch(html, /组合目标合计|代码上线|资格演进|后端枚举/);
     assert.ok(html.includes('战略减仓'), '关注标的需要渲染动作');
-    assert.ok(html.includes('Gen-1 只提供时机与适用性建议'), '必须渲染 Gen-1 边界说明');
     // 双形态 DOM 同时存在（由 CSS 决定可见性）
     assert.ok(html.includes('tbl-wrap') && html.includes('tbl-mobile'), '必须同时具备桌面表与移动卡两种形态');
   });
 
-  await ok('A canonical：标的级 Gen-1 有契约 ⇒ 渲染状态而非「未提供」', async () => {
-    const vm = adaptDashboard(FIXTURES.canonicalDashboard(), RS(), { retrievedAt: REAL });
-    const html = await renderVm(vm);
-    assert.ok(html.includes('暂无机会'), 'canonical 卡片级 Gen-1 应渲染后端 signal_status 文案');
-    assert.ok(html.includes('0 / 5') === false, 'canonical 下不该说 0/5 未下发');
-    assert.ok(html.includes('已下发 5 / 5'), '应显示 5/5 已下发');
+  await ok('只呈现正式动作及执行仓位，忽略配对的其他策略数据', async () => {
+    const data = clone(FIXTURES.canonicalDashboard());
+    const card = data.cards[0];
+    card.current_position = card.suggest_position = 8.3;
+    card.final_target = card.position_gap = 0;
+    card.action = 'STRATEGIC_REDUCE';
+    card.gen1.advisory = { action_label: 'EXCLUDED_ADVISORY' };
+    card.gen2 = { action: 'EXCLUDED_SELECTION' };
+    const html = await renderVm(adaptDashboard(data, RS(), { retrievedAt: REAL }));
+    assert.doesNotMatch(html, /gen[-_ ]?[12]|EXCLUDED_ADVISORY|EXCLUDED_SELECTION|反事实/i);
+    assert.match(html, /战略减仓/);
+    assert.match(html, /本次无需调整/);
+    assert.match(html, /建议操作后仓位/);
+    assert.match(html, /8\.3%/);
+    assert.match(html, /0\.0%/);
+    assert.match(html, /href="#\/etf\/513310"/);
   });
 
-  /* ==================== B 线上旧响应 ==================== */
+  await ok('明确区分建仓、零调整和仓位未知', async () => {
+    const data = clone(FIXTURES.liveDashboard());
+    const card = data.cards[0];
+    card.action = 'BUILD';
+    card.current_position = 0;
+    card.suggest_position = card.final_target = card.position_gap = 5;
+    const vm = adaptDashboard(data, RS(), { retrievedAt: REAL });
+    const html = await renderVm(vm);
+    assert.match(html, /1 只标的建议调整/);
+    assert.match(html, /建仓/);
+    assert.match(html, /5\.0%/);
+    card.position_gap = null;
+    const missing = await renderVm(adaptDashboard(data, RS(), { retrievedAt: REAL }));
+    assert.match(missing, /执行仓位待确认/);
+    assert.doesNotMatch(missing, /1 只标的建议调整/);
+  });
 
-  await ok('B 线上旧响应：降级展示 + 通道标注 + Gen-1 未提供（⛔ 不猜测）', async () => {
-    const vm = adaptDashboard(FIXTURES.liveDashboard(), RS(), { retrievedAt: REAL });
-    const html = await renderVm(vm, 'ready-degraded');
+  await ok('已空仓的历史减仓只显示当前等待，并从待调整列表移除', async () => {
+    const data = clone(FIXTURES.liveDashboard());
+    data.cards = ['513310', '159582'].map((code, i) => ({
+      ...data.cards[0], code, current_position: 0, suggest_position: i ? 7.1 : 8.3,
+      final_target: 0, position_gap: -4, action: 'STRATEGIC_REDUCE',
+      over_alloc_status: '明显',
+      current_execution: { action: 'WAIT', suggested_position: 0, position_gap: 0, reason: 'ALREADY_FLAT' }
+    }));
+    const vm = adaptDashboard(data, RS());
+    const html = await renderVm(vm);
+    assert.equal(vm.decision.counts.wait, 2);
+    assert.equal(vm.decision.counts.reduce, 0);
+    assert.equal(vm.decision.adjustmentCount, 0);
+    assert.equal(vm.decision.attention.length, 0);
+    assert.equal(vm.cards.value[0].action.value, 'STRATEGIC_REDUCE');
+    assert.ok(vm.cards.value.every((card) => card.display.overAlloc === '已空仓'));
+    assert.match(html, /已空仓，无需卖出/);
+    assert.doesNotMatch(html, /战略减仓|8\.3%|7\.1%/);
+  });
 
-    assert.ok(html.includes('降级展示'), '契约未部署必须显式告知');
-    assert.ok(html.includes('运行时状态'), '必须标注非契约通道');
-    assert.ok(html.includes('降级（禁止灰度）'), '后端 health 标签应透传');
-    assert.ok(html.includes('已下发 0 / 5'), '标的级 Gen-1 未下发要如实显示');
-    assert.ok(html.includes('数据未提供'), '缺失位必须显式');
-    assert.ok(html.includes('7 / 8 项无数据'), '生命周期未提供计数必须显示');
+  await ok('仓位变化后不以发布时的动作和超配指导当前账户', async () => {
+    const data = clone(FIXTURES.liveDashboard());
+    data.cards = [{
+      ...data.cards[0], current_position: 1.9, suggest_position: 10.7, position_gap: 5.7,
+      action: 'ADD', over_alloc_status: '明显', current_execution: { reason: 'POSITION_CHANGED' }
+    }];
+    const vm = adaptDashboard(data, RS());
+    const html = await renderVm(vm);
+    assert.equal(vm.decision.adjustmentCount, 0);
+    assert.equal(vm.cards.value[0].display.overAlloc, '待核对');
+    assert.match(html, /持仓已变化，待重新评估/);
+    assert.doesNotMatch(html, /10\.7%/);
+  });
+
+  await ok('分仓待确认且净调整为零的标的显示持有，同时保留历史动作', async () => {
+    const data = clone(FIXTURES.liveDashboard());
+    data.cards = [{
+      ...data.cards.find(({ code }) => code === '159570'), current_position: 1.9, suggest_position: 1.9,
+      final_target: 0, position_gap: 0, action: 'STRATEGIC_REDUCE',
+      current_execution: { action: 'HOLD', suggested_position: 1.9, position_gap: 0, reason: 'NO_POSITION_ADJUSTMENT' }
+    }];
+    const vm = adaptDashboard(data, RS());
+    const html = await renderVm(vm);
+    assert.equal(vm.cards.value[0].display.action, '持有');
+    assert.equal(vm.cards.value[0].display.suggested.text, '1.9%');
+    assert.equal(vm.decision.adjustmentCount, 0);
+    assert.match(html, /本次无需调整/);
+    assert.match(html, /本批策略动作 · 战略减仓/);
+    assert.doesNotMatch(html, /分仓待确认/);
   });
 
   /* ==================== C 字段为 null ==================== */
 
-  await ok('C canonical 字段为 null：渲染「字段缺失」，⛔ 不显示 0 或空', async () => {
+  await ok('C 当前仓位为 null：提示待核对，保留未知状态', async () => {
     const data = clone(FIXTURES.canonicalDashboard());
     data.cards = [data.cards[0]];
-    data.cards[0].production.final_target_pct = null;
+    data.cards[0].current_position = null;
+    data.cards[0].current_execution = { reason: 'POSITION_UNCONFIRMED' };
     const vm = adaptDashboard(data, RS(), { retrievedAt: REAL });
     const html = await renderVm(vm);
-    assert.ok(html.includes('字段缺失'), 'null 字段必须渲染「字段缺失」');
+    assert.match(html, /待核对持仓/);
+    assert.equal(vm.cards.value[0].display.current.missing, true);
   });
 
   /* ==================== D 字段缺失 ==================== */
@@ -112,18 +177,53 @@ try {
     delete data.cards[0].production;
     const vm = adaptDashboard(data, RS(), { retrievedAt: REAL });
     const html = await renderVm(vm);
-    assert.ok(html.length > 500);
-    assert.ok(html.includes('字段缺失') || html.includes('数据未提供'));
+    assert.match(html, /当前正式批次暂无法确认/);
+    assert.ok(!html.includes('undefined'));
   });
 
   /* ==================== E legacy-only ==================== */
 
-  await ok('E legacy-only（无 canonical、无运行时状态）：Gen-1 区显式未提供', async () => {
+  await ok('E legacy-only：缺少正式批次信息时使用一个说明', async () => {
     const vm = adaptDashboard(FIXTURES.liveDashboard(), null, { retrievedAt: REAL });
     const html = await renderVm(vm, 'ready-degraded');
-    assert.ok(html.includes('未提供'), '必须出现显式未提供');
-    assert.ok(html.includes('后端既未下发 canonical 契约，也未提供运行时状态'), 'NONE 通道必须给明确说明');
-    assert.ok(html.includes('8 / 8 项无数据'), 'runtime_status 不可读 ⇒ 8/8 未提供');
+    assert.match(html, /当前正式批次暂无法确认/);
+    assert.doesNotMatch(html, /项无数据|资格演进/);
+  });
+
+  await ok('正式批次区分两个版本，空筛选结果与未核对持仓', async () => {
+    const data = clone(FIXTURES.liveDashboard());
+    Object.assign(data, {
+      authority: { available: true, active_run_id: 'test:core:51', active_revision: 51,
+        expected_trade_date: '2026-11-27', latest_fallback_used: false, finality_status: 'COMPLETE' },
+      version_identity: { release_version: 'v3.6.8', strategy_version: 'v3.6.1' },
+      three_questions: { market_status: '防守', most_worth: null, most_defend: null }
+    });
+    const telecom = data.cards.find(({ code }) => code === '515880');
+    Object.assign(telecom, { current_position: null, current_execution: { reason: 'POSITION_UNCONFIRMED' } });
+    const drug = data.cards.find(({ code }) => code === '159570');
+    Object.assign(drug, { current_position: 1.9, current_execution: { reason: 'POSITION_CHANGED' } });
+
+    const vm = adaptDashboard(data, RS(), { retrievedAt: REAL });
+    const html = await renderVm(vm);
+    assert.match(html, /暂无关注标的/);
+    assert.match(html, /暂无已确认的防守标的/);
+    assert.match(html, /正式策略版本[\s\S]{0,120}v3\.6\.1/);
+    assert.match(html, /工程发布版本[\s\S]{0,120}v3\.6\.8/);
+    assert.match(html, /已核对的 ETF 仓位/);
+    assert.match(html, /1 只标的持仓待核对/);
+    assert.doesNotMatch(html, /其它 2|组合目标合计/);
+    assert.equal(vm.cards.value.find(({ code }) => code.value === '515880').display.suggested.text, '待核对持仓');
+    assert.equal(vm.cards.value.find(({ code }) => code.value === '159570').display.suggested.text, '待重新评估');
+
+    data.three_questions.most_worth = { code: '515880', name: telecom.name };
+    delete data.three_questions.most_defend;
+    const selection = adaptDashboard(data, RS(), { retrievedAt: REAL });
+    assert.equal(selection.market.mostWorthText.text, telecom.name);
+    assert.equal(selection.market.mostDefendLabel, '暂无法确认');
+    data.authority.available = false;
+    const unavailable = await renderVm(adaptDashboard(data, RS(), { retrievedAt: REAL }));
+    assert.match(unavailable, /当前正式决策暂无法确认/);
+    assert.doesNotMatch(unavailable, /暂无已确认的防守标的|标的风险汇总/);
   });
 
   /* ==================== F malformed ==================== */
@@ -144,7 +244,7 @@ try {
     data.overview.snapshot_date = '2020-01-01';
     const vm = adaptDashboard(data, { decision_date: '2020-01-01' }, { retrievedAt: REAL });
     const html = await renderVm(vm, 'ready-degraded');
-    assert.ok(html.includes('数据已过期'), '过期必须显式提示');
+    assert.ok(html.includes('数据滞后'), '过期必须显式提示');
     assert.ok(html.includes('freshness stale'), '过期状态需要有独立样式钩子（可测）');
   });
 
@@ -154,7 +254,7 @@ try {
     const vm = adaptDashboard(data, null, { retrievedAt: REAL });
     const html = await renderVm(vm, 'ready-degraded');
     assert.ok(html.includes('无时间戳'));
-    assert.ok(!html.includes('数据已过期'));
+    assert.ok(!html.includes('数据滞后'));
   });
 
   /* ==================== 页面级状态：loading / error / empty ==================== */
@@ -185,18 +285,13 @@ try {
 
   /* ==================== 生命周期未提供（专用断言） ==================== */
 
-  await ok('★ 生命周期未提供：三轴仍在，格子显示「数据未提供」+ 原因，⛔ 无写死状态', async () => {
+  await ok('★ 正式批次未确认：不渲染重复的治理状态占位', async () => {
     const data = clone(FIXTURES.canonicalDashboard());
     delete data.system_runtime;                     // 无契约
     const vm = adaptDashboard(data, null, { retrievedAt: REAL });   // 且无 runtime_status
     const html = await renderVm(vm);
-    assert.ok(html.includes('8 / 8 项无数据'));
-    assert.ok(html.includes('后端未提供对应接口'));
-    assert.ok(html.includes('本页不会用台账或静态清单填补'));
-    assert.ok(html.includes('生产生命周期状态'));
-    // ★ §五：Dashboard ⛔ 不得凭台账写死部署版本身份（API 无法支撑）
-    assert.ok(!html.includes('V3.6.5'), '⛔ Dashboard 不得出现写死的部署版本身份');
-    assert.ok(html.includes('不声明部署版本身份'), '必须显式说明不声明版本身份');
+    assert.match(html, /当前正式批次暂无法确认/);
+    assert.doesNotMatch(html, /V3\.6\.5|前瞻周期|线上源码一致性/i);
     // ⛔ 台账值绝不得出现在页面上
     for (const s of ['NOT_STARTED', 'NOT_GRANTED', 'NOT_EXECUTED', 'EXACT_MATCH']) {
       assert.ok(!html.includes(s), '⛔ 页面不得出现状态字面量 ' + s);

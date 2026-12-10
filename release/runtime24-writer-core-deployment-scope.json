@@ -1,0 +1,823 @@
+{
+  "schema_version": 1,
+  "status": "APPLICATION_ONLY_NOT_AUTHORIZED_NOT_APPLIED",
+  "scope": "V3_CORE_ONLY",
+  "environment": "tradingview-etf-d0fa42yy57cbc11b",
+  "prepared_at": "2026-11-12",
+  "mode": "PULL_DISPATCH",
+  "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
+  "receipt": {
+    "path": "release/runtime24-writer-core-entry-candidates-pull-in-place.json",
+    "sha256": "3aa0b944da8d1285287ed6ce8af19979361f9e8adc00aa0438aca9e532b96afe"
+  },
+  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-entry-a24470c-20261112",
+  "authorization": {
+    "code_upload": false,
+    "runtime_change": false,
+    "configuration_change": false,
+    "timer_change": false,
+    "key_provisioning": false,
+    "collection_or_record_creation": false,
+    "function_creation": false,
+    "iam_change": false,
+    "producer_invocation": false,
+    "deployment": false
+  },
+  "excluded": {
+    "gen1_gen2_writers": [
+      "runGen1ShadowEod",
+      "runGen2ShadowEod"
+    ],
+    "gen1_python_probes": [
+      "gen1EvidenceWriter",
+      "gen1CosProbe",
+      "gen1ReadProxy",
+      "gen1RolelessProbe",
+      "gen1CapturePilot"
+    ],
+    "reader": [
+      "apiGateway",
+      "apiGatewayNode24"
+    ],
+    "earlier_probe_functions": [
+      "writerEntryWorker24",
+      "writerEntryFacade24",
+      "writerJournalRuntime24",
+      "writerAdmissionRuntime24",
+      "apiGatewayRuntime24",
+      "check-work"
+    ]
+  },
+  "collection": "writer_admission_journal_v1",
+  "functions": [
+    {
+      "function_name": "fetchRealtimeData",
+      "package": "fetchRealtimeDataNode24",
+      "group": "data",
+      "deploy_unit": "C",
+      "zip_sha256": "b53a5707f277baf231582b05eafca9c574224a31b9a58ec6f28eec98eebdb599",
+      "zip_bytes": 3905607,
+      "file_count": 1812,
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
+      "runtime_before": "Nodejs16.13",
+      "runtime_after": "Nodejs24.11",
+      "handler": "index.main",
+      "timeout_seconds": 60,
+      "memory_mb": 256,
+      "package_declared_env": {},
+      "env_names_before": [
+        "DECISION_ENV",
+        "WRITER_REALTIME_SIGNING_KEY_HEX"
+      ],
+      "env_names_before_source": "FUNCTION_METADATA",
+      "env_names_after": [
+        "DECISION_ENV",
+        "WRITER_REALTIME_SIGNING_KEY_HEX"
+      ],
+      "keys_required": [
+        "WRITER_REALTIME_SIGNING_KEY_HEX"
+      ],
+      "keys_conditional": null,
+      "secrets_to_resupply": [],
+      "children": [],
+      "admin_queues_this": true,
+      "triggers_before": [
+        {
+          "name": "realtime-5min",
+          "cron": "0 */5 9-15 * * 1-5 *"
+        }
+      ],
+      "triggers_after": [
+        {
+          "name": "realtime-5min",
+          "cron": "0 */5 9-15 * * 1-5 *",
+          "message": ""
+        }
+      ],
+      "package_declared_triggers": 0,
+      "pull_mode": true,
+      "physical_function_name": "fetchRealtimeData",
+      "signed_target": "fetchRealtimeDataNode24",
+      "code_size_before": 4387988
+    },
+    {
+      "function_name": "fetchDailyData",
+      "package": "fetchDailyDataNode24",
+      "group": "data",
+      "deploy_unit": "A",
+      "zip_sha256": "f1fa9b2c576fccd9cf90a1e13d61fe8f995bd8ffde1a07610cef221928d70821",
+      "zip_bytes": 3831908,
+      "file_count": 1788,
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
+      "runtime_before": "Nodejs16.13",
+      "runtime_after": "Nodejs24.11",
+      "handler": "index.main",
+      "timeout_seconds": 120,
+      "memory_mb": 256,
+      "package_declared_env": {},
+      "env_names_before": [
+        "DECISION_ENV",
+        "FRED_API_KEY",
+        "WRITER_DAILY_SIGNING_KEY_HEX",
+        "WRITER_MATERIALIZER_SIGNING_KEY_HEX"
+      ],
+      "env_names_before_source": "FUNCTION_METADATA",
+      "env_names_after": [
+        "DECISION_ENV",
+        "FRED_API_KEY",
+        "WRITER_DAILY_SIGNING_KEY_HEX",
+        "WRITER_MATERIALIZER_SIGNING_KEY_HEX"
+      ],
+      "keys_required": [
+        "WRITER_DAILY_SIGNING_KEY_HEX",
+        "WRITER_MATERIALIZER_SIGNING_KEY_HEX"
+      ],
+      "keys_conditional": null,
+      "secrets_to_resupply": [
+        "FRED_API_KEY"
+      ],
+      "children": [
+        "materializeIndicators"
+      ],
+      "admin_queues_this": true,
+      "triggers_before": [
+        {
+          "name": "dailyFetch-2200",
+          "cron": "0 0 22 * * 1-5 *"
+        }
+      ],
+      "triggers_after": [
+        {
+          "name": "dailyFetch-2200",
+          "cron": "0 0 22 * * 1-5 *",
+          "message": ""
+        }
+      ],
+      "package_declared_triggers": 0,
+      "pull_mode": true,
+      "physical_function_name": "fetchDailyData",
+      "signed_target": "fetchDailyDataNode24",
+      "code_size_before": 3936596
+    },
+    {
+      "function_name": "materializeIndicators",
+      "package": "materializeIndicatorsNode24",
+      "group": "admin",
+      "deploy_unit": "A",
+      "zip_sha256": "7faf825e0ebdb2bcc1abb3f908060d3c32f4e47485beea0b29aeff7b099872bf",
+      "zip_bytes": 3869838,
+      "file_count": 1806,
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
+      "runtime_before": "Nodejs16.13",
+      "runtime_after": "Nodejs24.11",
+      "handler": "index.main",
+      "timeout_seconds": 120,
+      "memory_mb": 256,
+      "package_declared_env": {
+        "DECISION_ENV": "prod"
+      },
+      "env_names_before": [
+        "DECISION_ENV",
+        "WRITER_MATERIALIZER_SIGNING_KEY_HEX",
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "env_names_before_source": "FUNCTION_METADATA",
+      "env_names_after": [
+        "DECISION_ENV",
+        "WRITER_MATERIALIZER_SIGNING_KEY_HEX",
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "keys_required": [
+        "WRITER_MATERIALIZER_SIGNING_KEY_HEX",
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "keys_conditional": null,
+      "secrets_to_resupply": [],
+      "children": [
+        "runDecisionEngine"
+      ],
+      "admin_queues_this": false,
+      "triggers_before": [
+        {
+          "name": "dailyPipeline-0800",
+          "cron": "0 0 8 * * 1-5 *"
+        }
+      ],
+      "triggers_after": [
+        {
+          "name": "dailyPipeline-0800",
+          "cron": "0 0 8 * * 1-5 *",
+          "message": ""
+        }
+      ],
+      "package_declared_triggers": 0,
+      "pull_mode": false,
+      "physical_function_name": "materializeIndicators",
+      "signed_target": "materializeIndicatorsNode24",
+      "code_size_before": 4391387
+    },
+    {
+      "function_name": "runDecisionEngine",
+      "package": "runDecisionEngineNode24",
+      "group": "admin",
+      "deploy_unit": "A",
+      "zip_sha256": "5b139fc6286532c7a94a20d4c640614372bb37daa32b28f0d03da31f6183c451",
+      "zip_bytes": 3942182,
+      "file_count": 1814,
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
+      "runtime_before": "Nodejs16.13",
+      "runtime_after": "Nodejs24.11",
+      "handler": "index.main",
+      "timeout_seconds": 120,
+      "memory_mb": 256,
+      "package_declared_env": {
+        "DECISION_ENV": "prod"
+      },
+      "env_names_before": [
+        "DECISION_ENV",
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "env_names_before_source": "FUNCTION_METADATA",
+      "env_names_after": [
+        "DECISION_ENV",
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "keys_required": [
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "keys_conditional": null,
+      "secrets_to_resupply": [],
+      "children": [],
+      "admin_queues_this": false,
+      "triggers_before": [],
+      "triggers_after": [],
+      "package_declared_triggers": 0,
+      "pull_mode": false,
+      "physical_function_name": "runDecisionEngine",
+      "signed_target": "runDecisionEngineNode24",
+      "code_size_before": 4475917
+    },
+    {
+      "function_name": "adminGateway",
+      "package": "adminGatewayNode24",
+      "group": "admin",
+      "deploy_unit": "B",
+      "zip_sha256": "234a83395bdf1672ee92705734ff779078b0945d2aaf4d5a47ba5529475f7cfb",
+      "zip_bytes": 3952101,
+      "file_count": 1823,
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
+      "runtime_before": "Nodejs16.13",
+      "runtime_after": "Nodejs24.11",
+      "handler": "index.main",
+      "timeout_seconds": 60,
+      "memory_mb": 256,
+      "package_declared_env": {
+        "DECISION_ENV": "prod"
+      },
+      "env_names_before": [
+        "DECISION_ENV",
+        "WRITER_ADMIN_SIGNING_KEY_HEX",
+        "WRITER_EXTRACT_SIGNING_KEY_HEX",
+        "WRITER_NEWS_SIGNING_KEY_HEX",
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "env_names_before_source": "FUNCTION_METADATA",
+      "env_names_after": [
+        "DECISION_ENV",
+        "WRITER_ADMIN_SIGNING_KEY_HEX",
+        "WRITER_RDE_SIGNING_KEY_HEX",
+        "WRITER_NEWS_SIGNING_KEY_HEX",
+        "WRITER_EXTRACT_SIGNING_KEY_HEX"
+      ],
+      "keys_required": [
+        "WRITER_ADMIN_SIGNING_KEY_HEX",
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "keys_conditional": {
+        "keys": [
+          "WRITER_NEWS_SIGNING_KEY_HEX",
+          "WRITER_EXTRACT_SIGNING_KEY_HEX"
+        ],
+        "note": "absence degrades only GET /api/admin/dispatch/reconcile to 503; login and ordinary writes are unaffected"
+      },
+      "secrets_to_resupply": [],
+      "children": [
+        "runDecisionEngine"
+      ],
+      "admin_queues_this": false,
+      "triggers_before": [],
+      "triggers_after": [],
+      "package_declared_triggers": 0,
+      "pull_mode": false,
+      "physical_function_name": "adminGateway",
+      "signed_target": "adminGatewayNode24",
+      "code_size_before": 4453461
+    },
+    {
+      "function_name": "extractFundamental",
+      "package": "extractFundamentalNode24",
+      "group": "data",
+      "deploy_unit": "D",
+      "zip_sha256": "62e93cd06d054052e9437db3f833cc8b724e5341221032f75a2c88c49e43457f",
+      "zip_bytes": 3658174,
+      "file_count": 1747,
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
+      "runtime_before": "Nodejs16.13",
+      "runtime_after": "Nodejs24.11",
+      "handler": "index.main",
+      "timeout_seconds": 180,
+      "memory_mb": 256,
+      "package_declared_env": {},
+      "env_names_before": [
+        "DECISION_ENV",
+        "DEEPSEEK_API_KEY",
+        "WRITER_EXTRACT_SIGNING_KEY_HEX"
+      ],
+      "env_names_before_source": "FUNCTION_METADATA",
+      "env_names_after": [
+        "DECISION_ENV",
+        "DEEPSEEK_API_KEY",
+        "WRITER_EXTRACT_SIGNING_KEY_HEX"
+      ],
+      "keys_required": [
+        "WRITER_EXTRACT_SIGNING_KEY_HEX"
+      ],
+      "keys_conditional": null,
+      "secrets_to_resupply": [
+        "DEEPSEEK_API_KEY"
+      ],
+      "children": [],
+      "admin_queues_this": true,
+      "triggers_before": [
+        {
+          "name": "newsExtract-1640",
+          "cron": "0 40 16 * * 1-5 *"
+        },
+        {
+          "name": "intelExtract-30min",
+          "cron": "0 5,35 8-22 * * * *"
+        }
+      ],
+      "triggers_after": [
+        {
+          "name": "newsExtract-1640",
+          "cron": "0 40 16 * * 1-5 *",
+          "message": ""
+        },
+        {
+          "name": "intelExtract-30min",
+          "cron": "0 5,35 8-22 * * * *",
+          "message": ""
+        }
+      ],
+      "package_declared_triggers": 0,
+      "pull_mode": true,
+      "physical_function_name": "extractFundamental",
+      "signed_target": "extractFundamentalNode24",
+      "code_size_before": 4108933
+    },
+    {
+      "function_name": "fetchFundamentalNews",
+      "package": "fetchFundamentalNewsNode24",
+      "group": "data",
+      "deploy_unit": "D",
+      "zip_sha256": "3b5cc2b794d79dfe590613310a1433fd89723c3f17778461d262f56fe128c161",
+      "zip_bytes": 3656935,
+      "file_count": 1747,
+      "source_commit": "a24470c5a8f688a48fbccc3228592ee4d887e094",
+      "runtime_before": "Nodejs16.13",
+      "runtime_after": "Nodejs24.11",
+      "handler": "index.main",
+      "timeout_seconds": 540,
+      "memory_mb": 256,
+      "package_declared_env": {},
+      "env_names_before": [
+        "DECISION_ENV",
+        "WRITER_NEWS_SIGNING_KEY_HEX"
+      ],
+      "env_names_before_source": "FUNCTION_METADATA",
+      "env_names_after": [
+        "DECISION_ENV",
+        "WRITER_NEWS_SIGNING_KEY_HEX"
+      ],
+      "keys_required": [
+        "WRITER_NEWS_SIGNING_KEY_HEX"
+      ],
+      "keys_conditional": null,
+      "secrets_to_resupply": [],
+      "children": [],
+      "admin_queues_this": true,
+      "triggers_before": [
+        {
+          "name": "newsFetch-1630",
+          "cron": "0 30 16 * * 1-5 *"
+        },
+        {
+          "name": "intelFetch-30min",
+          "cron": "0 0,30 8-22 * * * *"
+        }
+      ],
+      "triggers_after": [
+        {
+          "name": "newsFetch-1630",
+          "cron": "0 30 16 * * 1-5 *",
+          "message": ""
+        },
+        {
+          "name": "intelFetch-30min",
+          "cron": "0 0,30 8-22 * * * *",
+          "message": ""
+        }
+      ],
+      "package_declared_triggers": 0,
+      "pull_mode": true,
+      "physical_function_name": "fetchFundamentalNews",
+      "signed_target": "fetchFundamentalNewsNode24",
+      "code_size_before": 4107877
+    }
+  ],
+  "creates": [],
+  "withdrawn": [
+    {
+      "function_name": "writerDispatchNode24",
+      "reason": "pull mode drains each target queue on its own timer, so the push host is no longer on the critical path",
+      "package_kept_in_seal": true,
+      "previous_application": "the 7a3f477 push-mode application listed it as a create"
+    }
+  ],
+  "coupling": {
+    "old_admin_outbound": [
+      "fetchDailyData",
+      "fetchRealtimeData",
+      "fetchFundamentalNews",
+      "extractFundamental",
+      "runDecisionEngine"
+    ],
+    "old_admin_trigger_is_fire_and_forget": true,
+    "old_admin_response_on_denial": "still answers 已触发; the failure only lands in fetch_log as triggerFetch:<name>",
+    "new_admin_queued": [
+      "fetchDailyData",
+      "fetchRealtimeData",
+      "fetchFundamentalNews",
+      "extractFundamental"
+    ],
+    "new_admin_direct": [
+      "runDecisionEngine"
+    ],
+    "old_admin_into_new_writer": "ENTRY_AUTHENTICATION_FAILED",
+    "new_admin_into_old_writer": "never happens: the new admin queues instead of calling",
+    "new_admin_without_host": "every queued refresh stays QUEUED forever",
+    "consequence": "no data writer can move without a known admin-side regression, and the coherent end state needs the host",
+    "pull_targets": [
+      "fetchDailyData",
+      "fetchRealtimeData",
+      "fetchFundamentalNews",
+      "extractFundamental"
+    ],
+    "pull_rule": "each writer reserves its own cycle on its timer, runs its own queued job in-process and skips the scheduled run when a job executed"
+  },
+  "prerequisites": [
+    {
+      "id": "P1",
+      "blocking": true,
+      "title": "journal collection, seven producer controls and four per-target queue controls",
+      "evidence": "writer-admission.validate and writer-local-root require the producer control to be ACTIVE with owner new and no active slot; the queue needs dispatch-queue:control:<target> or every pull tick returns QUEUE_UNAVAILABLE",
+      "affects": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "observed_status": "READONLY_VERIFIED_20261112",
+      "observed_evidence": "12 exact generated records and ADMINONLY ACL independently read; rollout OPEN and queue controls match; no data writes"
+    },
+    {
+      "id": "P2",
+      "blocking": true,
+      "title": "seven producer signing keys",
+      "evidence": "writer-worker-bootstrap plans pin one WRITER_*_SIGNING_KEY_HEX per producer; a missing key fails closed before SDK init",
+      "affects": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "observed_status": "KEY_NAMES_VERIFIED_VALUES_NOT_READ",
+      "observed_evidence": "Seven function environment key sets match expected; key length/value/copy equality not read or proven"
+    },
+    {
+      "id": "P3",
+      "blocking": true,
+      "title": "preserve existing Core timers; qualify trusted CloudBase empty Message events",
+      "evidence": "CloudBase historical logger example has empty Message. Operator UI shows name/type/config only. Core profile accepts empty or reviewed marker; actual Node24 event/source/retry behavior remains NOT_PROVEN.",
+      "affects": [
+        "A",
+        "C",
+        "D"
+      ],
+      "tooling": "read-only census; no timer modification, deletion or recreation"
+    },
+    {
+      "id": "P4",
+      "blocking": true,
+      "title": "admin rollout record OPEN",
+      "evidence": "writer-admin-maintenance treats POST /api/admin/login and every POST /api/admin/* as a mutation; a missing rollout record answers 503",
+      "affects": [
+        "B"
+      ],
+      "observed_status": "READONLY_VERIFIED_20261112",
+      "observed_evidence": "12 exact generated records and ADMINONLY ACL independently read; rollout OPEN and queue controls match; no data writes"
+    },
+    {
+      "id": "P5",
+      "blocking": true,
+      "title": "secret re-supply for FRED_API_KEY and DEEPSEEK_API_KEY",
+      "evidence": "an SCF configuration update replaces the environment map, and the captured values stay masked, so only the names are on record",
+      "affects": [
+        "A",
+        "D"
+      ],
+      "observed_status": "BUSINESS_KEY_NAMES_VERIFIED_VALUES_NOT_READ",
+      "observed_evidence": "FRED_API_KEY and DEEPSEEK_API_KEY names remain; no values read"
+    },
+    {
+      "id": "P7",
+      "blocking": true,
+      "title": "a caller path for the old admin during a partial migration",
+      "evidence": "the old admin calls all four data writers and runDecisionEngine directly and fire-and-forget, so a partial migration either denies it or parks its refreshes",
+      "affects": [
+        "A",
+        "B",
+        "D"
+      ]
+    },
+    {
+      "id": "P8",
+      "blocking": true,
+      "title": "explicit Core in-place physical/logical identity binding",
+      "evidence": "Seven sealed entries select core-in-place-v1; exact physical names and three child transport edges pass sealed-entry model replay with signed targets unchanged. Actual platform behavior remains to be qualified.",
+      "affects": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "observed_status": "RESOLVED_OFFLINE_REQUIRES_PLATFORM_QUALIFICATION"
+    },
+    {
+      "id": "P9",
+      "blocking": true,
+      "title": "redesign creation-only runtime migration; direct Node16-to-24 configuration updates are unsupported",
+      "evidence": "CloudBase official UpdateFunctionConfiguration documentation updated 2026-11-10 explicitly says Runtime is set at creation and currently cannot be modified; a runtime field in the SDK type is not update support.",
+      "affects": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ]
+    }
+  ],
+  "not_required": [
+    {
+      "id": "P6",
+      "title": "async delivery channel",
+      "reason": "pull mode never sends anything: the timer is the asynchronous edge, so the sealed SDK does not need an async parameter and no CAM credential is required"
+    }
+  ],
+  "deploy_units": [
+    {
+      "id": "C",
+      "name": "realtime canary",
+      "functions": [
+        "fetchRealtimeData"
+      ],
+      "depends_on": [],
+      "residual_regression": "the admin realtime refresh is denied; the five-minute timer keeps updating"
+    },
+    {
+      "id": "A",
+      "name": "daily chain",
+      "functions": [
+        "fetchDailyData",
+        "materializeIndicators",
+        "runDecisionEngine"
+      ],
+      "depends_on": [
+        "C"
+      ],
+      "residual_regression": "the admin daily refresh and every admin action that calls runDecisionEngine directly are denied"
+    },
+    {
+      "id": "B",
+      "name": "admin entry",
+      "functions": [
+        "adminGateway"
+      ],
+      "depends_on": [
+        "A"
+      ],
+      "residual_regression": "every admin refresh is queued and runs on the target next tick; without P4 login answers 503"
+    },
+    {
+      "id": "D",
+      "name": "fundamental",
+      "functions": [
+        "fetchFundamentalNews",
+        "extractFundamental"
+      ],
+      "depends_on": [
+        "C"
+      ],
+      "residual_regression": "the admin news and extract refreshes are denied; their own timers keep running"
+    }
+  ],
+  "options": [
+    {
+      "id": "O1",
+      "name": "canary unit C, then close A and B in one window",
+      "effect": "smallest first step with one documented regression",
+      "preferred": true
+    },
+    {
+      "id": "O2",
+      "name": "close A, B and D together in one window",
+      "effect": "fewer windows, larger blast radius",
+      "preferred": false
+    },
+    {
+      "id": "O3",
+      "name": "wait for a fully compatible caller for the old admin",
+      "effect": "nothing is deployed; the regression disappears but the work stalls",
+      "preferred": false
+    }
+  ],
+  "channel": {
+    "platform_capability": "DOCUMENTED_SYNC_AND_ASYNC",
+    "async_entry": "Invoke with invokeType=Event; the caller receives only a RequestId",
+    "invocation_type_is_decided_at_call_time": true,
+    "async_queue_retention_hours": 6,
+    "event_function_timeout_ceiling_seconds": 900,
+    "async_run_enable": "FUNCTION_LEVEL_LONG_RUNNING_FLAG_CREATION_TIME_ONLY_12H",
+    "reachable_from_sealed_sdk": false,
+    "reachable_from_management_surface": false,
+    "durable_completion_producers": [
+      "fetchFundamentalNews",
+      "extractFundamental"
+    ],
+    "settle_gap": "the other five producers write no completion record, so a parent cannot settle them from evidence",
+    "paths": [
+      {
+        "id": "P-A",
+        "name": "upgrade the SDK for an async parameter",
+        "cost": "reseal all eight packages and prove the new parameter exists",
+        "removes_host": false
+      },
+      {
+        "id": "P-B",
+        "name": "give the host CAM credentials for SCF Invoke",
+        "cost": "IAM plus credential supply; the current identity is denied",
+        "removes_host": false
+      },
+      {
+        "id": "P-C",
+        "name": "add durable completion for the other five producers",
+        "cost": "code change, reseal, wider semantics",
+        "removes_host": false
+      },
+      {
+        "id": "P-D",
+        "name": "pull model: each writer drains its own target queue on its timer",
+        "cost": "queue control per target plus a queryable target field plus bootstrap wiring; two sealed modules and the entry change, eight packages reseal",
+        "removes_host": true,
+        "latency": "up to one timer tick: five minutes for realtime, next 08:00 or 22:00 for the daily chain"
+      }
+    ],
+    "pull_mode": "IMPLEMENTED_OFFLINE",
+    "async_delivery_required": false,
+    "long_task_handling": "the queued job runs in-process on the timer tick, so a 540 second job stays inside its own function budget"
+  },
+  "indexes": [
+    {
+      "collection": "writer_admission_journal_v1",
+      "name": "dispatch_pull_discovery",
+      "fields": [
+        "kind",
+        "environment",
+        "scope",
+        "state",
+        "target",
+        "job_id"
+      ],
+      "unique": false,
+      "purpose": "cover the per-target discovery query and its keyset cursor without a collection scan",
+      "created_by": "PLATFORM_CONSOLE_OR_CLI_NOT_CODE",
+      "auto_create": false,
+      "blocking": true,
+      "note": "the legacy host query omits target; it is retired with the push host and needs no second index"
+    }
+  ],
+  "acceptance": {
+    "manual_invocation": "FORBIDDEN_AS_PROOF",
+    "reason": "the timer path requires TRIGGER_SRC=timer and the exact reviewed trigger, so a console invocation is rejected by design",
+    "drain_before_schedule": "a tick drains its target queue first and skips its own run when a job executed",
+    "queue_unavailable": "returns QUEUE_UNAVAILABLE and still runs the schedule; queued jobs stay PREPARED",
+    "code_size_rule": "post-upload CodeSize must equal zip_bytes",
+    "code_size_evidence": "six of six captured 16.13 packages match their sealed zip byte for byte",
+    "control_rule": "a control stays HOLD on any unknown and is never auto-released",
+    "first_observation": "the next scheduled occurrence of each kept timer",
+    "windows": {
+      "fetchRealtimeData": "every five minutes between 09:00 and 15:00 on weekdays",
+      "fetchDailyData": "22:00 on weekdays",
+      "materializeIndicators": "08:00 on weekdays",
+      "fetchFundamentalNews": "16:30 and every half hour from 08:00 to 22:00",
+      "extractFundamental": "16:40 and at :05/:35 from 08:00 to 22:00"
+    },
+    "failure_signal": "WRITER_CONTROL_UNAVAILABLE, WRITER_IDENTITY_UNAVAILABLE, ENTRY_AUTHENTICATION_FAILED or WRITER_EXECUTION_UNKNOWN"
+  },
+  "rollback": {
+    "code": "restore the captured 16.13 zip for the same function name",
+    "runtime": "restore Nodejs16.13 together with the code, never the code alone",
+    "timer": "preserve existing timer names, cron and messages; no timer writes requested",
+    "keys": "remove only the WRITER_* variables added by this application",
+    "data": "no journal record is deleted; a control left in HOLD needs the frozen disposition procedure",
+    "retain_both": "keep the previous zip until one natural occurrence passes",
+    "queue": "no automatic deletion; inspect actual use and request a scoped rollback separately"
+  },
+  "not_proven": [
+    "P9: replacement migration design, old-instance quiescence, caller/Timer/gateway cutover and rollback; direct runtime update is documented unsupported",
+    "the exact event key set delivered by the platform timer (the Message default is documented as empty, the trigger records carry no additional argument)",
+    "gateway authentication forwarding, CORS and cache policy for the new admin routes",
+    "the real SDK transport and real database transactions for the pull path",
+    "two instances of the same target ticking concurrently",
+    "native timer retry semantics after a transport timeout",
+    "whether the old admin treats a denied child as a hard failure or a soft one",
+    "actual platform context and child routing under the explicit core-in-place-v1 profile",
+    "signing key length, distinctness and parent/child copy equality; values intentionally unread"
+  ],
+  "counters": {
+    "cloud_mutations": 0,
+    "cloud_invocations": 0,
+    "network_calls": 0
+  },
+  "timer_confirmation": {
+    "checked_at": "2026-11-12",
+    "method": "fresh seven-function trigger census plus CloudBase documented empty Message; event/runtime semantics remain NOT_PROVEN",
+    "message_default": "EMPTY",
+    "console_required": false,
+    "mcp_can_set_message": false,
+    "trigger_census": [
+      {
+        "function_name": "materializeIndicators",
+        "trigger": "dailyPipeline-0800",
+        "cron": "0 0 8 * * 1-5 *"
+      },
+      {
+        "function_name": "fetchDailyData",
+        "trigger": "dailyFetch-2200",
+        "cron": "0 0 22 * * 1-5 *"
+      },
+      {
+        "function_name": "fetchRealtimeData",
+        "trigger": "realtime-5min",
+        "cron": "0 */5 9-15 * * 1-5 *"
+      },
+      {
+        "function_name": "fetchFundamentalNews",
+        "trigger": "newsFetch-1630",
+        "cron": "0 30 16 * * 1-5 *"
+      },
+      {
+        "function_name": "fetchFundamentalNews",
+        "trigger": "intelFetch-30min",
+        "cron": "0 0,30 8-22 * * * *"
+      },
+      {
+        "function_name": "extractFundamental",
+        "trigger": "newsExtract-1640",
+        "cron": "0 40 16 * * 1-5 *"
+      },
+      {
+        "function_name": "extractFundamental",
+        "trigger": "intelExtract-30min",
+        "cron": "0 5,35 8-22 * * * *"
+      }
+    ],
+    "profile": "cloudbase-core-v1"
+  },
+  "timer_profile": "cloudbase-core-v1",
+  "current_blocker": "P9_RUNTIME_IMMUTABLE_DIRECT_UPGRADE_APPLICATION_NOT_EXECUTABLE",
+  "deployment_profile": "core-in-place-v1",
+  "preflight": {
+    "path": "release/runtime24-writer-core-preflight-20261112.json",
+    "sha256": "65f6e7da07cd23dec67d00071928fdf72dbf7b62540e254005bb04d30c00fdf0"
+  },
+  "online_code_identity": "CURRENT_INPUT_IDENTITY_VERIFIED_SEVEN_FUNCTIONS",
+  "runtime_migration": {
+    "state": "BLOCKED_DOCUMENTED_RUNTIME_IMMUTABLE",
+    "checked_at": "2026-11-12",
+    "reference": "https://cloud.tencent.com/document/api/876/137946",
+    "direct_update_allowed": false,
+    "production_delete_authorized": false,
+    "alternate_route": "NOT_SELECTED_REQUIRES_NEW_MIGRATION_APPLICATION"
+  }
+}

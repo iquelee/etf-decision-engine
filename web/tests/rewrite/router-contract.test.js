@@ -34,7 +34,7 @@ const REQUIRED_NAMES = [
   /* ★ M5-P1 D-M5-1：'Structure' 已从名单移除 —— 看盘归并到 `/etf/:code`，
      `/structure/:code` 是**无 name 的兼容 redirect**（⛔ 不建第二套 Workbench）。 */
   'Dashboard', 'EtfWorkbench', 'Intel', 'Review',
-  'AdminGen1', 'AdminGen2', 'AdminProduction', 'AdminData', 'AdminFundamental',
+  'AdminProduction', 'AdminData', 'AdminFundamental',
   'AdminParam', 'AdminRisk', 'AdminTrade', 'AdminPassword',
   'Login'
 ];
@@ -49,7 +49,7 @@ ok('新增 /admin/production 存在且指向 ProductionState 视图', () => {
   assert.ok(r, '缺少 /admin/production');
   assert.equal(r.def.name, 'AdminProduction');
   assert.ok(typeof r.def.component === 'function', '必须有真实组件（非 redirect）');
-  assert.equal(r.def.meta.title, 'V3.6.5 生产状态');
+  assert.equal(r.def.meta.title, 'V3 Core 生产状态');
 });
 
 ok('业务页必须有 title + zone；redirect-only 不得带 component；容器路由豁免', () => {
@@ -143,6 +143,11 @@ ok('后台导航每项都能解析到真实路由，且都有分组名', () => {
 });
 
 ok('ADMIN_HOME 是真实路由', () => {
+  assert.equal(ADMIN_HOME, '/admin/production');
+  for (const path of ['/admin/gen1', '/admin/gen2']) {
+    assert.equal(byPath.get(path).redirect, ADMIN_HOME);
+    assert.ok(!ADMIN_NAV.flatMap((group) => group.items).some((item) => item.path === path));
+  }
   assert.ok(byPath.has(ADMIN_HOME), 'ADMIN_HOME 不是真实路由: ' + ADMIN_HOME);
 });
 

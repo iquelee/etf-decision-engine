@@ -1,0 +1,393 @@
+{
+  "status": "OFFLINE_CANDIDATE_VERIFIED_NOT_DEPLOYED",
+  "scope": "V3_CORE_ONLY",
+  "payload_source_commit": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855",
+  "deployment_profile": "candidate-node24-v1",
+  "groups": [
+    {
+      "manifest": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-admin\\build-receipt.json",
+      "manifest_sha256": "355e06564dedb68129c66e6ea207e42e2ee09a7cbd6537f7cd266bd0d8ea6599",
+      "packages": [
+        {
+          "producer": "runDecisionEngine",
+          "target": "runDecisionEngineNode24",
+          "zip_sha256": "197766ef7204b7f47dc9b5bf7eb5cfe6fa62c101b63cb5f40e2ab141916f32b5",
+          "map_sha256": "d9b04ef1aa05c38d9c9951058a38d47da6e2b2215161071d3b48fcb615946974",
+          "output_files": 1814
+        },
+        {
+          "producer": "materializeIndicators",
+          "target": "materializeIndicatorsNode24",
+          "zip_sha256": "e195c4779d3bb51facace92ac38c36ed9bbbc35d64b94072173a5213d0549ba1",
+          "map_sha256": "d0a839f4c8ea8153a48505fc05514067eb4b622f4c40c8ba28ebdeaa1be11a70",
+          "output_files": 1806
+        },
+        {
+          "producer": "adminGateway",
+          "target": "adminGatewayNode24",
+          "zip_sha256": "33a05a839b3a4c7bfb22f4a05bef8810b0336364b719dcf984e733c681a15cf2",
+          "map_sha256": "82085fadd3ff0b5c40c81a8bb10a1bab48d532a959b5150d26f1dd37b7cfdf8a",
+          "output_files": 1823
+        }
+      ]
+    },
+    {
+      "manifest": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-core\\build-receipt.json",
+      "manifest_sha256": "fac1130e8e72393d2f927fb139e92a138769855389bcf4436776ed745f206097",
+      "packages": [
+        {
+          "producer": "fetchDailyData",
+          "target": "fetchDailyDataNode24",
+          "zip_sha256": "bdd4ede8cbcf28298f6ed29c634300866a4e7dbfa042f542b803aeb42fe13b09",
+          "map_sha256": "bdb5f927ffeaaef61bd3f9a235a446fc7140808410beac7eac2d19789ac17c2e",
+          "output_files": 1788
+        },
+        {
+          "producer": "fetchRealtimeData",
+          "target": "fetchRealtimeDataNode24",
+          "zip_sha256": "4f0309522e1d60e0ef62182f411ba3f115249f46c923f145787bf5653a495a46",
+          "map_sha256": "0898337c30e8d9b05ce01eee998049f435ad999fe587f7229b216acee0ea210b",
+          "output_files": 1812
+        },
+        {
+          "producer": "fetchFundamentalNews",
+          "target": "fetchFundamentalNewsNode24",
+          "zip_sha256": "cbf9f04ccb8b4245969ddfdd1fa6e8fd8bf9ad59f3724405fd673156b3a03d65",
+          "map_sha256": "6e6ff77fb62627d8816a96b74700052dea9888eb41f323568abc725670951901",
+          "output_files": 1747
+        },
+        {
+          "producer": "extractFundamental",
+          "target": "extractFundamentalNode24",
+          "zip_sha256": "16dc3d5a60101d29943da155efe7ddb349b71bf08692b67a8124ed1e8bc6c252",
+          "map_sha256": "d6af12028f81bd9dbacb6903544727ef7b111b4f218ef3def0668c8fc9088941",
+          "output_files": 1747
+        }
+      ]
+    }
+  ],
+  "qualification": {
+    "node24_stage_a": {
+      "passed": 134,
+      "total": 134,
+      "log_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\core-child-budget-stage-a-20261121.log",
+      "sha256": "4cfb3a4dea4ec4be9905fccdaefd4b0928af4b0de495e833f75f2916773e2488"
+    },
+    "node22_related_suites_passed": 8,
+    "stage_e": "PASS",
+    "immutable_locks": "23/23",
+    "gen1_feature_pipeline_locks": "11/11",
+    "engine": {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-admin\\engine-replay-20261121.json",
+      "sha256": "0514df9ac22bb611cd21498d81a48c8b2e29916a76e26edc15cad274df134c5f",
+      "evidence": {
+        "status": "PASS_CORE_ENGINE_ACTUAL_SDK_MEMORY_WIRE",
+        "scope": "V3_CORE_ONLY",
+        "runtime": "v24.20.0",
+        "package_source": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855",
+        "sdk": "2.11.0",
+        "database": "1.4.1",
+        "cases": [
+          {
+            "case": "signed-rde-bootstrap",
+            "business_writes": 54,
+            "child_real_executions": 0,
+            "child_transports": [],
+            "candidate_decisions": 5,
+            "active_pointers": 1,
+            "provider_fixture_requests": 0,
+            "duplicate_business_calls": 0
+          },
+          {
+            "case": "signed-rde-existing-pointer",
+            "business_writes": 54,
+            "child_real_executions": 0,
+            "child_transports": [],
+            "candidate_decisions": 5,
+            "active_pointers": 1,
+            "provider_fixture_requests": 0,
+            "duplicate_business_calls": 0
+          },
+          {
+            "case": "signed-materializer-chain",
+            "business_writes": 539,
+            "child_real_executions": 1,
+            "child_transports": [
+              {
+                "from": "materializeIndicators",
+                "to": "runDecisionEngine",
+                "timeout_ms": 109872,
+                "retries": 0
+              }
+            ],
+            "candidate_decisions": 5,
+            "active_pointers": 1,
+            "provider_fixture_requests": 0,
+            "duplicate_business_calls": 0
+          },
+          {
+            "case": "timer-materializer-chain",
+            "business_writes": 539,
+            "child_real_executions": 1,
+            "child_transports": [
+              {
+                "from": "materializeIndicators",
+                "to": "runDecisionEngine",
+                "timeout_ms": 109893,
+                "retries": 0
+              }
+            ],
+            "candidate_decisions": 5,
+            "active_pointers": 1,
+            "provider_fixture_requests": 0,
+            "duplicate_business_calls": 0
+          },
+          {
+            "case": "materializer-short-history",
+            "business_writes": 414,
+            "child_real_executions": 1,
+            "child_transports": [
+              {
+                "from": "materializeIndicators",
+                "to": "runDecisionEngine",
+                "timeout_ms": 109918,
+                "retries": 0
+              }
+            ],
+            "candidate_decisions": 0,
+            "active_pointers": 0,
+            "provider_fixture_requests": 0,
+            "duplicate_business_calls": 0
+          },
+          {
+            "case": "materializer-non-trading-day",
+            "business_writes": 0,
+            "child_real_executions": 0,
+            "child_transports": [],
+            "candidate_decisions": 0,
+            "active_pointers": 0,
+            "provider_fixture_requests": 0,
+            "duplicate_business_calls": 0
+          },
+          {
+            "case": "daily-materializer-rde-chain",
+            "business_writes": 684,
+            "child_real_executions": 2,
+            "child_transports": [
+              {
+                "from": "fetchDailyData",
+                "to": "materializeIndicators",
+                "timeout_ms": 109916,
+                "retries": 0
+              },
+              {
+                "from": "materializeIndicators",
+                "to": "runDecisionEngine",
+                "timeout_ms": 109897,
+                "retries": 0
+              }
+            ],
+            "candidate_decisions": 5,
+            "active_pointers": 1,
+            "provider_fixture_requests": 22,
+            "duplicate_business_calls": 0
+          }
+        ],
+        "fault_cases": [
+          {
+            "case": "materializer-child-response-lost",
+            "business_writes": 539,
+            "child_real_execution": "COMPLETE",
+            "child_transports": [
+              {
+                "from": "materializeIndicators",
+                "to": "runDecisionEngine",
+                "timeout_ms": 109897,
+                "retries": 0
+              }
+            ],
+            "parent": "HOLD",
+            "child": "HOLD",
+            "duplicate_business_calls": 0
+          },
+          {
+            "case": "daily-materializer-response-lost-after-publish",
+            "business_writes": 684,
+            "child_real_execution": "COMPLETE",
+            "child_transports": [
+              {
+                "from": "fetchDailyData",
+                "to": "materializeIndicators",
+                "timeout_ms": 109943,
+                "retries": 0
+              },
+              {
+                "from": "materializeIndicators",
+                "to": "runDecisionEngine",
+                "timeout_ms": 109899,
+                "retries": 0
+              }
+            ],
+            "parent": "HOLD",
+            "child": "HOLD",
+            "leaf": "ACTIVE",
+            "receipts_complete": 4,
+            "receipts_unknown": 2,
+            "duplicate_business_calls": 0
+          },
+          {
+            "case": "daily-timeout-before-materializer-late-publish",
+            "business_writes": 684,
+            "child_real_execution": "COMPLETE",
+            "child_transports": [
+              {
+                "from": "fetchDailyData",
+                "to": "materializeIndicators",
+                "timeout_ms": 109943,
+                "retries": 0
+              },
+              {
+                "from": "materializeIndicators",
+                "to": "runDecisionEngine",
+                "timeout_ms": 109896,
+                "retries": 0
+              }
+            ],
+            "parent": "HOLD",
+            "child": "HOLD",
+            "leaf": "ACTIVE",
+            "receipts_complete": 4,
+            "receipts_unknown": 2,
+            "parent_unknown_precedes_child_complete": true,
+            "captured_transport_timeout_ms": 109943,
+            "timing": "DETERMINISTIC_GATE_NOT_WALL_CLOCK",
+            "duplicate_business_calls": 0
+          }
+        ],
+        "all_business_results_writes_and_final_tables_equal": true,
+        "network_attempts": 0,
+        "cloud_calls": 0,
+        "business_equality_applies_to": "NON_FAULT_CASES_ONLY",
+        "fault_cases_check": "PUBLICATION_RECEIPTS_HOLD_AND_NO_REEXECUTION",
+        "materializer_and_rde_execution": "ACTUAL_ENTRIES_AND_SDK",
+        "daily_to_engine_full_chain": "PASS_ACTUAL_ENTRIES_AND_SDK_MEMORY_WIRE",
+        "daily_package_source": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855",
+        "distinct_per_producer_fixture_keys": true,
+        "production_and_natural_qualification": "NOT_PROVEN",
+        "diagnostics_suppressed": 15
+      }
+    },
+    "admin": {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-admin\\admin-replay-20261121.json",
+      "sha256": "6083ba7301a2876b6379cd7e445a7f0035ffa9a244c72e8e0596fb16a78b51fc",
+      "normal_cases": 6,
+      "denials": 4,
+      "queued_cases": 6,
+      "ack_loss_cases": 2,
+      "full_business_results_and_rows_equal": true
+    },
+    "entry_imports": {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-admin\\imports-20261121.json",
+      "sha256": "2407e89fcdfc117a793c7e9e253876620a6187c463d5350bd0282efa8661c0a5",
+      "evidence": {
+        "status": "PASS_SEVEN_ENTRY_IMPORTS",
+        "entries": 7,
+        "network_attempts": 0,
+        "cloud_calls": 0,
+        "runtime": "v24.20.0"
+      }
+    },
+    "mixed_versions": {
+      "manifest": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-admin\\mixed-rde-existing-manifest.json",
+      "sha256": "0d948ffeafd2d88f2263797744c908e9b19dc5d9686f7616d07471375bfa5da6",
+      "reports": {
+        "engine": {
+          "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-admin\\engine-mixed-replay-20261121.json",
+          "sha256": "12b0a7387f68b19d4320fbb013a8a968d3acc63c5f8209eeb7176ee83e4cfaa6",
+          "status": "PASS_CORE_ENGINE_ACTUAL_SDK_MEMORY_WIRE",
+          "normal_cases": 7,
+          "package_sources": {
+            "runDecisionEngine": "deddc99997ce175667de4fb64bed6685997dd262",
+            "materializeIndicators": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855",
+            "fetchDailyData": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855"
+          }
+        },
+        "admin": {
+          "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-admin\\admin-mixed-replay-20261121.json",
+          "sha256": "5a35b9ae31773f21324397d2570d2a2f9db0aa0083a0bdca7040f5c211bb3683",
+          "status": "PASS_CORE_ADMIN_DURABLE_ENQUEUE_ACTUAL_SDK_MEMORY_WIRE",
+          "normal_cases": 6,
+          "package_sources": {
+            "runDecisionEngine": "deddc99997ce175667de4fb64bed6685997dd262",
+            "adminGateway": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855"
+          }
+        }
+      },
+      "status": "PASS_ACTUAL_SDK_MEMORY_WIRE_NOT_PLATFORM_QUALIFICATION"
+    },
+    "harness_sha256": {
+      "release\\replay-core-engine-sdk.js": "41167074af9ec6f7dba644065738fa4f8c34050d8a18b51bbeba228c91923643",
+      "release\\replay-core-admin-enqueue-sdk.js": "0614326b4f7c2851eb74362f3aa9c2d493d6c0d3b85bd14fa3265ea0db0f5749"
+    }
+  },
+  "production_observation": {
+    "parent_request_id": "a4046996-3a17-4ba6-974d-193dc27ab7a2",
+    "parent_result_time_beijing": "2026-11-17 22:01:05.781",
+    "parent_report_duration_ms": 55681,
+    "child_request_id": "935dd2ea-d36d-428b-967e-66ba95fb9de2",
+    "child_result_time_beijing": "2026-11-17 22:01:13.302",
+    "child_report_duration_ms": 18479,
+    "child_business_report_duration_ms": 17680,
+    "child_complete": true,
+    "raw_timeout_exception_observed": false
+  },
+  "protected_business_paths_diff_vs_gemini_head": "EMPTY_SRC_CLOUDFUNCTIONS_ML",
+  "preserved_main_head": "5a448533c175ad4dd0296fc23f577f918717db0e",
+  "deployment_authorized": false,
+  "cloud_mutations": 0,
+  "manual_invocations": 0,
+  "production_restored": false,
+  "deploy_targets_review": [
+    "fetchDailyDataNode24",
+    "materializeIndicatorsNode24",
+    "adminGatewayNode24"
+  ],
+  "deploy_targets_review_is_authorization": false,
+  "remaining_gates": [
+    "Native platform timing and parent configuration preflight",
+    "Natural root UNKNOWN immutable manual disposition and exact revision/epoch recovery tool",
+    "Concrete source/package/recovery application and separate approval",
+    "Fresh natural daily chain, premarket and admin/queue acceptance"
+  ],
+  "limitations": [
+    "Handler-entry monotonic budget is not a measurement of the native hard deadline",
+    "Ten-second finish reserve is an engineering allocation, not a platform worst-case guarantee",
+    "Deterministic late-completion gates do not prove wall-clock platform behavior",
+    "Generated seven Core packages do not authorize deploying seven functions",
+    "Historical UNKNOWN and HOLD remain intact; no business replay"
+  ],
+  "read_only_function_config_observed_utc": "2026-11-21T06:43:06.276125+00:00",
+  "read_only_function_config": [
+    {
+      "name": "fetchDailyDataNode24",
+      "runtime": "Nodejs24.11",
+      "timeout_seconds": 120,
+      "memory_mb": 256,
+      "status": "Active"
+    },
+    {
+      "name": "materializeIndicatorsNode24",
+      "runtime": "Nodejs24.11",
+      "timeout_seconds": 120,
+      "memory_mb": 256,
+      "status": "Active"
+    },
+    {
+      "name": "adminGatewayNode24",
+      "runtime": "Nodejs24.11",
+      "timeout_seconds": 60,
+      "memory_mb": 256,
+      "status": "Active"
+    }
+  ]
+}

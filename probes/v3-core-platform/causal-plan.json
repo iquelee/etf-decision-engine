@@ -1,0 +1,10 @@
+{
+  "status": "OFFLINE_ONLY_NOT_AUTHORIZED_NOT_DEPLOYED",
+  "environment": "tradingview-etf-d0fa42yy57cbc11b",
+  "function_name": "writerCoreCausalProbe20261113",
+  "timer_name": "coreCausalOnce20261113",
+  "schedule_env_name": "CORE_PLATFORM_SCHEDULED_FOR",
+  "sdk_version": "2.11.0",
+  "database_version": "1.4.1",
+  "runtime": "Nodejs24.11"
+}

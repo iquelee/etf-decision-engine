@@ -1,0 +1,21 @@
+{
+  "status": "OFFLINE_ONLY",
+  "results": [
+    {
+      "file": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-7c25944-core\\fundamental-replay-result.json",
+      "sha256": "5e13ef2d9098b7eeb7d22de69ee49cdbbec4b8608e58043e4bdd7c08d2086ebc",
+      "status": "PASS_CORE_FUNDAMENTAL_ACTUAL_SDK_MEMORY_WIRE",
+      "source_commit": "7c25944e1c60e52f731dfe0ad73bb033710a05a5",
+      "production_and_natural_qualification": "NOT_PROVEN"
+    },
+    {
+      "file": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-7c25944-core\\realtime-replay-result.json",
+      "sha256": "45cd3078143894ef49819e22b09790669a0e6ecfbeb694bbd80adc35e5a7c3ba",
+      "status": "PASS_CORE_REALTIME_ACTUAL_SDK_MEMORY_WIRE",
+      "source_commit": "7c25944e1c60e52f731dfe0ad73bb033710a05a5",
+      "production_and_natural_qualification": "NOT_PROVEN"
+    }
+  ],
+  "cloud_calls": 0,
+  "network_attempts": 0
+}

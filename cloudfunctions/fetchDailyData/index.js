@@ -1,7 +1,7 @@
 /**
  * 云函数：fetchDailyData —— 收盘后抓日线 OHLCV/折溢价 + FRED 宏观
- * 触发：定时 15:30/22:00 + 手动 HTTP
- * 流程：节假日/双 Lane 幂等校验 → 抓取（重试3次）→ 写 etf_daily + fetch_log → 链式 materializeIndicators
+ * 触发：定时 22:00、定稿缺口补采、后台派发
+ * 流程：校验交易日 → 抓取日线 → 写 etf_daily 和 fetch_log → 定稿齐备后物化指标
  *
  * WP-G1-DATA-01（方案 B+）：新增**独立 Benchmark Lane**。
  *   - production lane：Main5（来自 etf_basic / getEtfList）→ 决策 Universe，抓日线 + 折溢价
@@ -23,6 +23,9 @@
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
 const datasource = require('./common/utils/datasource');
+const { SINA_IDENTITY_SOURCE, tagCoreDailySeries, readCoreDailySeries } = require('./common/utils/core-daily-input');
+const { beijingParts } = require('./common/utils/cn-trading-calendar');
+const { V365_COLLECTIONS } = require('./common/utils/v365-contracts');
 const {
   beijingNow, beijingDateStr, isStructurallyValidDailyBar, isFinalizedDailyBar, isBarWritable,
   DAILY_BAR_FINALIZATION_CUTOFF
@@ -33,13 +36,16 @@ const {
 } = require('./common/utils/daily-fetch-plan');
 
 const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV });
+const recoveryTrigger = 'dailyFetch-retry';
+const DAILY_PROVIDER_RETRY_WINDOW_MS = 12_000;
+const DAILY_PROVIDER_RETRY_CUTOFF_MS = 50_000;
 
 /** 写抓取日志 */
-async function logFetch(source, status, itemCount, error, taskName, durationMs) {
+async function logFetch(source, status, itemCount, error, taskName, durationMs, details = {}) {
   try {
     await db.getCollection(COLLECTIONS.FETCH_LOG).add({
       source, fetch_time: new Date(), status, item_count: itemCount || 0,
-      error: error || '', task_name: taskName || 'fetchDailyData', duration_ms: durationMs || 0
+      error: error || '', task_name: taskName || 'fetchDailyData', duration_ms: durationMs || 0, ...details
     });
   } catch (e) { /* 日志失败不阻断主流程 */ }
 }
@@ -85,12 +91,24 @@ async function fetchAndPersistDaily(code, opts) {
   const fetchPremium = o.fetchPremium !== false;
   const limit = Number(o.limit) > 0 ? Number(o.limit) : 260;
 
-  const today = beijingDateStr(beijingNow());
-  const { bars, source } = await datasource.fetchDaily(code, limit);
+  const now = o.clock || beijingNow();
+  const today = beijingDateStr(now);
+  const isCore = role === ROLE.PRODUCTION_ETF;
+  const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const canWriteToday = isBarWritable({ trade_date: today }, { today, nowMinutes });
+  const { bars, source, skipped_unfinalized = 0, provider_failures = [] } = await datasource.fetchDaily(code, limit, isCore
+    ? { adjustedOnly: true, expectedDate: canWriteToday ? today : undefined, deadline: o.providerDeadline,
+      barThrough: canWriteToday ? today : new Date(now.getTime() - 86400000).toISOString().slice(0, 10) }
+    : undefined);
 
   // ★ 定稿闸门：盘中丢弃「今天」这根未定稿 bar；历史 bar 照常回补
-  const writable = bars.filter((bar) => isBarWritable(bar, { today }));
-  const skippedUnfinalized = bars.length - writable.length;
+  const eligible = bars.filter((bar) => isBarWritable(bar, { today, nowMinutes }));
+  if (isCore && (eligible.length < 20
+    || (canWriteToday && eligible.at(-1)?.trade_date !== today))) {
+    throw new Error(`缺少合格的前复权定稿日线 code=${code}`);
+  }
+  const writable = isCore ? tagCoreDailySeries(eligible) : eligible;
+  const skippedUnfinalized = skipped_unfinalized + bars.length - eligible.length;
 
   // 分批并发 upsert（幂等，key = code + trade_date）
   const chunks = [];
@@ -99,8 +117,8 @@ async function fetchAndPersistDaily(code, opts) {
     await Promise.all(chunk.map((bar) => {
       const doc = Object.assign({ code }, bar);
       if (role === ROLE.PRODUCTION_ETF) { doc.premium_rate = null; doc.iopv = null; }
-      // 当日 bar（过了定稿时点才会走到这里）打上定稿标记，供 isFinalizedDailyBar 识别
-      if (String(bar.trade_date).slice(0, 10) === today) doc.is_final = true;
+      // A qualified Sina window is fetched after the cutoff. Its past rows can replace intraday placeholders too.
+      if (String(bar.trade_date).slice(0, 10) === today || source === SINA_IDENTITY_SOURCE) doc.is_final = true;
       return db.upsert(COLLECTIONS.ETF_DAILY, doc, { code, trade_date: bar.trade_date });
     }));
   }
@@ -128,7 +146,8 @@ async function fetchAndPersistDaily(code, opts) {
     ok: true,
     state: STATE.FETCHED_OK,
     latest_date: latestDate,
-    skipped_unfinalized: skippedUnfinalized
+    skipped_unfinalized: skippedUnfinalized,
+    ...(isCore ? { provider_failures } : {})
   };
 }
 
@@ -138,6 +157,106 @@ function readyExistingResult(code, role, today) {
     code, role, bars: 0, source: null, ok: true,
     state: STATE.READY_EXISTING, latest_date: today, skipped_unfinalized: 0
   };
+}
+
+async function fetchOneCoreCode(code, options) {
+  try {
+    return await fetchAndPersistDaily(code, options);
+  } catch (error) {
+    return { code, role: ROLE.PRODUCTION_ETF, bars: 0, source: null, ok: false,
+      state: STATE.FETCH_FAILED, latest_date: null, retryable: error.retryableDailyProvider === true,
+      error: error.code === 'CORE_DAILY_PROVIDER_UNAVAILABLE' ? error.message : '日线校验或写入失败',
+      provider_failures: error.provider_failures || [] };
+  }
+}
+
+async function fetchCoreCodes(codes, toFetch, clock, startedAt) {
+  const date = beijingDateStr(clock);
+  const results = [];
+  const options = { role: ROLE.PRODUCTION_ETF, fetchPremium: true, limit: 360, clock };
+  for (const code of codes) {
+    results.push(toFetch.includes(code) ? await fetchOneCoreCode(code, options)
+      : readyExistingResult(code, ROLE.PRODUCTION_ETF, date));
+  }
+  const providerDeadline = Math.min(Date.now() + DAILY_PROVIDER_RETRY_WINDOW_MS, startedAt + DAILY_PROVIDER_RETRY_CUTOFF_MS);
+  for (const [index, first] of results.entries()) {
+    if (Date.now() >= providerDeadline || beijingDateStr(beijingNow()) !== date) break;
+    if (!first.retryable) continue;
+    const retry = await fetchOneCoreCode(first.code, { ...options, providerDeadline });
+    results[index] = { ...retry, provider_retry: retry.ok ? 'RECOVERED' : 'FAILED',
+      provider_failures: [...first.provider_failures, ...retry.provider_failures] };
+  }
+  return results;
+}
+
+async function chainDaily() {
+  try {
+    return await app.callFunction({ name: 'materializeIndicators', data: { from: 'fetchDailyData' } });
+  } catch (error) {
+    return { error: String(error.message || error) };
+  }
+}
+
+async function activeBatch() {
+  const [pointer] = await db.query(V365_COLLECTIONS.ACTIVE_POINTER, { scope: 'production' }, { limit: 1 });
+  return pointer;
+}
+
+async function missingCoreCodes(codes, date) {
+  const qualification = await Promise.all(codes.map(async code => {
+    const rows = await db.query(COLLECTIONS.ETF_DAILY, { code }, {
+      orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 400
+    });
+    const series = readCoreDailySeries(rows, date);
+    return series?.bars.at(-1)?.is_final === true ? null : code;
+  }));
+  return qualification.filter(Boolean);
+}
+
+async function reportCoreDaily({ date, codes, missing, results, taskName, startedAt, pointer, publication }) {
+  const bars = results.reduce((n, row) => n + row.bars, 0);
+  const failures = results.filter(row => row.provider_failures?.length)
+    .flatMap(row => row.provider_failures.map(failure => ({ code: row.code, ...failure })));
+  const ready = codes.length - missing.length;
+  const status = codes.length > 0 && missing.length === 0 && publication === 'PUBLISHED'
+    ? 'success' : ready > 0 ? 'partial' : 'fail';
+  const formal = Number.isSafeInteger(pointer?.revision) ? `r${pointer.revision}` : '待核实';
+  const missingText = missing.length ? `，缺失 ${missing.join('、')}` : '';
+  const publicationText = publication === 'PUBLISHED' ? `已发布 ${formal}` : `发布待完成，当前正式批次 ${formal}`;
+  const providerText = failures.length
+    ? '。来源记录 ' + failures.map(row => `${row.code}/${row.source}/${row.reason}`).join('，') : '';
+  const message = `${date} 定稿 ${ready}/${codes.length}${missingText}，${publicationText}${providerText}`;
+  await logFetch('daily', status, bars, message, taskName, Date.now() - startedAt, {
+    trade_date: date, ready_count: ready, expected_count: codes.length, missing_codes: missing,
+    provider_failures: failures, publication_status: publication, active_revision: pointer?.revision ?? null
+  });
+  if (status !== 'success') console.warn('[CORE_DAILY_INCOMPLETE]', message);
+  return { ready, missing_codes: missing, publication_status: publication };
+}
+
+async function recoverCoreDaily(clock, taskName, startedAt) {
+  const date = beijingDateStr(clock);
+  const before = await activeBatch();
+  if (before?.expected_trade_date >= date) return { ok: true, date, skipped: 'already_published' };
+
+  const codes = (await db.getEtfList()).map(etf => etf.code);
+  if (!codes.length) throw new Error('正式标的清单为空');
+  const toFetch = await missingCoreCodes(codes, date);
+  const results = await fetchCoreCodes(codes, toFetch, clock, startedAt);
+  const missing = toFetch.length ? await missingCoreCodes(toFetch, date) : [];
+  let chained = null;
+  let after = before;
+  if (!missing.length && beijingDateStr(beijingNow()) === date) {
+    after = await activeBatch();
+    if (!(after?.expected_trade_date >= date)) {
+      chained = await chainDaily();
+      after = await activeBatch();
+    }
+  }
+  const published = after?.expected_trade_date === date;
+  const state = await reportCoreDaily({ date, codes, missing, results, taskName, startedAt, pointer: after,
+    publication: published ? 'PUBLISHED' : 'BLOCKED' });
+  return { ok: published, date, results, ...state, chained };
 }
 
 exports.isAlreadyFetched = isAlreadyFetched;
@@ -165,17 +284,23 @@ exports.main = async (event = {}, context = {}) => {
     return { ok: true, diag };
   }
 
-  const taskName = (event && event.task_name) || 'fetchDailyData';
+  const isTimer = event?.Type === 'Timer';
+  const recovery = isTimer && event.TriggerName === recoveryTrigger;
+  const taskName = recovery ? recoveryTrigger : (event && event.task_name) || 'fetchDailyData';
   const startedAt = Date.now();
-  const results = [];
 
   try {
     // 1. 节假日校验（force 模式跳过，允许周末手动补抓历史数据跑通全链路）
-    const today = beijingDateStr(beijingNow());
+    const clock = beijingNow();
+    const today = beijingDateStr(clock);
+    if (isTimer && beijingParts(new Date(event.Time))?.date !== today) {
+      return { ok: false, skipped: 'STALE_DAILY_TIMER', date: today };
+    }
     const isForce = (event && event.force) === true;
     if (!isForce && !datasource.isTradingDay(today)) {
       return { ok: true, skipped: 'holiday', date: today, message: '非交易日，跳过' };
     }
+    if (recovery) return await recoverCoreDaily(clock, taskName, startedAt);
 
     // 2. 两条 Lane 的标的清单
     //    - production lane：etf_basic 的 Main5（决策 Universe；getEtfList 永不返回 Benchmark）
@@ -207,27 +332,9 @@ exports.main = async (event = {}, context = {}) => {
     }
 
     // 4. Production Lane：只抓 `plan.production.to_fetch`（已就绪的不重复抓）
-    let totalBars = 0;
     const prodToFetch = plan.production.to_fetch;
-    for (const code of decisionCodes) {
-      if (prodToFetch.indexOf(code) < 0) {
-        results.push(readyExistingResult(code, ROLE.PRODUCTION_ETF, today));
-        continue;
-      }
-      try {
-        const r = await fetchAndPersistDaily(code, {
-          role: ROLE.PRODUCTION_ETF, fetchPremium: true, limit: 260
-        });
-        totalBars += r.bars;
-        results.push(r);
-      } catch (e) {
-        results.push({
-          code, role: ROLE.PRODUCTION_ETF, bars: 0, source: null, ok: false,
-          state: STATE.FETCH_FAILED, latest_date: null, error: String(e.message || e)
-        });
-        await logFetch('daily', 'fail', 0, String(e.message || e), taskName, Date.now() - startedAt);
-      }
-    }
+    const results = await fetchCoreCodes(decisionCodes, prodToFetch, clock, startedAt);
+    const totalBars = results.reduce((n, row) => n + row.bars, 0);
 
     // 4b. Benchmark Lane：只抓 `plan.benchmark.to_fetch`
     //     （320 根 → 首次即完成完整滚动窗口 backfill，之后每日幂等覆盖）
@@ -342,7 +449,6 @@ exports.main = async (event = {}, context = {}) => {
       await logFetch('storage_price', 'fail', 0, String(e.message || e), taskName, Date.now() - startedAt);
     }
 
-    await logFetch('daily', totalBars > 0 ? 'success' : 'partial', totalBars, '', taskName, Date.now() - startedAt);
     // 5d. 全球黄金 ETF（SPDR GLD）持仓（金小秘 t-goldream，免费无需 key，失败不阻断）→ 落库 fundamental_series
     try {
       const gld = await datasource.fetchGoldEtfHolding();
@@ -419,22 +525,23 @@ exports.main = async (event = {}, context = {}) => {
     }
 
     // 6. 链式调用 materializeIndicators
-    let chained = null;
-    try {
-      chained = await app.callFunction({ name: 'materializeIndicators', data: { from: 'fetchDailyData' } });
-    } catch (e) {
-      chained = { error: String(e.message || e) };
+    const missing = results.filter(row => !row.ok || row.latest_date !== today).map(row => row.code);
+    const laneSummary = summarizeDailyFetchResults({ productionResults: results, benchmarkResults,
+      benchmarkCode: benchmarkCodes[0] || null });
+    const timerCanChain = !missing.length && beijingDateStr(beijingNow()) === today;
+    const chained = laneSummary.production_daily.ok && (!isTimer || timerCanChain) ? await chainDaily() : null;
+    if (isTimer) {
+      const pointer = await activeBatch();
+      await reportCoreDaily({ date: today, codes: decisionCodes, missing, results, taskName, startedAt, pointer,
+        publication: pointer?.expected_trade_date === today ? 'PUBLISHED' : 'BLOCKED' });
+    } else {
+      await logFetch('daily', results.every(row => row.ok) && results.length ? 'success' : totalBars ? 'partial' : 'fail',
+        totalBars, missing.join('、'), taskName, Date.now() - startedAt);
     }
 
     // 7. 两条 Lane 汇总（显式上报，便于运维一眼看出 Main5 / 510300 是否就绪）
-    const laneSummary = summarizeDailyFetchResults({
-      productionResults: results,
-      benchmarkResults,
-      benchmarkCode: benchmarkCodes[0] || null
-    });
-
     return {
-      ok: true,
+      ok: laneSummary.production_daily.ok,
       date: today,
       total_bars: totalBars,
       results,

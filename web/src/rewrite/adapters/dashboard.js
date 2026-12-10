@@ -33,7 +33,9 @@ import { FIELD_STATE, MISSING_REASON, AUTHORITY, LIFECYCLE_DIMS } from '../domai
 import {
   adaptGen1, legacyFallback, hasCanonicalContract, cardGen1Field, cardProductionField
 } from './gen1.js';
-import { assess, describe as describeFreshness } from '../domain/freshness.js';
+import { assessDailyPublication, dailyPublication, formatBeijingTime } from '../domain/daily-publication.js';
+import { adaptCurrentExecution, actualPositionText, currentOverAllocation, executionPositionText } from './execution.js';
+import { adaptProduction } from './production.js';
 import { readLifecycle, readBoundaryFields } from '../domain/lifecycle.js';
 import {
   actionLabel, toneForAction, riskLabel, toneForRisk, regimeLabel, toneForRegime,
@@ -45,9 +47,10 @@ import {
   IDENTITY_GEN1, IDENTITY_SAFETY_CORE, IDENTITY_GEN2, GEN1_BOUNDARY_NOTE, GEN2_BOUNDARY_NOTE
 } from '../domain/labels.js';
 import { opportunityLevel, CHAIN_COLLAPSE_AFTER } from '../domain/thresholds.js';
-import { formatPercent, formatDate, formatDateTime, formatRatio, formatProbability, formatAmount } from '../domain/format.js';
+import { formatPercent, formatDate, formatRatio, formatProbability, formatAmount } from '../domain/format.js';
 /** ★ 展示映射统一实现在 domain/display.js（M4 起 M3/M4 共用；⛔ 不得再在 adapter 内私有实现） */
-import { disp, dispTri, pctText, scoreText, dateText, dateTimeText, rawText } from '../domain/display.js';
+import { disp, dispTri, pctText, scoreText, dateText, dateTimeText, rawText, withMissingText } from '../domain/display.js';
+import { accountStatusText } from '../../utils/format.js';
 
 const SRC = 'api:/api/dashboard';
 const SRC_ALT = 'api:/api/constants';
@@ -77,7 +80,9 @@ export function adaptDashboard(data, runtimeStatus = null, meta = {}) {
   const tq = empty ? null : data.three_questions;
   const retrievedAt = meta && meta.retrievedAt ? meta.retrievedAt : null;
 
-  const headline = adaptHeadline(overview, tq);
+  const production = adaptProduction(data);
+  const hasFormalBatch = !empty && (!Object.hasOwn(data, 'authority') || production !== null);
+  const headline = adaptHeadline(hasFormalBatch ? overview : null, hasFormalBatch ? tq : null);
   const cardsField = adaptCards(empty ? null : data.cards);
   const cards = hasValue(cardsField) ? cardsField.value : [];
   const gen1 = adaptGen1Section(data, runtimeStatus);
@@ -86,6 +91,7 @@ export function adaptDashboard(data, runtimeStatus = null, meta = {}) {
 
   return Object.freeze({
     available: !empty,
+    accountLoginRequired: data?.account_access === 'LOGIN_REQUIRED',
 
     /* ---- 引擎模式（运维元数据，⛔ 不是决策口径）---- */
     engineMode: disp(readField(data, 'engine_mode', P_OPS('engine_mode'))),
@@ -95,13 +101,15 @@ export function adaptDashboard(data, runtimeStatus = null, meta = {}) {
     headline,
 
     /* ---- 第一主区：市场环境 ---- */
-    market: adaptMarket(headline, overview, tq),
+    market: adaptMarket(headline, overview, hasFormalBatch ? tq : null, !!production),
+    production,
+    formalUnavailable: !hasFormalBatch,
 
     /* ---- 第一主区：正式决策 / 风险 ---- */
     decision: adaptDecisionSection(cards, headline, gen1),
 
     /* ---- 组合仓位 / 账户（金额默认遮罩由 UI 负责）---- */
-    portfolio: adaptPortfolio(overview),
+    portfolio: adaptPortfolio(overview, cards),
     account: adaptAccount(overview),
 
     /* ---- 第三主区：标的 ---- */
@@ -115,11 +123,11 @@ export function adaptDashboard(data, runtimeStatus = null, meta = {}) {
     boundaryFields: adaptBoundaryFields(runtimeStatus),
 
     /* ---- 系统运行状态（折叠区）---- */
-    systemStatus: adaptSystemStatus(empty ? null : data.ml_shadow),
+    systemStatus: adaptSystemStatus(empty ? null : data.ml_shadow, empty ? null : data.version_identity),
 
     /* ---- 数据质量 ---- */
     asOf: adaptAsOf(overview, runtimeStatus, retrievedAt, cards),
-    freshness: adaptFreshness(overview, runtimeStatus),
+    freshness: adaptFreshness(overview, production, retrievedAt),
 
     /** 三方职责身份与边界说明（SPEC §3；⛔ 文案只此一处，UI 不做拼装） */
     boundaries: Object.freeze({
@@ -185,7 +193,16 @@ function adaptHeadline(overview, tq) {
 
 /* ==================== 市场环境 ==================== */
 
-function adaptMarket(headline, overview, tq) {
+function marketSelection(field, raw, verified, emptyLabel) {
+  const display = disp(field, (item) => item?.name || item?.code || '');
+  if (verified && raw === null) return { ...display, text: emptyLabel, missing: false, reason: null, reasonText: '' };
+  if (!display.text || (!display.missing && typeof field.value !== 'object')) {
+    return { ...display, text: '暂无法确认', missing: true };
+  }
+  return withMissingText(display, '暂无法确认');
+}
+
+function adaptMarket(headline, overview, tq, verified) {
   const regime = headline.marketRegime;
   const regimeCode = hasValue(regime) ? regime.value : null;
   const risk = headline.risk;
@@ -212,10 +229,10 @@ function adaptMarket(headline, overview, tq) {
     riskTone: hasValue(risk) ? toneForRisk(risk.value) : 'muted',
 
     mostWorth: headline.mostWorth,
-    mostWorthText: rawTxt(headline.mostWorth),
+    mostWorthText: marketSelection(headline.mostWorth, tq?.most_worth, verified, '暂无关注标的'),
 
     mostDefend: mdBlock,
-    mostDefendLabel: mdValue ? (mdValue.name || mdValue.code || '') : fieldStateText(mdBlock.state),
+    mostDefendLabel: marketSelection(mdBlock, tq?.most_defend, verified, '暂无已确认的防守标的').text,
     mostDefendCode: mdValue ? (mdValue.code || '') : '',
 
     /** 组合是否超配（历史字段；线上 `overview` 无此键 ⇒ 显式 MISSING，⛔ 不虚构） */
@@ -227,7 +244,7 @@ function adaptMarket(headline, overview, tq) {
 
 function adaptDecisionSection(cards, headline, gen1) {
   /**
-   * ⚠️ `counts` 是**动作分类计数**（把 `cards[].action` 按类别点数），属 UI 聚合，
+   * ⚠️ `counts` 是**当前动作分类计数**，属 UI 聚合，
    *    ⛔ 不是后端字段、⛔ 不是仓位数字。
    */
   const counts = { total: cards.length, reduce: 0, hold: 0, add: 0, wait: 0, other: 0 };
@@ -236,7 +253,8 @@ function adaptDecisionSection(cards, headline, gen1) {
   let gapKnown = 0;
 
   for (const c of cards) {
-    const code = hasValue(c.action) ? c.action.value : null;
+    const { action, gap } = c.currentExecution;
+    const code = hasValue(action) ? action.value : null;
     if (code === 'TACTICAL_REDUCE' || code === 'STRATEGIC_REDUCE' || code === 'EXIT') counts.reduce += 1;
     else if (code === 'HOLD') counts.hold += 1;
     else if (code === 'ADD' || code === 'BUILD') counts.add += 1;
@@ -246,9 +264,9 @@ function adaptDecisionSection(cards, headline, gen1) {
     const bc = hasValue(c.bindingConstraint) ? c.bindingConstraint.value : null;
     if (bc && bc !== 'none') constraints.add(bc);
 
-    if (hasValue(c.positionGap)) {
+    if (hasValue(gap)) {
       gapKnown += 1;
-      if (Number(c.positionGap.value) > 0) cardsWithGap += 1;
+      if (Number(gap.value) > 0) cardsWithGap += 1;
     }
   }
 
@@ -263,8 +281,10 @@ function adaptDecisionSection(cards, headline, gen1) {
     riskTone: hasValue(risk) ? toneForRisk(risk.value) : 'muted',
 
     counts: Object.freeze(counts),
+    adjustmentCount: cards.filter((c) => c.display.execution.state === 'adjust').length,
+    unconfirmedCount: cards.filter((c) => c.display.execution.state === 'unknown').length,
     /** 需要动作的标的（非 WAIT/HOLD，或存在仓位缺口，或 RED 风险） */
-    attention: Object.freeze(cards.filter((c) => isAttention(c))),
+    attention: Object.freeze(cards.filter((c) => c.display.attention)),
     /** 绑定约束（多标的取并集；`none` 不计入） */
     bindingConstraints: Object.freeze([...constraints]),
     bindingConstraintText: constraints.size ? [...constraints].join(' / ') : '无',
@@ -306,15 +326,17 @@ function attentionOf(actionF, gapF, riskF) {
   return false;
 }
 
-function isAttention(c) {
-  return attentionOf(c.action, c.positionGap, c.riskFlag);
-}
-
 /* ==================== 组合仓位 ==================== */
 
-function adaptPortfolio(o) {
+function adaptPortfolio(o, cards) {
   const P0 = P('overview');
+  const positionUnknownCount = cards.filter((c) => !hasValue(c.currentPosition)).length;
+  const positionComplete = cards.length > 0 && positionUnknownCount === 0;
+  const hasKnownPosition = cards.length > positionUnknownCount;
   return Object.freeze({
+    positionUnknownCount,
+    positionComplete,
+    hasKnownPosition,
     /** 现金比例（百分比） */
     cashRatio: pct(readField(o, 'cash_ratio', P0)),
     techPosition: pct(readField(o, 'tech_position', P0)),
@@ -323,6 +345,7 @@ function adaptPortfolio(o) {
     /** 组合 ETF 总仓位（后端下发，⛔ 不由前端求和） */
     etfTotal: pct(readField(o, 'etf_total', P0)),
     assetSource: rawTxt(readField(o, 'asset_source', P0)),
+    accountStatusText: accountStatusText(o?.account_status),
 
     /**
      * 金额（单位：元，SPEC 附录 A.2）。
@@ -381,6 +404,8 @@ function adaptCard(c, P0) {
   const curF = readField(c, 'current_position', P0);
   const ftF = readField(c, 'final_target', P0);
   const gapF = readField(c, 'position_gap', P0);
+  const suggestedF = readField(c, 'suggest_position', P0);
+  const current = adaptCurrentExecution(actionF, suggestedF, gapF, c.current_execution, P('cards.current_execution'));
   const minF = readField(c, 'target_min', P0);
   const maxF = readField(c, 'target_max', P0);
   const sectorF = readField(c, 'sector', P0);
@@ -405,7 +430,8 @@ function adaptCard(c, P0) {
     riskFlag: riskF,
     riskOverride: readField(c, 'risk_override', P0),
     currentPosition: curF,
-    suggestedPosition: readField(c, 'suggest_position', P0),
+    suggestedPosition: suggestedF,
+    currentExecution: current,
     /** ★ 单位 = 仓位百分比（SPEC 附录 A.1） */
     finalTarget: ftF,
     targetStd: readField(c, 'target_std', P0),
@@ -430,21 +456,26 @@ function adaptCard(c, P0) {
 
     display: Object.freeze({
       code: rawTxt(readField(c, 'code', P0)).text,
+      detailHref: typeof c.code === 'string' && /^\d{6}$/.test(c.code) ? '#/etf/' + c.code : null,
       name: rawTxt(readField(c, 'name', P0)).text,
-      action: hasValue(actionF) ? actionLabel(actionF.value) : fieldStateText(actionF.state),
-      actionTone: hasValue(actionF) ? toneForAction(actionF.value) : 'muted',
+      action: current.actionText || (hasValue(current.action) ? actionLabel(current.action.value) : fieldStateText(current.action.state)),
+      actionTone: hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
       /** 是否需关注（与 decision.attention 同判据，见 attentionOf） */
-      attention: attentionOf(actionF, gapF, riskF),
-      current: pct(curF),
+      attention: attentionOf(current.action, current.gap, riskF),
+      current: actualPositionText(curF),
+      suggested: executionPositionText(current.suggested, current),
+      execution: current.summary,
+      publishedActionText: current.reason && current.reason !== 'ALREADY_FLAT' && hasValue(actionF)
+        && actionF.value !== current.action.value ? actionLabel(actionF.value) : null,
       target: pct(ftF),
-      gap: pct(gapF, 1, true),
+      gap: executionPositionText(current.gap, current, true),
       band: (hasValue(minF) && hasValue(maxF))
         ? (formatPercent(minF.value, 1) + ' ~ ' + formatPercent(maxF.value, 1))
         : '数据未提供',
-      overAlloc: hasValue(overF) ? overAllocLabel(overF.value) : fieldStateText(overF.state),
+      overAlloc: currentOverAllocation(current, hasValue(overF) ? overAllocLabel(overF.value) : fieldStateText(overF.state)),
       risk: hasValue(riskF) ? riskLabel(riskF.value) : fieldStateText(riskF.state),
       riskTone: hasValue(riskF) ? toneForRisk(riskF.value) : 'muted',
-      opportunity: hasValue(gradeF) ? (gradeF.value + ' · ' + score(scoreF).text + ' 分') : '数据未提供',
+      opportunity: [hasValue(gradeF) ? gradeF.value : '', hasValue(scoreF) ? score(scoreF).text + ' 分' : ''].filter(Boolean).join(' · ') || '暂无机会评级',
       opportunityTone: level.tone,
       stageText: hasValue(stageTextF) ? String(stageTextF.value) : fieldStateText(stageTextF.state),
       trendStageText: hasValue(stageCodeF) ? ('阶段 ' + stageCodeF.value) : fieldStateText(stageCodeF.state),
@@ -453,7 +484,8 @@ function adaptCard(c, P0) {
        * ⚠️ `wait_reason` 线上实测为 `null`，语义是「**无等待原因**」（并非字段缺失）。
        *    ⇒ 展示层空串；⛔ 不显示为「字段缺失」以免误导。
        */
-      waitReasonText: hasValue(waitF) ? String(waitF.value) : '',
+      waitReasonText: current.reason ? '' : (typeof c.decision_reason?.text === 'string'
+        ? c.decision_reason.text : (hasValue(waitF) ? String(waitF.value) : '')),
       /** 决策链（首页最多展开 CHAIN_COLLAPSE_AFTER 步） */
       chain: adaptChainDisplay(c.explain_chain, P0),
       /** Gen-1（卡片级，契约下发时才有） */
@@ -686,7 +718,7 @@ function adaptBoundaryFields(runtimeStatus) {
 /* ==================== 系统运行状态（折叠区） ==================== */
 
 /** 系统运行状态（旧前端读的 `capability.*` 线上不存在 ⇒ 显式缺失） */
-function adaptSystemStatus(ml) {
+function adaptSystemStatus(ml, identity) {
   const P0 = P('ml_shadow');
   if (!ml || typeof ml !== 'object') {
     return Object.freeze({ available: false, items: Object.freeze([]) });
@@ -697,11 +729,14 @@ function adaptSystemStatus(ml) {
     { key: 'observe', label: '观察模式', d: dispTri(readField(ml, 'observe', P0)) },
     { key: 'fastPathEnabled', label: '快速通道', d: dispTri(readField(ml, 'fast_path_enabled', P0)) },
     { key: 'modelId', label: '模型', d: disp(readField(ml, 'model_id', P0), null) },
-    { key: 'engineVersion', label: '引擎版本', d: disp(readField(ml, 'engine_version', P0), null) },
+    { key: 'engineVersion', label: identity ? '策略族版本' : '引擎版本', d: disp(readField(ml, 'engine_version', P0), null) },
     { key: 'uiPhase', label: '阶段', d: disp(readField(ml, 'ui_phase', P0), null) },
     { key: 'productionPermission', label: '生产许可', d: disp(readField(ml, 'production_permission', P0), null) },
     { key: 'note', label: '说明', d: disp(readField(ml, 'note', P0), null) }
   ];
+  if(identity && typeof identity === 'object') {
+    items.push({key:'releaseVersion',label:'生产发布版本',d:disp(readField(identity,'release_version',P('version_identity')),null)});
+  }
   return Object.freeze({
     available: true,
     items: Object.freeze(items),
@@ -723,37 +758,29 @@ function adaptSystemStatus(ml) {
 /* ==================== 数据时点与新鲜度 ==================== */
 
 function adaptAsOf(overview, runtimeStatus, retrievedAt, cards) {
-  const snapshot = readField(overview, 'snapshot_date', P('overview.snapshot_date'));
-  const decisionDate = runtimeStatus && typeof runtimeStatus === 'object'
-    ? readField(runtimeStatus, 'decision_date', provenance({ source: SRC_ALT + '#runtime_status.decision_date', authority: AUTHORITY.OPERATOR }))
-    : unavailable(MISSING_REASON.RUNTIME_STATUS_UNAVAILABLE, provenance({ source: SRC_ALT, authority: AUTHORITY.OPERATOR }));
+  const snapshotDate = dateTxt(readField(overview, 'snapshot_date', P('overview.snapshot_date')));
+  const decisionRunTime = formatBeijingTime(runtimeStatus?.updated_at) || '暂未记录';
 
   const cardTimes = cards.map((c) => (hasValue(c.dataTime) ? String(c.dataTime.value) : null)).filter(Boolean).sort();
   const cardLatest = cardTimes.length ? cardTimes[cardTimes.length - 1] : null;
 
   return Object.freeze({
-    snapshotDate: snapshot,
-    snapshotDateText: dateTxt(snapshot).text,
-    decisionDate,
-    decisionDateText: dateTxt(decisionDate).text,
+    snapshotDate,
+    decisionRunTime,
     /** 标的卡数据时点（取最新一张） */
     cardDataTimeText: cardLatest ? formatDate(cardLatest) : '数据未提供',
     /** 取数时刻（由 compose 注入；⛔ 适配器不自造） */
     retrievedAt,
-    retrievedAtText: retrievedAt ? formatDateTime(retrievedAt) : '—'
+    retrievedAtText: formatBeijingTime(retrievedAt) || '—'
   });
 }
 
-function adaptFreshness(overview, runtimeStatus) {
-  const snapRaw = overview && overview.snapshot_date ? overview.snapshot_date : null;
-  const decRaw = runtimeStatus && runtimeStatus.decision_date ? runtimeStatus.decision_date : null;
-
-  const snapshot = withText(assess(snapRaw, 'snapshot'));
-  const decision = withText(assess(decRaw, 'decision'));
-
-  // 总体取「较差」的一档：MISSING 最差，其次 STALE
-  const rank = { MISSING: 3, STALE: 2, FRESH: 1 };
-  const overall = (rank[decision.level] || 0) > (rank[snapshot.level] || 0) ? decision : snapshot;
+function adaptFreshness(overview, production, retrievedAt) {
+  const publication = dailyPublication(retrievedAt);
+  const snapshot = assessDailyPublication(overview?.snapshot_date, publication);
+  const decision = assessDailyPublication(production?.tradeDate, publication);
+  const rank = { FRESH: 0, PENDING: 1, UNKNOWN: 2, MISSING: 2, STALE: 3 };
+  const overall = rank[decision.level] > rank[snapshot.level] ? decision : snapshot;
 
   return Object.freeze({
     /** 兼容 M2 形状 */
@@ -762,10 +789,6 @@ function adaptFreshness(overview, runtimeStatus) {
     decision,
     overall
   });
-}
-
-function withText(r) {
-  return Object.freeze({ ...r, text: describeFreshness(r) });
 }
 
 /* ==================== 其他导出 ==================== */

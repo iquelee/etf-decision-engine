@@ -47,6 +47,7 @@ defineProps({
     </SectionHeader>
 
     <p class="state-sub mb-3">{{ history.inlineNote }}</p>
+    <p v-if="history.coverageNote" class="banner mb-3" role="status">{{ history.coverageNote }}</p>
 
     <!-- ① 未请求 / ② 读取失败 / ③ 畸形：三种文案必须不同 -->
     <div v-if="!history.available" class="banner mb-3">
@@ -68,7 +69,7 @@ defineProps({
       <Fact :fact="FACT.HISTORY">
         <p class="state-sub mb-2">
           {{ history.changeNote }}
-          本页展示的都是<b>后端历史记录原值</b>，⛔ 不由当前字段拼装。
+          以下为各批次发布时的策略记录。
         </p>
 
         <div class="kv-grid mb-3">
@@ -100,8 +101,8 @@ defineProps({
           <table class="hist-tbl">
             <thead>
               <tr>
-                <th>日期</th><th>动作</th><th>目标</th><th>缺口</th>
-                <th>风险</th><th>防守</th><th>防守分</th><th>超配</th>
+                <th>交易日</th><th>策略动作</th><th>策略目标</th><th>建议净调整</th>
+                <th>风险事件</th><th>防守评估</th><th>防守分</th><th>超配</th>
               </tr>
             </thead>
             <tbody>
@@ -127,10 +128,10 @@ defineProps({
               <span :class="'text-tone-' + r.actionTone"><b>{{ r.actionText }}</b></span>
             </div>
             <div class="hist-card-nums">
-              <span>目标 {{ r.finalTargetText.text }}</span>
-              <span>缺口 {{ r.gapText.text }}</span>
-              <span>风险 {{ r.riskText }}</span>
-              <span>防守 {{ r.defenseLevelText }}</span>
+              <span>策略目标 {{ r.finalTargetText.text }}</span>
+              <span>建议净调整 {{ r.gapText.text }}</span>
+              <span>风险事件 {{ r.riskText }}</span>
+              <span>防守评估 {{ r.defenseLevelText }}</span>
             </div>
           </div>
         </div>

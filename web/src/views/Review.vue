@@ -45,12 +45,6 @@ const filterNote = computed(() => (filters.value.code || filters.value.action)
   ? '复盘统计与明细均已应用当前筛选条件'
   : '');
 
-function adviceSource(row) {
-  return row && row.gen1 && row.gen1.status && row.gen1.status.code === 'FAST_PATH_ACTIVE'
-    ? '来源：Gen-1 Fast Path'
-    : '来源：V3.6.1 / Safety Core';
-}
-
 function positionSource(row) {
   if (!row || row.current_position == null) return '无可用仓位记录';
   const source = row.position_source === 'TRADE_LOG' ? '成交记录' : '组合快照';
@@ -125,8 +119,11 @@ onMounted(load);
     <div v-if="loading" class="empty">加载中…</div>
 
     <template v-else-if="data">
+      <div v-if="data.history && data.history.status !== 'OK'" class="empty" role="status">
+        历史记录覆盖不完整，以下仅展示可验证的记录；汇总统计暂不可用。
+      </div>
       <!-- 统计卡 -->
-      <div class="card">
+      <div v-if="data.stats" class="card">
         <div class="card-title">复盘统计 <span v-if="filterNote" class="sub">{{ filterNote }}</span></div>
         <div class="overview-grid">
           <div class="ov-item"><span class="ov-label">决策快照数</span><span class="ov-value">{{ data.stats.decision_snapshot_count }}</span></div>
@@ -148,8 +145,8 @@ onMounted(load);
           <div class="tl-head">
             <span>时间</span>
             <span>标的</span>
-            <span>EOD 信号状态</span>
-            <span>最终建议</span>
+            <span>策略目标</span>
+            <span>正式动作</span>
             <span>仓位（数据日）</span>
           </div>
           <div v-for="d in filteredDecisions" :key="d._id || d.code + d.decision_date" class="tl-row">
@@ -158,13 +155,10 @@ onMounted(load);
               <span class="etf-name">{{ etfName(d.code, etfs) }}</span>
               <span class="etf-code">{{ d.code }}</span>
             </span>
-            <span class="tl-score">
-              {{ d.gen1 && d.gen1.status ? d.gen1.status.label : '—' }}
-              <small v-if="d.gen1 && d.gen1.status && d.gen1.status.message">{{ d.gen1.status.message }}</small>
-            </span>
-            <span class="tl-action" :style="{ color: ACTION_COLORS[d.gen1 && d.gen1.advisory ? d.gen1.advisory.action_code : d.final_action] || '#6b7280' }">
-              {{ d.gen1 && d.gen1.advisory ? d.gen1.advisory.action_label : actionLabel(d.final_action, d.action_label) }}
-              <small>{{ adviceSource(d) }}</small>
+            <span class="tl-score">{{ formatPercent(d.final_target) }}</span>
+            <span class="tl-action" :style="{ color: ACTION_COLORS[d.final_action] || '#6b7280' }">
+              {{ actionLabel(d.final_action, d.action_label) }}
+              <small>建议执行 {{ formatPercent(d.suggested_position) }}</small>
             </span>
             <span class="tl-pos">
               {{ formatPercent(d.current_position) }}

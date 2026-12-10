@@ -33,6 +33,7 @@
 import { provided, missing, unavailable, readField, readBlock, provenance, hasValue } from '../domain/provenance.js';
 import { FIELD_STATE, MISSING_REASON, AUTHORITY, FRESHNESS, GEN1_CHANNEL } from '../domain/enums.js';
 import { adaptDecision } from './decision.js';
+import { adaptCurrentExecution, actualPositionText, currentOverAllocation, executionPositionText } from './execution.js';
 import { adaptGen1, legacyFallback } from './gen1.js';
 import { adaptGen1ForDetail } from './gen1Detail.js';
 import { adaptKline } from './kline.js';
@@ -42,8 +43,9 @@ import { adaptOpportunity } from './opportunity.js';
 import { adaptIntelligence } from './intelligence.js';
 import { adaptDecisionHistory } from './decisionHistory.js';
 import { assess, describe, isSeverelyStale, staleDays } from '../domain/freshness.js';
+import { assessDailyPublication, dailyPublication } from '../domain/daily-publication.js';
 import {
-  pctText, ratioText, scoreText, priceText, countText, dateText, dateTimeText, rawText, factorText
+  pctText, ratioText, scoreText, priceText, countText, dateText, dateTimeText, rawText, factorText, withMissingText
 } from '../domain/display.js';
 import {
   actionLabel, toneForAction, riskLabel, toneForRisk, normalizeRisk, stateLabel, sectorLabel,
@@ -100,9 +102,9 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
   const intelligence = adaptIntelligence(empty ? null : data.fundamental, defense.events);
   const decisionHistory = adaptDecisionHistory(options.decisionsRaw, { retrievedAt: retrievedAt(options) });
 
-  const snapshotFreshness = assess(snapshot && snapshot.calc_date, 'snapshot');
-  const decisionFreshness = assess(
-    hasValue(decision.decisionDate) ? decision.decisionDate.value : null, 'decision');
+  const publication = dailyPublication(retrievedAt(options));
+  const snapshotFreshness = Object.freeze(assessDailyPublication(snapshot?.calc_date, publication));
+  const decisionFreshness = Object.freeze(assessDailyPublication(decision.decisionDate?.value, publication));
   const klineFreshness = assess(kline.lastBarDate, 'kline');
   const fundamentalFreshness = assess(
     empty || !data.fundamental ? null : data.fundamental.updated_at, 'fundamentals');
@@ -110,6 +112,7 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
   /** 先构造 body，再统一冻结并派生 `missingItems`（需要遍历已成型结构） */
   const body = {
     available: !empty,
+    accountLoginRequired: data?.account_access === 'LOGIN_REQUIRED',
 
     /* ---- 标的身份 ---- */
     identity: adaptIdentity(basic, snapshot, retrievedAt(options)),
@@ -119,10 +122,10 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
      * `options.marketRaw`：`undefined` = 未请求 · `null` = 请求失败 · 对象 = 已取到
      * ⇒ 取不到时 **NOT_PROVIDED**，⛔ 不由标的字段（trend_context 等）推导市场状态。
      */
-    marketRegime: adaptMarketRegime(options.marketRaw),
+    marketRegime: adaptMarketRegime(options.marketRaw, publication),
 
     /* ---- ① 正式决策（V3 Safety Core · 唯一权威层） ---- */
-    decision: adaptDecisionView(decision),
+    decision: adaptDecisionView(decision, data?.current_execution),
 
     /* ---- ② 实际持仓（⛔ ≠ decision 的建议值） ---- */
     position: adaptPositionView(position),
@@ -159,9 +162,9 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
 
     /* ---- ⑨ 新鲜度总表（各域**独立**） ---- */
     freshness: Object.freeze({
-      snapshot: Object.freeze({ ...snapshotFreshness, text: describe(snapshotFreshness) }),
-      decision: Object.freeze({ ...decisionFreshness, text: describe(decisionFreshness) }),
-      quote: Object.freeze({ ...snapshotFreshness, text: describe(snapshotFreshness) }),
+      snapshot: snapshotFreshness,
+      decision: decisionFreshness,
+      quote: snapshotFreshness,
       kline: Object.freeze({ ...klineFreshness, text: describe(klineFreshness) }),
       fundamental: Object.freeze({ ...fundamentalFreshness, text: describe(fundamentalFreshness) })
     }),
@@ -176,7 +179,7 @@ export function adaptEtfDetail(data, runtimeStatus = null, options = {}) {
       retrievedAt: retrievedAt(options),
       retrievedAtText: retrievedAt(options) ? dateTimeText(provided(retrievedAt(options), P(''))).text : '—',
       /** 面向用户的中文块名（⛔ 不暴露后端块名） */
-      blocks: Object.freeze(['基础信息', '快照', '决策', '实际持仓', '风险事件', '影子观察', '基本面']),
+      blocks: Object.freeze(['基础信息', '快照', '决策', '实际持仓', '风险事件', '基本面']),
       /** 技术块名（供审计 / 测试对照，⛔ UI 不渲染） */
       blockKeys: Object.freeze(['basic', 'snapshot', 'decision', 'position', 'risk_events', 'ml_shadow', 'fundamental']),
       notConsumedBlocks: Object.freeze(['基本面分层配置', '基本面序列', '前十大重仓', '重仓报告期'])
@@ -262,12 +265,7 @@ const MISSING_SCAN = Object.freeze([
   ['防守 · 等级', (b) => b.defense.level],
   ['防守 · 分数', (b) => b.defense.score],
   ['防守 · 系数', (b) => b.defense.factor],
-  ['情报 · 基本面状态', (b) => b.intelligence.fundamental.fState],
-  /* ⚠️ gen1Detail 输出的已是 display 对象 ⇒ 取 `.field` 才能拿到原 Field 的状态 */
-  ['Gen-1 · 权限档位', (b) => b.gen1Detail.authority.field],
-  ['Gen-1 · 健康状态', (b) => b.gen1Detail.healthStatus.field],
-  ['Gen-1 · 模型概率', (b) => b.gen1Detail.signal.probability.field],
-  ['Gen-1 · 反事实目标', (b) => b.gen1Detail.counterfactual.targetPct.field]
+  ['情报 · 基本面状态', (b) => b.intelligence.fundamental.fState]
 ]);
 
 function collectMissing(body) {
@@ -318,10 +316,11 @@ function adaptIdentity(basic, snapshot, rt) {
 
 /* ==================== ② 正式决策（V3 Safety Core） ==================== */
 
-function adaptDecisionView(d) {
+function adaptDecisionView(d, currentExecution) {
   // ⚠️ decision 不可用时 `adaptDecision` 只返回 `{available,reason,action}` ⇒ 其余键不存在。
   //    必须返回**同形状的全缺失骨架**（⛔ 不让组件读到 undefined，⛔ 不让适配器抛异常）。
   if (!d || d.available !== true) return emptyDecisionView(d);
+  const current = adaptCurrentExecution(d.action, d.suggestedPosition, d.positionGap, currentExecution, P('current_execution'));
   const chainHidden = d.chain && d.chain.hiddenCount ? chainHiddenSummary(d.chain.hiddenCount, d.chain.total) : '';
   return Object.freeze({
     /**
@@ -339,8 +338,9 @@ function adaptDecisionView(d) {
     /** 决策日（展示） */
     dateText: dateText(d.decisionDate),
 
-    actionText: hasValue(d.action) ? actionLabel(d.action.value) : fieldStateText(d.action.state),
-    actionTone: hasValue(d.action) ? toneForAction(d.action.value) : 'muted',
+    actionText: current.actionText || (hasValue(current.action) ? actionLabel(current.action.value) : fieldStateText(current.action.state)),
+    actionTone: hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
+    publishedActionText: current.reason && hasValue(d.action) ? actionLabel(d.action.value) : null,
 
     /* 目标与仓位（★ 建议口径，单位=百分数） */
     finalTarget: d.finalTarget,
@@ -353,13 +353,15 @@ function adaptDecisionView(d) {
       /** 区间整串（缺失时由 pctText 各自标注，⛔ 不伪造数字） */
       rangeText: `${pctText(d.targetBand.min).text} ~ ${pctText(d.targetBand.max).text}`
     }),
-    /** ⛔ 服务端已算（`max(0, final_target − suggested)`）⇒ 只展示，⛔ 不重算 */
+    /** 保留发布时的缺口，页面展示服务端提供的当前调整量。 */
     gap: d.positionGap,
-    gapText: pctText(d.positionGap, 1, true),
+    gapText: executionPositionText(current.gap, current, true),
+    execution: current.summary,
+    decisionReasonText: !current.reason && hasValue(d.decisionReason) ? String(d.decisionReason.value) : '',
     /** 来源标注（⛔ 组件不得硬编码这句话） */
-    gapNote: GAP_SOURCE_NOTE,
+    gapNote: current.reason === 'ALREADY_FLAT' ? '按登记持仓确认' : current.reason ? current.summary.text : GAP_SOURCE_NOTE,
     suggestedPosition: d.suggestedPosition,
-    suggestedPositionText: pctText(d.suggestedPosition),
+    suggestedPositionText: executionPositionText(current.suggested, current),
     maxPosition: d.maxPosition,
     maxPositionText: pctText(d.maxPosition),
 
@@ -371,7 +373,7 @@ function adaptDecisionView(d) {
 
     overAlloc: d.overAllocStatus,
     /** ⚠️ 线上实测为**中文**「中度」⇒ 归一在 labels（⛔ 不得假设英文枚举） */
-    overAllocText: hasValue(d.overAllocStatus) ? overAllocLabel(d.overAllocStatus.value) : fieldStateText(d.overAllocStatus.state),
+    overAllocText: currentOverAllocation(current, hasValue(d.overAllocStatus) ? overAllocLabel(d.overAllocStatus.value) : fieldStateText(d.overAllocStatus.state)),
 
     cooldownDays: d.cooldownDays,
     cooldownText: scoreText(d.cooldownDays),
@@ -432,6 +434,7 @@ function emptyDecisionView(d) {
     action: (d && d.action) || m('final_action'),
     actionText: fieldStateText(((d && d.action) || m('final_action')).state),
     actionTone: 'muted',
+    publishedActionText: null,
 
     finalTarget: m('final_target'),
     finalTargetText: pctText(m('final_target')),
@@ -501,6 +504,7 @@ function emptyDecisionView(d) {
 /* ==================== ③ 实际持仓（≠ 建议） ==================== */
 
 function adaptPositionView(p) {
+  const flat = p.currentPosition.value === 0 && p.shares.value === 0;
   return Object.freeze({
     /**
      * ★★ 先**原样展开 M2 的字段**（⛔ 零回归）：`currentPosition` / `band` / `maxPosition` /
@@ -517,7 +521,7 @@ function adaptPositionView(p) {
 
     available: p.available,
     currentPosition: p.currentPosition,
-    currentPositionText: pctText(p.currentPosition),
+    currentPositionText: actualPositionText(p.currentPosition),
 
     /** 配置的标准目标带（⛔ ≠ decision.targetBand） */
     configBand: Object.freeze({
@@ -537,14 +541,17 @@ function adaptPositionView(p) {
 
     /** ★ 实际核心/交易（⛔ 与 decision 的建议值区分显示） */
     realCore: p.corePosition,
-    realCoreText: pctText(p.corePosition),
+    realCoreText: withMissingText(pctText(p.corePosition), '待核对'),
     realTrade: p.tradePosition,
-    realTradeText: pctText(p.tradePosition),
+    realTradeText: withMissingText(pctText(p.tradePosition), '待核对'),
+    splitUnconfirmed: p.splitUnconfirmed,
+    systemSplit: p.systemSplit,
 
     shares: p.shares,
-    sharesText: countText(p.shares),
+    sharesText: withMissingText(countText(p.shares), '待核对'),
     avgCost: p.avgCost,
-    avgCostText: priceText(p.avgCost),
+    avgCostText: withMissingText(priceText(p.avgCost), flat ? '空仓' : '暂无成本记录',
+      flat ? '当前没有持仓成本。' : '尚无可核实的持仓成本。'),
     grade: p.grade,
     updatedAt: p.updatedAt,
     updatedAtText: dateTimeText(p.updatedAt)
@@ -704,7 +711,7 @@ function adaptKlineView(k, klineFreshness, decisionFreshness, decisionDateRaw) {
 
     /** ⚠️ 供 UI 明示「decision 的新鲜度与此无关」 */
     decisionFreshnessIndependent: true,
-    decisionFreshnessText: describe(decisionFreshness)
+    decisionFreshnessText: decisionFreshness.text
   });
 }
 
@@ -733,7 +740,7 @@ function adaptStructure(s) {
       sidewayDays: readField(s, 'sideway_days', P('snapshot.sideway_days')),
       sidewayDaysText: scoreText(readField(s, 'sideway_days', P('snapshot.sideway_days'))),
       sidewayRange: readField(s, 'sideway_range', P('snapshot.sideway_range')),
-      sidewayRangeText: pctText(readField(s, 'sideway_range', P('snapshot.sideway_range'))),
+      sidewayRangeText: withMissingText(pctText(readField(s, 'sideway_range', P('snapshot.sideway_range'))), '暂无振幅'),
       ma20Slope: readField(s, 'ma20_slope', P('snapshot.ma20_slope')),
       ma20SlopeText: pctText(readField(s, 'ma20_slope', P('snapshot.ma20_slope')), 2, true),
       score: readField(s, 'consolidation_score', P('snapshot.consolidation_score')),
@@ -779,7 +786,7 @@ function adaptFundamentalsSummary(f) {
       fScoreText: scoreText(u()),
       updatedAt: u(),
       updatedAtText: dateTimeText(u()),
-      deepDetailNote: '分层权重与 AI 研究证据属「基本面」页（M6）；本页只给摘要。'
+      deepDetailNote: '分层权重与 AI 研究证据属「基本面」页；本页只给摘要。'
     });
   }
   const fState = readField(f, 'f_state', P0);
@@ -792,7 +799,7 @@ function adaptFundamentalsSummary(f) {
     updatedAt: readField(f, 'updated_at', P0),
     updatedAtText: dateTimeText(readField(f, 'updated_at', P0)),
     /** ⛔ 本页不搬 `fundamental_config` / `fundamental_series`（M6 范围） */
-    deepDetailNote: '分层权重与 AI 研究证据属「基本面」页（M6）；本页只给摘要。'
+    deepDetailNote: '分层权重与 AI 研究证据属「基本面」页；本页只给摘要。'
   });
 }
 
@@ -862,6 +869,8 @@ function adaptPosition(p) {
     maxStrategicPosition: readField(p, 'max_strategic_position', P('position.max_strategic_position')),
     corePosition: readField(p, 'core_position', P('position.core_position')),
     tradePosition: readField(p, 'trade_position', P('position.trade_position')),
+    splitUnconfirmed: p.split_status === 'UNCONFIRMED',
+    systemSplit: p.split_status === 'CONFIRMED' && p.split_source === 'SYSTEM_TRADE_ALLOCATION' && p.shares > 0,
     shares: readField(p, 'shares', P('position.shares')),
     avgCost: readField(p, 'avg_cost', P('position.avg_cost')),
     updatedAt: readField(p, 'updated_at', P('position.updated_at')),

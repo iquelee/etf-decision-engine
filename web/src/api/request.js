@@ -9,8 +9,11 @@
  * 401 时清除本地 token 并跳转 /login。
  */
 
-const API_BASE = import.meta.env.VITE_API_BASE || '';
-const ADMIN_BASE = import.meta.env.VITE_ADMIN_BASE || '';
+import {fetchAdminOperation} from '../utils/admin-operations.js';
+import {unwrapCoreDispatch} from '../utils/core-dispatch.js';
+const ENV = import.meta.env || {};
+const API_BASE = ENV.VITE_API_BASE || '';
+const ADMIN_BASE = ENV.VITE_ADMIN_BASE || '';
 
 const TOKEN_KEY = 'admin_token';
 
@@ -22,6 +25,7 @@ async function request(base, path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const init = {
     method,
+    cache: options.auth ? 'no-store' : undefined,
     headers: { 'Content-Type': 'application/json' }
   };
   if (options.auth) {
@@ -32,9 +36,14 @@ async function request(base, path, options = {}) {
 
   let res;
   try {
-    res = await fetch(`${base}${path}`, init);
+    res = method === 'POST' && path.startsWith('/api/admin/') ? await fetchAdminOperation(`${base}${path}`, init) : await fetch(`${base}${path}`, init);
   } catch (e) {
+    if (e && e.pendingOperation) throw e;
     throw new Error(`网络错误：${e.message || e}`);
+  }
+  if (res.status === 401 && options.auth) {
+    setToken(null);
+    window.location.hash = '#/login';
   }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();
@@ -43,7 +52,7 @@ async function request(base, path, options = {}) {
     window.location.hash = '#/login';
   }
   if (json.code !== 0) throw new Error(json.message || '请求失败');
-  return json.data;
+  return unwrapCoreDispatch(json, path);
 }
 
 /** 后台请求：自动带 token 头；401 时清 token 跳登录 */
@@ -57,8 +66,9 @@ async function adminRequest(path, options = {}) {
 
   let res;
   try {
-    res = await fetch(`${ADMIN_BASE}${path}`, init);
+    res = method === 'POST' ? await fetchAdminOperation(`${ADMIN_BASE}${path}`, init) : await fetch(`${ADMIN_BASE}${path}`, init);
   } catch (e) {
+    if (e && e.pendingOperation) throw e;
     throw new Error(`网络错误：${e.message || e}`);
   }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -69,14 +79,20 @@ async function adminRequest(path, options = {}) {
     throw new Error(json.message || '未登录或登录已过期');
   }
   if (json.code !== 0) throw new Error(json.message || '请求失败');
-  return json.data;
+  return unwrapCoreDispatch(json, path);
+}
+
+function readAccountOrPublic(path) {
+  return getToken()
+    ? request(API_BASE, path.replace(/^\/api\//, '/api/account/'), { auth: true })
+    : request(API_BASE, path);
 }
 
 /** 前台只读接口 */
 export const api = {
-  dashboard: () => request(API_BASE, '/api/dashboard'),
-  etfList: () => request(API_BASE, '/api/etf/list'),
-  etfDetail: (code) => request(API_BASE, `/api/etf/${encodeURIComponent(code)}`),
+  dashboard: () => readAccountOrPublic('/api/dashboard'),
+  etfList: () => readAccountOrPublic('/api/etf/list'),
+  etfDetail: (code) => readAccountOrPublic(`/api/etf/${encodeURIComponent(code)}`),
   kline: (code, period = 'daily') => {
     const params = new URLSearchParams();
     params.set('period', period);
@@ -87,7 +103,9 @@ export const api = {
     if (from) params.set('from', from);
     if (to) params.set('to', to);
     const q = params.toString();
-    return request(API_BASE, `/api/etf/${encodeURIComponent(code)}/decisions${q ? '?' + q : ''}`);
+    return getToken()
+      ? readAccountOrPublic(`/api/etf/${encodeURIComponent(code)}/decisions${q ? '?' + q : ''}`)
+      : Promise.resolve([]);
   },
   review: (from, to, code, action) => {
     const params = new URLSearchParams();
@@ -105,7 +123,7 @@ export const api = {
     return request(API_BASE, `/api/intel?${params.toString()}`);
   },
   macro: () => request(API_BASE, '/api/macro'),
-  constants: () => request(API_BASE, '/api/constants')
+  constants: () => readAccountOrPublic('/api/constants')
 };
 
 /** 后台读写接口（自动带 token） */
@@ -162,9 +180,7 @@ export const adminApi = {
     if (to) params.set('to', to);
     const q = params.toString();
     return adminRequest(`/api/admin/fetchlog${q ? '?' + q : ''}`);
-  },
-  // 账户快照（总资产/浮盈）
-  portfolioSnapshot: (body) => adminRequest('/api/admin/portfolio/snapshot', { method: 'POST', body })
+  }
 };
 
 export default { api, adminApi };

@@ -37,18 +37,14 @@ defineProps({
   <section class="section prio-position">
     <SectionHeader
       eyebrow="仓位与风险"
-      title="实际 / 建议 / 目标（三个不同轴）"
-      subtitle="本区刻意分区显示：同名数字在 decision 与 position 两块中语义不同，⛔ 不得合并。"
+      title="持仓、建议与配置"
     />
-
-    <p class="state-sub mb-3">{{ boundaries.positionRiskScopeNote }}</p>
 
     <div class="pos-grid">
       <!-- ① 实际持仓（position 块） -->
       <div class="pos-card">
         <div class="pos-card-head">
           <span class="pos-card-kind">{{ position.kindLabel }}</span>
-          <span class="pos-card-src">position 块</span>
         </div>
         <div class="pos-card-note">{{ position.kindNote }}</div>
         <div class="pos-card-main">
@@ -60,44 +56,46 @@ defineProps({
         <div class="kv-grid">
           <div class="kv"><span class="kv-k">核心（实际）</span><span class="kv-v">{{ position.realCoreText.text }}</span></div>
           <div class="kv"><span class="kv-k">交易（实际）</span><span class="kv-v">{{ position.realTradeText.text }}</span></div>
-          <div class="kv"><span class="kv-k">份额</span><span class="kv-v"><FieldValue :d="position.sharesText" /></span></div>
+          <div class="kv"><span class="kv-k">已登记份额</span><span class="kv-v"><FieldValue :d="position.sharesText" /></span></div>
           <div class="kv"><span class="kv-k">成本价</span><span class="kv-v"><FieldValue :d="position.avgCostText" /></span></div>
         </div>
+        <p v-if="position.currentPositionText.missing" class="state-sub mt-2">请在后台「操作记录与账户估值」核对登记份额。</p>
+        <p v-else-if="position.splitUnconfirmed" class="state-sub mt-2">总持仓已登记，账户的核心仓与交易仓尚未确认。</p>
+        <p v-else-if="position.systemSplit" class="state-sub mt-2">实际核心仓和交易仓由系统按成交记录分配。</p>
       </div>
 
       <!-- ② 本次建议与目标（decision 块）★ 仓位缺口的主位在本卡 -->
       <div class="pos-card">
         <div class="pos-card-head">
           <span class="pos-card-kind">{{ boundaries.positionKinds.suggested }}</span>
-          <span class="pos-card-src">decision 块</span>
         </div>
         <div class="pos-card-note">{{ boundaries.positionKindNotes.suggested }}</div>
         <div class="pos-card-main">
           <div class="pos-num" :class="{ 'is-missing': decision.finalTargetText.missing }">
             <Fact :fact="FACT.FINAL_TARGET" role="ref" :ref-to="OWNER.PRIMARY_DECISION">{{ decision.finalTargetText.text }}</Fact>
           </div>
-          <div class="pos-num-label">最终目标</div>
+          <div class="pos-num-label">本批策略目标</div>
         </div>
         <div class="kv-grid">
-          <div class="kv"><span class="kv-k">建议核心</span><span class="kv-v">{{ decision.suggestedCoreText.text }}</span></div>
-          <div class="kv"><span class="kv-k">建议交易</span><span class="kv-v">{{ decision.suggestedTradeText.text }}</span></div>
+          <div class="kv"><span class="kv-k">发布时建议核心仓</span><span class="kv-v">{{ decision.suggestedCoreText.text }}</span></div>
+          <div class="kv"><span class="kv-k">发布时建议交易仓</span><span class="kv-v">{{ decision.suggestedTradeText.text }}</span></div>
           <div class="kv">
-            <span class="kv-k">建议仓位</span>
+            <span class="kv-k">建议操作后仓位</span>
             <span class="kv-v"><Fact :fact="FACT.SUGGESTED_POSITION"><FieldValue :d="decision.suggestedPositionText" /></Fact></span>
           </div>
           <div class="kv">
-            <span class="kv-k">决策目标带</span>
+            <span class="kv-k">本批目标区间</span>
             <span class="kv-v"><Fact :fact="FACT.TARGET_BAND">{{ decision.targetBand.rangeText }}</Fact></span>
           </div>
         </div>
         <!-- ★ M5-P1：仓位缺口的**主位**（「正式决策」区只作引用位） -->
         <div class="kv-grid mt-2">
           <div class="kv">
-            <span class="kv-k">仓位缺口（正式决策值）</span>
+            <span class="kv-k">建议净调整</span>
             <span class="kv-v">
               <Fact :fact="FACT.POSITION_GAP">
                 {{ decision.gapText.text }}
-                <span class="text-11" style="color:var(--c-text-3)"> · {{ decision.gapNote }}</span>
+                <span v-if="!decision.gapText.missing" class="text-11" style="color:var(--c-text-3)"> · {{ decision.gapNote }}</span>
               </Fact>
             </span>
           </div>
@@ -108,7 +106,6 @@ defineProps({
       <div class="pos-card">
         <div class="pos-card-head">
           <span class="pos-card-kind">{{ position.configBand.kindLabel }}</span>
-          <span class="pos-card-src">position / basic 块</span>
         </div>
         <div class="pos-card-note">{{ position.configBand.kindNote }}</div>
         <div class="pos-card-main">
@@ -129,13 +126,11 @@ defineProps({
       </div>
     </div>
 
-    <p class="state-sub mt-2">{{ boundaries.noRecomputeNote }}</p>
-
     <hr class="divider" />
 
     <!-- ★ M5-P1：风险族**不在本区展开**（各自有主位）⇒ 此处只给引用位，⛔ 不形成第二套风险结论 -->
     <p class="state-sub">
-      风险旗标：
+      风险事件等级
       <Fact :fact="FACT.RISK_FLAG" role="ref" :ref-to="OWNER.PRIMARY_DECISION">{{ risk.flagText }}</Fact>
     </p>
   </section>

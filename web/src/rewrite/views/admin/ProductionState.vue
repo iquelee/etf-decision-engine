@@ -1,50 +1,37 @@
 <script setup>
-/**
- * V3.6.5 生产状态 —— 后台路由目标视图
- *
- * SPEC          §1.2 · §7
- * 里程碑        M8（本文件为 M1 建立的**可达骨架**；业务内容在 M8 实现）
- * 业务职责      展示 V3.6.5 生产生命周期矩阵：6 个维度分开建模，无 API 的部分显示「数据未提供 · 待后端契约」
- * 数据来源      /api/constants → runtime_status（部分）· 其余维度无接口（SPEC §7.1）
- *
- * ⛔ 实现约束（SPEC §2.2）：
- *    本文件 ⛔ 不得 import api/ 或 adapters/；数据经 compose/ 注入；
- *    ⛔ 不得在模板里解释后端原始字段；⛔ 不得自行实现 action/risk/regime 文案或数字格式化。
- * ⛔ 样式禁止：linear-gradient / backdrop-filter（SPEC §12.3）。
- *    共用样式走全局原子类（styles/utilities.css），⛔ 不在此重复声明。
- */
+import { useCoreProduction } from '../../compose/corePages.js';
+import PageStateBlock from '../../components/common/PageStateBlock.vue';
+import SectionHeader from '../../components/SectionHeader.vue';
+
+const { data, phase, error, refresh } = useCoreProduction();
 </script>
 
 <template>
-  <section class="page">
-
-    <header class="page-head">
-      <h2>V3.6.5 生产状态</h2>
-      <p class="page-sub">展示 V3.6.5 生产生命周期矩阵：6 个维度分开建模，无 API 的部分显示「数据未提供 · 待后端契约」</p>
-    </header>
-
-    <div class="pending">
-      <div class="pending-title">待实现（M8）</div>
-      <div class="pending-sub">数据来源：/api/constants → runtime_status（部分）· 其余维度无接口（SPEC §7.1）</div>
-      <p class="pending-sub">SPEC §1.3：⛔ 不得把「部署完成」写成「正式生产运行」；⛔ 不得在无 run evidence 时显示「最近生产运行」；⛔ 不得硬编码生命周期状态。</p>
-    </div>
-
-    <div class="section">
-      <div class="section-head">
-        <div>
-          <div class="section-title">约定区块</div>
-          <div class="section-sub">以下区块按 SPEC §1.2 · §7 落实，实现后删除本占位块</div>
+  <section class="section">
+    <SectionHeader title="当前正式发布">
+      <template #actions>
+        <div class="row-wrap gap-2">
+          <RouterLink class="badge outline touch" to="/admin/data">查看数据源</RouterLink>
+          <button type="button" class="badge outline touch" :disabled="phase === 'loading'" @click="refresh">刷新</button>
         </div>
-      </div>
-      <ul class="block-list">
-        <li>deployment_state</li>
-        <li>activation_authorization</li>
-        <li>first_controlled_run</li>
-        <li>prospective_epoch</li>
-        <li>run_history_index</li>
-        <li>general_production</li>
-        <li>runtime_status 边界字段组（SPEC §7.2）</li>
-      </ul>
+      </template>
+    </SectionHeader>
+    <PageStateBlock v-if="phase !== 'ready'" :phase="phase" :error="error" loading-text="正在核对正式发布指针"
+      empty-text="当前无法通过正式发布指针确认决策批次。" @retry="refresh" />
+    <dl v-else class="kv-grid core-status">
+      <div class="kv"><dt class="kv-k">本批次使用的行情交易日</dt><dd class="kv-v">{{ data.tradeDate ?? '待核实' }}</dd></div>
+      <div class="kv"><dt class="kv-k">发布状态</dt><dd class="kv-v">{{ data.finalityText }}</dd></div>
+      <div class="kv"><dt class="kv-k">工程发布版本</dt><dd class="kv-v">{{ data.release ?? '待核实' }}</dd></div>
+      <div class="kv"><dt class="kv-k">正式策略版本</dt><dd class="kv-v">{{ data.strategy ?? '待核实' }}</dd></div>
+      <div class="kv"><dt class="kv-k">批次修订号</dt><dd class="kv-v">{{ data.revision ?? '待核实' }}</dd></div>
+      <div class="kv"><dt class="kv-k">运行 ID</dt><dd class="kv-v core-wrap">{{ data.runId }}</dd></div>
+    </dl>
+    <div v-if="data?.calendarHealth?.coverage_end" class="mt-4">
+      <p>交易日历覆盖至 {{ data.calendarHealth.coverage_end }}</p>
+      <p v-if="data.calendarHealth.blocked_reason" role="status">交易日历暂无法确认正式交易日，保留最近一次正式发布。</p>
+      <p v-else-if="data.calendarHealth.status === 'WARNING'" role="status">
+        日历将在 {{ data.calendarHealth.days_remaining }} 天后到达覆盖终点，等待新一年度交易所公告并更新。
+      </p>
     </div>
   </section>
 </template>

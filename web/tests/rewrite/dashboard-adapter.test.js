@@ -69,7 +69,7 @@ t.ok('市场环境：枚举优先（defensive → 防守），risk 走 overall_r
   assert.equal(vm.market.riskLabel, '正常');
   assert.equal(vm.market.riskTone, 'good');
   assert.equal(vm.market.mostDefendLabel, '中韩半导体ETF(QDII)');
-  assert.equal(vm.market.mostWorthText.text, '字段缺失', '线上 most_worth = null ⇒ NULL_IN_CONTRACT');
+  assert.equal(vm.market.mostWorthText.text, '暂无法确认', '旧响应没有正式批次证据，不能把 null 当成已确定无标的');
   assert.equal(vm.market.mostWorthText.reason, MISSING_REASON.NULL_IN_CONTRACT);
 });
 
@@ -111,10 +111,10 @@ t.ok('★ position_gap：逐位透传服务端值，⛔ 不重算（SPEC 附录 
   const vm = adaptDashboard(live, RS(), {});
   const c0 = vm.cards.value[0];
   assert.equal(val(c0.positionGap), live.cards[0].position_gap);
-  assert.equal(c0.display.gap.text, '0.0%');
+  assert.equal(c0.display.gap.text, '0.0 个百分点');
   // 反证：若按 final_target − current 重算会得到 -7.8
   assert.notEqual(live.cards[0].final_target - live.cards[0].current_position, live.cards[0].position_gap);
-  assert.notEqual(c0.display.gap.text, '-7.8%');
+  assert.notEqual(c0.display.gap.text, '-7.8 个百分点');
 });
 
 /* ==================== ★ 数字语义（SPEC §10 / 附录 A） ==================== */
@@ -287,29 +287,44 @@ t.ok('边界字段组：三态（true/false/null）⛔ 不压扁；含反例', (
 
 /* ==================== 新鲜度 ==================== */
 
-t.ok('新鲜度：新鲜 / 过期 / 无时间戳 三态文案互不相同', () => {
-  const now = new Date('2026-09-30T12:00:00.000Z');
-  const live = adaptDashboard(FIXTURES.liveDashboard(), RS(), {});
-  // 线上夹具时间为 2026-09-30；用固定 now 断言
-  const fresh = adaptDashboard(FIXTURES.liveDashboard(), { decision_date: '2026-09-30' }, {});
-  assert.equal(fresh.freshness.snapshot.level, 'FRESH');
-  assert.equal(fresh.freshness.decision.level, 'FRESH');
-  assert.ok(fresh.freshness.snapshot.text.length > 0);
-  assert.equal(live.freshness.overall.text.length > 0, true);
+t.ok('周一和节后上午以最近已完成的交易日核对数据', () => {
+  const data = FIXTURES.liveDashboard();
+  data.overview.snapshot_date = '2026-11-27';
+  data.authority = { available: true, active_run_id: 'batch', latest_fallback_used: false, expected_trade_date: '2026-11-27' };
+  const status = { decision_date: '2026-11-30', updated_at: '2026-11-30T00:00:39.404Z' };
+  const vm = adaptDashboard(data, status, { retrievedAt: '2026-11-30T09:57:00+08:00' });
+  assert.equal(vm.asOf.snapshotDate.text, '2026-11-27');
+  assert.equal(vm.asOf.decisionRunTime, '2026-11-30 08:00');
+  assert.equal(vm.freshness.snapshot.text, '已更新至上一交易日');
+  assert.equal(vm.freshness.decision.text, '已更新至上一交易日');
 
-  const staleData = clone(FIXTURES.liveDashboard());
-  staleData.overview.snapshot_date = '2020-01-01';
-  const stale = adaptDashboard(staleData, { decision_date: '2020-01-01' }, {});
-  assert.equal(stale.freshness.snapshot.level, 'STALE');
-  assert.ok(stale.freshness.snapshot.text.includes('数据已过期'), '过期文案必须可辨');
-  assert.notEqual(stale.freshness.snapshot.text, fresh.freshness.snapshot.text);
+  data.overview.snapshot_date = '2026-09-30';
+  data.authority.expected_trade_date = '2026-09-30';
+  const holiday = adaptDashboard(data, null, { retrievedAt: '2026-10-08T09:30:00+08:00' });
+  assert.equal(holiday.freshness.overall.level, 'FRESH');
+  const noCalendar = adaptDashboard(data, null, { retrievedAt: '2027-01-04T09:30:00+08:00' });
+  assert.equal(noCalendar.freshness.overall.level, 'UNKNOWN');
+});
 
-  const noDate = clone(FIXTURES.liveDashboard());
-  delete noDate.overview.snapshot_date;
-  const missing = adaptDashboard(noDate, null, {});
+t.ok('发布窗口内等待，超时后滞后，最近运行时间不能掩盖正式批次滞后', () => {
+  const data = FIXTURES.liveDashboard();
+  data.overview.snapshot_date = '2026-11-27';
+  data.authority = { available: true, active_run_id: 'batch', latest_fallback_used: false, expected_trade_date: '2026-11-27' };
+  const status = { decision_date: '2026-11-30', updated_at: '2026-11-30T14:00:45Z' };
+  const evaluate = (time) => adaptDashboard(data, status, { retrievedAt: '2026-11-30T' + time + '+08:00' });
+  assert.equal(evaluate('22:59:59').freshness.overall.text, '等待当日更新');
+  assert.equal(evaluate('23:00:00').freshness.overall.text, '数据滞后');
+  data.overview.snapshot_date = '2026-11-30';
+  const partial = evaluate('23:00:00');
+  assert.equal(partial.freshness.snapshot.level, 'FRESH');
+  assert.equal(partial.freshness.decision.level, 'STALE');
+  data.authority.expected_trade_date = '2026-11-30';
+  assert.equal(evaluate('23:00:00').freshness.overall.text, '已更新至当日');
+  delete data.overview.snapshot_date;
+  const missing = evaluate('23:00:00');
   assert.equal(missing.freshness.snapshot.level, 'MISSING');
   assert.equal(missing.freshness.snapshot.text, '无时间戳');
-  assert.equal(missing.asOf.snapshotDateText, '字段缺失', '日期缺失也须显式（⛔ 不用 — 掩盖）');
+  assert.equal(missing.asOf.snapshotDate.text, '字段缺失');
 });
 
 /* ==================== F：malformed ==================== */
@@ -359,9 +374,9 @@ t.ok('provenance：来源、取数时刻由外部注入（⛔ 适配器不自造
   assert.equal(noMeta.provenance.sourceAlt, 'api:/api/constants');
 });
 
-t.ok('页面状态机：canonical ⇒ ready；线上旧响应 ⇒ ready-degraded；空 ⇒ empty', () => {
+t.ok('页面状态机：canonical ⇒ ready；线上旧响应若有正式数据 ⇒ ready；空 ⇒ empty', () => {
   assert.equal(phaseOf(adaptDashboard(FIXTURES.canonicalDashboard(), RS(), {})), PAGE_PHASE.READY);
-  assert.equal(phaseOf(adaptDashboard(FIXTURES.liveDashboard(), RS(), {})), PAGE_PHASE.READY_DEGRADED);
+  assert.equal(phaseOf(adaptDashboard(FIXTURES.liveDashboard(), RS(), {})), PAGE_PHASE.READY);
   assert.equal(phaseOf(adaptDashboard(null, null, {})), PAGE_PHASE.EMPTY);
   assert.equal(phaseOf(adaptDashboard({}, null, {})), PAGE_PHASE.EMPTY);
   assert.equal(phaseOf(adaptDashboard(FIXTURES.emptyArrays(), null, {})), PAGE_PHASE.EMPTY);

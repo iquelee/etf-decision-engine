@@ -1,0 +1,66 @@
+{
+  "status": "DRAFT_NOT_EXECUTABLE_NOT_AUTHORIZED",
+  "scope": "V3_CORE_ONLY",
+  "reviewed_payload_source": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855",
+  "proposed_code_updates": [
+    {
+      "producer": "materializeIndicators",
+      "target": "materializeIndicatorsNode24",
+      "zip_sha256": "e195c4779d3bb51facace92ac38c36ed9bbbc35d64b94072173a5213d0549ba1",
+      "map_sha256": "d0a839f4c8ea8153a48505fc05514067eb4b622f4c40c8ba28ebdeaa1be11a70",
+      "output_files": 1806,
+      "zip": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-admin\\materializeIndicatorsNode24.zip"
+    },
+    {
+      "producer": "fetchDailyData",
+      "target": "fetchDailyDataNode24",
+      "zip_sha256": "bdd4ede8cbcf28298f6ed29c634300866a4e7dbfa042f542b803aeb42fe13b09",
+      "map_sha256": "bdb5f927ffeaaef61bd3f9a235a446fc7140808410beac7eac2d19789ac17c2e",
+      "output_files": 1788,
+      "zip": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-core\\fetchDailyDataNode24.zip"
+    },
+    {
+      "producer": "adminGateway",
+      "target": "adminGatewayNode24",
+      "zip_sha256": "33a05a839b3a4c7bfb22f4a05bef8810b0336364b719dcf984e733c681a15cf2",
+      "map_sha256": "82085fadd3ff0b5c40c81a8bb10a1bab48d532a959b5150d26f1dd37b7cfdf8a",
+      "output_files": 1823,
+      "zip": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\child-budget-01649a6-admin\\adminGatewayNode24.zip"
+    }
+  ],
+  "proposed_restore_scopes": [
+    "production/materializeIndicators",
+    "production/fetchDailyData"
+  ],
+  "existing_unknown_request": "scheduled:6bec99c98c428472b09209da46605fb52cff4629357dbce9acd040b58d552ae7",
+  "closure_plan": "close admin rollout + seven new Core timers; independently confirm seven legacy timers remain CLOSE; preserve all Gen resources",
+  "conservative_quiescence_seconds": 65415,
+  "shorter_entry_only_model_seconds": 22265,
+  "shorter_model_proven": false,
+  "cutoff_established": false,
+  "platform_quiescence_proven": false,
+  "root_close_business_status": "NOT_ASSERTED",
+  "current_formal_date": "2026-11-17",
+  "host_entry_implemented": false,
+  "rollout_cas_adapter_implemented": false,
+  "approval_granted": false,
+  "production_recovery_authorized": false,
+  "cloud_mutations": 0,
+  "manual_invocations": 0,
+  "blocked_until": [
+    "qualified one-shot host entry and durable intent ledger",
+    "audited rollout close/open CAS adapter",
+    "complete API/body/source/ZIP bound application",
+    "actual entry closure and independent full quiescence census",
+    "approved exact root close, downstream-first activation and subsequent acceptance"
+  ],
+  "transport_qualification": {
+    "receipt": "release/v3-core-long-child-native-result-20261121.json",
+    "sha256": "b640caa0e14a1cfa3f5cf4cd05e8928b8efbf785beef8f0a7dd3af7346bb5d6d",
+    "original_collector_status": "NOT_QUALIFIED",
+    "independent_review_status": "PASS_NATIVE_TRANSPORT_WITH_EXPLICIT_COLDSTART_CLASSIFICATION",
+    "does_not_prove_production_business_or_durable_dedup": true
+  },
+  "planning_source_commit": "9094ca918d1c45d060fa3afcc564c6ff76f4c412",
+  "planning_input_sha256": "9037377d195cc703d61199b3f527d69b8050a60c3657662db54f999e999de53d"
+}

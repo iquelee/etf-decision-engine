@@ -1,0 +1,232 @@
+{
+  "observed_utc": "2026-11-13T06:49:33.508Z",
+  "scope": "V3_CORE_ONLY",
+  "environment": "tradingview-etf-d0fa42yy57cbc11b",
+  "functions": [
+    {
+      "name": "fetchDailyData",
+      "async_config": {
+        "MsgTTL": 21600,
+        "RetryConfig": [
+          {
+            "ErrorCode": [
+              "default"
+            ],
+            "RetryNum": 2,
+            "RetryInterval": 60
+          },
+          {
+            "ErrorCode": [
+              "432"
+            ],
+            "RetryNum": -1,
+            "RetryInterval": 60
+          }
+        ]
+      },
+      "trigger_query_success": true,
+      "triggers": [
+        {
+          "AddTime": "2026-11-12 09:51:44",
+          "ModTime": "2026-11-12 09:51:44",
+          "TriggerDesc": "{\"cron\":\"0 0 22 * * 1-5 *\"}",
+          "TriggerName": "dailyFetch-2200",
+          "Type": "timer"
+        }
+      ]
+    },
+    {
+      "name": "fetchRealtimeData",
+      "async_config": {
+        "MsgTTL": 21600,
+        "RetryConfig": [
+          {
+            "ErrorCode": [
+              "default"
+            ],
+            "RetryNum": 2,
+            "RetryInterval": 60
+          },
+          {
+            "ErrorCode": [
+              "432"
+            ],
+            "RetryNum": -1,
+            "RetryInterval": 60
+          }
+        ]
+      },
+      "trigger_query_success": true,
+      "triggers": [
+        {
+          "AddTime": "2026-11-12 09:53:15",
+          "ModTime": "2026-11-12 09:53:15",
+          "TriggerDesc": "{\"cron\":\"0 */5 9-15 * * 1-5 *\"}",
+          "TriggerName": "realtime-5min",
+          "Type": "timer"
+        }
+      ]
+    },
+    {
+      "name": "materializeIndicators",
+      "async_config": {
+        "MsgTTL": 21600,
+        "RetryConfig": [
+          {
+            "ErrorCode": [
+              "default"
+            ],
+            "RetryNum": 2,
+            "RetryInterval": 60
+          },
+          {
+            "ErrorCode": [
+              "432"
+            ],
+            "RetryNum": -1,
+            "RetryInterval": 60
+          }
+        ]
+      },
+      "trigger_query_success": true,
+      "triggers": [
+        {
+          "AddTime": "2026-11-12 09:47:29",
+          "ModTime": "2026-11-12 09:47:29",
+          "TriggerDesc": "{\"cron\":\"0 0 8 * * 1-5 *\"}",
+          "TriggerName": "dailyPipeline-0800",
+          "Type": "timer"
+        }
+      ]
+    },
+    {
+      "name": "fetchFundamentalNews",
+      "async_config": {
+        "MsgTTL": 21600,
+        "RetryConfig": [
+          {
+            "ErrorCode": [
+              "default"
+            ],
+            "RetryNum": 2,
+            "RetryInterval": 60
+          },
+          {
+            "ErrorCode": [
+              "432"
+            ],
+            "RetryNum": -1,
+            "RetryInterval": 60
+          }
+        ]
+      },
+      "trigger_query_success": true,
+      "triggers": [
+        {
+          "AddTime": "2026-11-12 09:54:40",
+          "ModTime": "2026-11-12 09:54:40",
+          "TriggerDesc": "{\"cron\":\"0 30 16 * * 1-5 *\"}",
+          "TriggerName": "newsFetch-1630",
+          "Type": "timer"
+        },
+        {
+          "AddTime": "2026-11-12 09:54:40",
+          "ModTime": "2026-11-12 09:54:40",
+          "TriggerDesc": "{\"cron\":\"0 0,30 8-22 * * * *\"}",
+          "TriggerName": "intelFetch-30min",
+          "Type": "timer"
+        }
+      ]
+    },
+    {
+      "name": "extractFundamental",
+      "async_config": {
+        "MsgTTL": 21600,
+        "RetryConfig": [
+          {
+            "ErrorCode": [
+              "default"
+            ],
+            "RetryNum": 2,
+            "RetryInterval": 60
+          },
+          {
+            "ErrorCode": [
+              "432"
+            ],
+            "RetryNum": -1,
+            "RetryInterval": 60
+          }
+        ]
+      },
+      "trigger_query_success": true,
+      "triggers": [
+        {
+          "AddTime": "2026-11-12 09:56:01",
+          "ModTime": "2026-11-12 09:56:01",
+          "TriggerDesc": "{\"cron\":\"0 40 16 * * 1-5 *\"}",
+          "TriggerName": "newsExtract-1640",
+          "Type": "timer"
+        },
+        {
+          "AddTime": "2026-11-12 09:56:01",
+          "ModTime": "2026-11-12 09:56:01",
+          "TriggerDesc": "{\"cron\":\"0 5,35 8-22 * * * *\"}",
+          "TriggerName": "intelExtract-30min",
+          "Type": "timer"
+        }
+      ]
+    },
+    {
+      "name": "runDecisionEngine",
+      "async_config": {
+        "MsgTTL": 21600,
+        "RetryConfig": [
+          {
+            "ErrorCode": [
+              "default"
+            ],
+            "RetryNum": 2,
+            "RetryInterval": 60
+          },
+          {
+            "ErrorCode": [
+              "432"
+            ],
+            "RetryNum": -1,
+            "RetryInterval": 60
+          }
+        ]
+      },
+      "trigger_query_success": true,
+      "triggers": []
+    },
+    {
+      "name": "adminGateway",
+      "async_config": {
+        "MsgTTL": 21600,
+        "RetryConfig": [
+          {
+            "ErrorCode": [
+              "default"
+            ],
+            "RetryNum": 2,
+            "RetryInterval": 60
+          },
+          {
+            "ErrorCode": [
+              "432"
+            ],
+            "RetryNum": -1,
+            "RetryInterval": 60
+          }
+        ]
+      },
+      "trigger_query_success": true,
+      "triggers": []
+    }
+  ],
+  "interpretation": "Retention configuration only; not proof of stopped ingress, empty queues, or in-flight completion.",
+  "cloud_mutations": 0,
+  "cloud_invocations": 0
+}

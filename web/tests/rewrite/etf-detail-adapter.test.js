@@ -9,6 +9,8 @@
  */
 import { adaptEtfDetail } from '../../src/rewrite/adapters/etfDetail.js';
 import { adaptGen1ForDetail } from '../../src/rewrite/adapters/gen1Detail.js';
+import { useEtfDetail } from '../../src/rewrite/compose/useEtfDetail.js';
+import { loadEtfNavigation } from '../../src/rewrite/compose/useEtfNavigation.js';
 import { FIELD_STATE, MISSING_REASON, GEN1_CHANNEL } from '../../src/rewrite/domain/enums.js';
 import { FIXTURES, suite, assert, assertState } from './_fixtures.js';
 
@@ -16,7 +18,7 @@ const t = suite('etf-detail-adapter.test');
 
 const LIVE = () => FIXTURES.m4('etf-normal.json');
 const K60 = () => FIXTURES.m4('kline-live60.json');
-const REAL = '2026-09-30T20:00:00.000Z';
+const REAL = '2026-09-29T20:00:00+08:00';
 const val = (f) => (f && (f.state === FIELD_STATE.PROVIDED || f.state === FIELD_STATE.STALE) ? f.value : null);
 
 /** 完整 ViewModel（带 kline） */
@@ -165,7 +167,7 @@ t.ok('★ 建议 ≠ 实际：decision.core_position(0.2) ≠ position.core_posi
   assert.equal(vm.decision.suggestedCoreText.text, '0.2%');
   assert.equal(vm.position.realCoreText.text, '12.6%');
   assert.notEqual(vm.decision.suggestedCoreText.text, vm.position.realCoreText.text, '⛔ 两者不得同值显示');
-  assert.equal(vm.position.kindLabel, '实际（当前持仓）');
+  assert.equal(vm.position.kindLabel, '账户实际持仓');
   assert.ok(vm.position.kindNote.includes('决策给出的建议值') === false);
 });
 
@@ -174,7 +176,7 @@ t.ok('★ 决策带 ≠ 配置带（0.4~0.5 vs 20~30，相差 50×）', () => {
   assert.equal(vm.decision.targetBand.rangeText, '0.4% ~ 0.5%');
   assert.equal(vm.position.configBand.rangeText, '20.0% ~ 30.0%');
   assert.notEqual(vm.decision.targetBand.rangeText, vm.position.configBand.rangeText);
-  assert.ok(vm.position.configBand.kindNote.includes('标准目标带'));
+  assert.ok(vm.position.configBand.kindNote.includes('参考仓位区间与上限'));
 });
 
 /* ==================== ⑤ 风险四变体（中英混合归一） ==================== */
@@ -413,11 +415,11 @@ t.ok('malformed：⛔ 不抛异常；脏字段降级为显式状态或原值', (
 });
 
 t.ok('stale：决策与快照都过期 ⇒ freshness=STALE（文案与「无时间戳」不同）', () => {
-  const vm = adaptEtfDetail(FIXTURES.m4('etf-stale.json'), null, { klineRaw: [] });
+  const vm = adaptEtfDetail(FIXTURES.m4('etf-stale.json'), null, { klineRaw: [], retrievedAt: REAL });
   assert.equal(vm.freshness.decision.level, 'STALE');
   assert.equal(vm.freshness.snapshot.level, 'STALE');
   assert.notEqual(vm.freshness.decision.text, '无时间戳');
-  assert.ok(vm.freshness.decision.text.includes('过期'));
+  assert.equal(vm.freshness.decision.text, '数据滞后');
 });
 
 t.ok('空输入 / null / 非对象：不抛异常且 available=false', () => {
@@ -448,7 +450,7 @@ t.ok('boundaries：三方身份与仓位种类说明齐备（⛔ 组件不硬编
   assert.equal(b.gen1Identity, 'GEN-1 · TIMING / ADVISORY');
   assert.ok(b.gen2Identity.includes('SELECTION'));
   assert.ok(b.gen1Note.includes('最终动作由 V3 Safety Core 决定'));
-  assert.ok(b.chainNote.includes('qualitative') === false && b.chainNote.includes('定性'));
+  assert.match(b.chainNote, /策略判断的过程.*当前操作建议见上方/);
   for (const k of ['suggested', 'actual', 'target', 'config']) {
     assert.ok(b.positionKinds[k], '缺仓位种类标签: ' + k);
     assert.ok(b.positionKindNotes[k], '缺仓位种类说明: ' + k);
@@ -460,6 +462,47 @@ t.ok('gen1Detail 直调：三通道判定与 VM 一致', () => {
   assert.equal(adaptGen1ForDetail(LIVE(), null).channel, GEN1_CHANNEL.DECISION_LEGACY);
   assert.equal(adaptGen1ForDetail(FIXTURES.m4('etf-gen1-missing.json'), null).channel, GEN1_CHANNEL.NONE);
   assert.equal(adaptGen1ForDetail(null, null).channel, GEN1_CHANNEL.NONE);
+});
+
+const productionCodes = ['513310', '159582', '515880', '518880', '159570'];
+const navigationRows = productionCodes.map((code) => ({ code, name: ' 标的 ' + code, final_target: 25 }));
+const navigation = await loadEtfNavigation({ etfList: async () => ({
+  list: [null, ...navigationRows, { code: '159570' }, { code: 'invalid' }]
+}) });
+const emptyNavigation = await loadEtfNavigation({ etfList: async () => ({ list: [] }) });
+await assert.rejects(loadEtfNavigation({ etfList: async () => ({}) }), /标的列表暂不可用/);
+t.ok('标的切换覆盖五只正式标的，只读取代码与名称', () => {
+  assert.deepEqual(navigation, productionCodes.map((code) => ({ code, name: '标的 ' + code })));
+  assert.equal(emptyNavigation, null);
+});
+
+let currentCode = '513310';
+let finishOlderRequest;
+const detailResponse = (code) => {
+  const data = LIVE();
+  data.basic.code = code;
+  return data;
+};
+const detailState = useEtfDetail(() => currentCode, {
+  etfDetail: async (code) => code === '159582'
+    ? new Promise((resolve) => { finishOlderRequest = () => resolve(detailResponse(code)); })
+    : detailResponse(code),
+  kline: async () => [],
+  decisions: async () => []
+});
+await detailState.refresh();
+currentCode = '159582';
+const earlierSwitch = detailState.refresh();
+t.ok('切换标的期间清除上一个标的详情', () => {
+  assert.equal(detailState.state.value.phase, 'loading');
+  assert.equal(detailState.state.value.vm, null);
+});
+currentCode = '159570';
+await detailState.refresh();
+finishOlderRequest();
+await earlierSwitch;
+t.ok('连续切换时，较早响应不能覆盖当前标的', () => {
+  assert.equal(detailState.state.value.vm.identity.codeText, '159570');
 });
 
 t.done();

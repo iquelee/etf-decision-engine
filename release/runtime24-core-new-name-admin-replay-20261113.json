@@ -1,0 +1,14 @@
+{
+  "status": "PASS_CORE_ADMIN_DURABLE_ENQUEUE_ACTUAL_SDK_MEMORY_WIRE",
+  "source_commit": "7c25944e1c60e52f731dfe0ad73bb033710a05a5",
+  "evidence_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-7c25944-admin\\admin-replay-result.json",
+  "evidence_sha256": "7eea9dddc263cbe6b4275c98750272a2341e82e2e8fe71fe90961ce245894624",
+  "cases": 6,
+  "denials": 4,
+  "enqueue_cases": 6,
+  "ack_loss_cases": 2,
+  "network_attempts": 0,
+  "cloud_calls": 0,
+  "dispatch_execution": "NOT_WIRED",
+  "production_and_natural_qualification": "NOT_PROVEN"
+}

@@ -48,7 +48,6 @@ const SECTIONS = [
   { cls: 'prio-position', owner: OWNER.POSITION_RISK },
   { cls: 'prio-advisory', owner: OWNER.OPPORTUNITY_RADAR },
   { cls: 'prio-risk', owner: OWNER.DEFENSE_RADAR },
-  { cls: 'gen1-advisory', owner: null },   // Gen-1 · Legacy Advisory（降权）
   { cls: 'prio-evidence', owner: OWNER.KLINE },
   { cls: 'prio-evidence', owner: null },   // 结构识别（FieldValue，非 Fact）
   { cls: 'prio-evidence', owner: OWNER.INTELLIGENCE },
@@ -151,17 +150,19 @@ try {
 
   /* ---------- ③ §六 逐段边界 ---------- */
 
-  await ok('★ §六(1) 正式决策区：⛔ 不携带机会/防守/建议仓位/溢价等其它主位事实', async () => {
+  await ok('正式决策区引用同源的当前与建议仓位，保留其它事实的主位', async () => {
     const html = await renderVm(VM(LIVE()));
     const seg = sliceSections(html).list[0].html;
     const banned = [
       FACT.OPPORTUNITY_SCORE, FACT.OPPORTUNITY_GRADE, FACT.ADD_ELIGIBILITY, FACT.NEXT_ADD_CONDITION,
-      FACT.COOLDOWN, FACT.DEFENSE_STATE, FACT.SUGGESTED_POSITION, FACT.ACTUAL_POSITION,
+      FACT.COOLDOWN, FACT.DEFENSE_STATE,
       FACT.OVER_ALLOC, FACT.PREMIUM_FLAG, FACT.PREMIUM_RATE, FACT.FUNDAMENTAL_SUMMARY, FACT.HISTORY
     ];
     const present = factsIn(seg).map((x) => x.fact);
     for (const b of banned) assert.ok(!present.includes(b), '⛔ 正式决策区不得出现 ' + b);
-    // 它应当只承载自己能承载的四项 + 两个引用位
+    for (const position of [FACT.SUGGESTED_POSITION, FACT.ACTUAL_POSITION]) {
+      assert.ok(factsIn(seg).some((x) => x.fact === position && x.role === 'ref'));
+    }
     for (const need of [FACT.ACTION, FACT.FINAL_TARGET, FACT.RISK_FLAG, FACT.SCORES, FACT.CHAIN]) {
       assert.ok(present.includes(need), '正式决策区应承载 ' + need);
     }
@@ -211,7 +212,7 @@ try {
     for (const p of ['买入信号', '交易信号', '应该加仓', '建议加仓', '应当加仓', '可以加仓', '应该买']) {
       assert.equal(bannedHits(seg, p).length, 0, '⛔ 机会区结论位出现 ' + p);
     }
-    assert.ok(/不会因为|不由 gap 推导|不会用当前仓位或缺口反推/.test(seg), '机会区必须显式声明不推导动作');
+    assert.match(seg, /当前操作建议见上方。/, '辅助区应指向正式操作建议');
   });
 
   await ok('★ §六(4) 防守区：六项主位齐备，⛔ 不推导出新的交易动作', async () => {
@@ -229,7 +230,7 @@ try {
 
   await ok('★ §六(5) 情报区：基本面 + 风险事件双主位；`[]` 只能说「没有返回事件数据」', async () => {
     const html = await renderVm(VM(LIVE()));
-    const seg = sliceSections(html).list[7].html;
+    const seg = sliceSections(html).list[6].html;
     const own = factsIn(seg).filter((x) => x.role === 'owner').map((x) => x.fact);
     assert.ok(own.includes(FACT.FUNDAMENTAL_SUMMARY), '基本面摘要主位在情报区');
     assert.ok(own.includes(FACT.RISK_EVENTS), '风险事件主位在情报区');
@@ -243,7 +244,7 @@ try {
   await ok('★ §六(5) 风险事件**存在**时：主位仍在情报区，且防守区只给条数引用', async () => {
     const html = await renderVm(VM(FIXTURES.m4('etf-risk-events-present.json')));
     const { list } = sliceSections(html);
-    const intel = list[7].html;
+    const intel = list[6].html;
     const def = list[3].html;
     assert.ok(intel.includes('当前没有返回风险事件数据。') === false, '有事件时不应再显示空文案');
     const intelOwn = factsIn(intel).filter((x) => x.fact === FACT.RISK_EVENTS && x.role === 'owner');
@@ -254,7 +255,7 @@ try {
 
   await ok('★ §六(6) 历史区：只给最近变化，完整审阅指向「复盘」页', async () => {
     const html = await renderVm(VM(LIVE()));
-    const seg = sliceSections(html).list[8].html;
+    const seg = sliceSections(html).list[7].html;
     const own = factsIn(seg).filter((x) => x.role === 'owner').map((x) => x.fact);
     assert.deepEqual(own, [FACT.HISTORY], '历史区应只拥有 decisionHistory');
     assert.equal((html.match(/hist-card-nums/g) || []).length, 5, '工作台只渲染最近 5 条');

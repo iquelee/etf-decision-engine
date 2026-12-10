@@ -1,0 +1,79 @@
+{
+  "observed_utc": "2026-11-13T06:47:43.665Z",
+  "environment": "tradingview-etf-d0fa42yy57cbc11b",
+  "function_count": 23,
+  "functions": [
+    {
+      "name": "runDecisionEngine",
+      "runtime": "Nodejs16.13",
+      "status": "Active",
+      "mod_time": "2026-11-12 09:44:25",
+      "new_name": "runDecisionEngineNode24",
+      "new_exists": false
+    },
+    {
+      "name": "materializeIndicators",
+      "runtime": "Nodejs16.13",
+      "status": "Active",
+      "mod_time": "2026-11-12 09:47:29",
+      "new_name": "materializeIndicatorsNode24",
+      "new_exists": false
+    },
+    {
+      "name": "adminGateway",
+      "runtime": "Nodejs16.13",
+      "status": "Active",
+      "mod_time": "2026-11-12 09:59:22",
+      "new_name": "adminGatewayNode24",
+      "new_exists": false
+    },
+    {
+      "name": "fetchDailyData",
+      "runtime": "Nodejs16.13",
+      "status": "Active",
+      "mod_time": "2026-11-12 09:51:44",
+      "new_name": "fetchDailyDataNode24",
+      "new_exists": false
+    },
+    {
+      "name": "fetchRealtimeData",
+      "runtime": "Nodejs16.13",
+      "status": "Active",
+      "mod_time": "2026-11-12 09:53:15",
+      "new_name": "fetchRealtimeDataNode24",
+      "new_exists": false
+    },
+    {
+      "name": "fetchFundamentalNews",
+      "runtime": "Nodejs16.13",
+      "status": "Active",
+      "mod_time": "2026-11-12 09:54:40",
+      "new_name": "fetchFundamentalNewsNode24",
+      "new_exists": false
+    },
+    {
+      "name": "extractFundamental",
+      "runtime": "Nodejs16.13",
+      "status": "Active",
+      "mod_time": "2026-11-12 09:56:01",
+      "new_name": "extractFundamentalNode24",
+      "new_exists": false
+    }
+  ],
+  "routes": [
+    {
+      "domain_type": "STATIC_STORE",
+      "path": "/adminGateway",
+      "target": "adminGateway",
+      "enabled": true
+    },
+    {
+      "domain_type": "STATIC_STORE",
+      "path": "/apiGateway",
+      "target": "apiGatewayNode24",
+      "enabled": true
+    }
+  ],
+  "cloud_mutations": 0,
+  "cloud_invocations": 0
+}

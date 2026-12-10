@@ -16,6 +16,14 @@ const axios = require('axios');
 const { parseHoldingRow } = require('./holdings-parse');
 const overseas = require('./overseas-filings');
 const biotech = require('./biotech-intel');
+// V3.6.5 P-2：海外行情日期 provenance（additive，不改 legacy trade_date 语义）
+const { buildGlobalQuoteProvenance } = require('./global-signal-provenance');
+// O-2 修复（2026-10-06）：交易日判定唯一权威源（canonical calendar）。纯函数模块，无网络依赖。
+const cnTradingCalendar = require('./cn-trading-calendar.js');
+const { CORE_DAILY_WINDOW, SINA_IDENTITY_SOURCE, coreDailyWindow, coreProviderSeriesValid, dailyBarValues, dailySha }
+  = require('./core-daily-input.js');
+const sinaIdentityCodes = new Set(['513310', '159570']);
+const sinaIdentityFailures = new Set(['SINA_WINDOW_MISMATCH', 'SINA_IDENTITY_UNPROVEN', 'SINA_CROSSCHECK_MISMATCH']);
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 
@@ -79,18 +87,36 @@ async function fetchWithRetry(fn, retries = 3, backoff = [1000, 5000, 30000]) {
 }
 
 /**
- * 判断是否交易日（近似：周末非交易日，节假日经 HOLIDAYS 环境变量补充）。
+ * 判断是否交易日 —— **canonical 唯一语义入口**（O-2 修复 2026-10-06）。
+ *
+ * 语义链（显式合取，任一不满足 ⇒ false）：
+ *   ① canonical calendar 可加载且有效（artifact_type / coverage / 日期全部合法）
+ *   ② 日期落在 coverage 内（未播种 / 越界 ⇒ false）
+ *   ③ canonical `isTradingDay()`（special > holiday > weekend 的日期语义）
+ *   ④ 过渡期 `HOLIDAYS` 环境变量 —— **只能收窄**（列出的日期强制判为非交易日），
+ *      ⛔ 不得扩大判定：calendar 说非交易日时，`HOLIDAYS` 缺失**不会**让它变回交易日。
+ *
+ * 修复前的实现是 `weekend && !HOLIDAYS` 的独立近似判定（fail-open）：
+ *   - 不知道任何节假日（HOLIDAYS 未设置时）⇒ 所有工作日都被判为交易日；
+ *   - 不读 canonical calendar ⇒ 与 P-1 权威源长期分叉。
+ * 生产污染链（非交易日写入 etf_daily / indicator_snapshot）即由此产生。
+ *
+ * ⛔ 本函数不得回退为 fail-open。⛔ 不得再引入第二套节假日清单。
+ *
  * @param {string} dateStr YYYY-MM-DD
- * @returns {boolean}
+ * @returns {boolean} true 仅当 canonical calendar 判定为交易日
  */
 function isTradingDay(dateStr) {
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return false;
-  const day = d.getDay();
-  if (day === 0 || day === 6) return false;
-  const holidays = process.env.HOLIDAYS ? process.env.HOLIDAYS.split(',') : [];
-  const key = String(dateStr).slice(0, 10);
-  return holidays.indexOf(key) < 0;
+  let cal = null;
+  try { cal = cnTradingCalendar.loadRepoCalendar(); } catch (e) { cal = null; }
+  if (!cal || cal.valid !== true) return false;                     // ① 失败即非交易日
+  if (!cnTradingCalendar.inCoverage(dateStr, cal)) return false;    // ② coverage 合取
+  if (!cnTradingCalendar.isTradingDay(dateStr, cal)) return false;  // ③ canonical 日期语义
+  const key = String(dateStr).slice(0, 10);                         // ④ 过渡期只收窄
+  const extra = process.env.HOLIDAYS
+    ? process.env.HOLIDAYS.split(',').map((s) => s.trim()).filter(Boolean)
+    : [];
+  return extra.indexOf(key) < 0;
 }
 
 /**
@@ -100,12 +126,12 @@ function isTradingDay(dateStr) {
  * @param {number} limit 抓取条数
  * @returns {Promise<Array<object>>} [{trade_date,open,high,low,close,volume,amount,source}]
  */
-async function fetchDailyEastmoney(code, limit = 320) {
+async function fetchDailyEastmoney(code, limit = 320, config) {
   const secid = toSecid(code);
   // P1-4 修复（2026-08-22）：fqt=0（不复权）→ fqt=1（前复权），与腾讯主源 qfq 口径统一，
   // 避免多源回退混用复权基准导致除权日数据污染指标（份额折算日不复权价断层）。
   const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&klt=101&fqt=1&beg=0&end=20500101&lmt=${limit}`;
-  const res = await http.get(url);
+  const res = await http.get(url, config);
   const data = res.data && res.data.data;
   if (!data || !data.klines || data.klines.length === 0) {
     throw new Error(`东财日线为空 code=${code}`);
@@ -131,18 +157,31 @@ async function fetchDailyEastmoney(code, limit = 320) {
  * @param {number} limit
  * @returns {Promise<Array<object>>}
  */
-async function fetchDailyTencent(code, limit = 320) {
+async function fetchDailyTencent(code, limit = 320, { adjustedOnly = false, config } = {}) {
   const symbol = toSymbol(code);
   // 复权口径：前复权（qfq）。P0-1 修复（2026-08-21）：
   // 原不复权口径在份额折算日产生价格断层（如 515880 2026-02-03 3.16→1.084、07-06 1.579→0.757），
   // 污染 MA20/MA60/ATR 等指标 → 周线状态误判 W4。前复权保证连续可比。
   // 注意：qfq 基准随最新价漂移，历史价会随每次抓取微调——指标/周线由物化层每日全量重算，天然一致。
   const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${symbol},day,,,${limit},qfq`;
-  const res = await http.get(url);
+  const res = await http.get(url, config);
   const node = res.data && res.data.data && res.data.data[symbol];
   if (!node) throw new Error(`腾讯日线为空 code=${code}`);
+  if (adjustedOnly && !node.qfqday?.length) {
+    // Keep explicitly unadjusted rows only as corroboration for the gated Sina fallback.
+    const error = new Error(`腾讯未返回前复权日线 code=${code}`);
+    error.code = 'QFQ_UNAVAILABLE';
+    if (Array.isArray(node.day) && sinaIdentityCodes.has(String(code))) {
+      error.tencentReferenceBars = parseTencentDailyRows(node.day);
+    }
+    throw error;
+  }
   const rows = node.qfqday || node.day || [];
   if (!rows.length) throw new Error(`腾讯日线为空 code=${code}`);
+  return parseTencentDailyRows(rows);
+}
+
+function parseTencentDailyRows(rows) {
   return rows.map((r) => ({
     trade_date: r[0],
     open: num(r[1]),
@@ -161,10 +200,10 @@ async function fetchDailyTencent(code, limit = 320) {
  * @param {number} limit
  * @returns {Promise<Array<object>>}
  */
-async function fetchDailySina(code, limit = 320) {
+async function fetchDailySina(code, limit = 320, config) {
   const symbol = toSymbol(code);
   const url = `https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=${symbol}&scale=240&ma=no&datalen=${limit}`;
-  const res = await http.get(url, { responseType: 'text' });
+  const res = await http.get(url, { ...config, responseType: 'text' });
   let raw = res.data;
   if (typeof raw !== 'string') raw = JSON.stringify(raw);
   const arr = JSON.parse(raw);
@@ -181,28 +220,142 @@ async function fetchDailySina(code, limit = 320) {
   }));
 }
 
+function sinaIdentityError(code) {
+  return Object.assign(new Error(code), { code });
+}
+
+function parseSinaIdentity(text, symbol, mode) {
+  const match = typeof text === 'string' && text.match(/^\s*var\s+([a-z0-9]+)\s*=\s*(\{[^\r\n]*\})\s*(?:;|\/\*|$)/);
+  if (!match || match[1] !== symbol + mode) throw sinaIdentityError('SINA_IDENTITY_UNPROVEN');
+  let payload;
+  try {
+    payload = JSON.parse(match[2]);
+  } catch {
+    throw sinaIdentityError('SINA_IDENTITY_UNPROVEN');
+  }
+  const row = payload?.data?.[0];
+  // For funds the split multiplier is s, not f. Require an explicit unit multiplier and zero cash offset.
+  if (payload?.total !== 1 || !Array.isArray(payload.data) || payload.data.length !== 1
+    || row?.d !== '1900-01-01' || ![row.f, row.s, row.u].every(value => typeof value === 'string')
+    || !/^1(?:\.0+)?$/.test(row.f)
+    || !/^1(?:\.0+)?$/.test(row.s) || !/^0(?:\.0+)?$/.test(row.u)) {
+    throw sinaIdentityError('SINA_IDENTITY_UNPROVEN');
+  }
+  return row;
+}
+
+function extractSinaWindow(bars, dates) {
+  const first = dates[0];
+  const last = dates.at(-1);
+  const selected = bars.filter(row => row.trade_date >= first && row.trade_date <= last)
+    .sort((a, b) => a.trade_date.localeCompare(b.trade_date));
+  if (selected.length !== dates.length || selected.some((row, index) => row.trade_date !== dates[index])) {
+    throw sinaIdentityError('SINA_WINDOW_MISMATCH');
+  }
+  return selected;
+}
+
+async function fetchCoreSinaIdentity(code, dates, tencentBars, timeout) {
+  const reference = extractSinaWindow(tencentBars, dates);
+  if (!coreProviderSeriesValid(reference)) throw sinaIdentityError('SINA_CROSSCHECK_MISMATCH');
+  const symbol = toSymbol(code);
+  const config = { timeout, maxRedirects: 0, maxContentLength: 1024 * 1024,
+    headers: { Referer: 'https://finance.sina.com.cn/' } };
+  const [rawSina, ...factors] = await Promise.all([
+    fetchDailySina(code, dates.length, config),
+    ...['qfq', 'hfq'].map(async mode => {
+      const response = await http.get('https://finance.sina.com.cn/realstock/company/' + symbol + '/' + mode + '.js',
+        { ...config, responseType: 'text' });
+      return parseSinaIdentity(response.data, symbol, mode);
+    })
+  ]);
+  const sina = extractSinaWindow(rawSina, dates);
+  if (sina.some((row, i) => !['open', 'high', 'low', 'close'].every(field => row[field] === reference[i][field])
+    || !Number.isSafeInteger(row.volume) || row.volume <= 0
+    || Math.abs(row.volume / 100 - reference[i].volume) > 1)) {
+    throw sinaIdentityError('SINA_CROSSCHECK_MISMATCH');
+  }
+  const bars = sina.map(row => ({ ...row, source: SINA_IDENTITY_SOURCE, volume: row.volume / 100 }));
+  const proof = dailySha([symbol, dates.at(-1), factors, reference.map(dailyBarValues), bars.map(dailyBarValues)]);
+  return bars.map(row => ({ ...row, source_proof_sha256: proof }));
+}
+
+const dailyNetworkCodes = new Set(['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'EAI_AGAIN', 'ENETUNREACH']);
+const transientDailyHttpCodes = new Set([408, 429, 502, 503, 504]);
+
+function dailyProviderError(error) {
+  if (dailyNetworkCodes.has(error.code)) return error.code;
+  if (error.message === 'socket hang up') return 'ECONNRESET';
+  if (error.code === 'QFQ_UNAVAILABLE' || sinaIdentityFailures.has(error.code)) return error.code;
+  if (Number.isInteger(error.response?.status)) return 'HTTP_' + error.response.status;
+  return 'SOURCE_ERROR';
+}
+
 /**
- * 多源日线（东财→腾讯→新浪），带重试；返回首个可用源。
+ * 多源日线，返回首个可用源。Core 优先采用腾讯、东财前复权，新浪仅作经核对的恒等复权备用源。
  * @param {string} code
  * @param {number} limit
  * @returns {Promise<{bars:Array<object>, source:string}>}
  */
-async function fetchDaily(code, limit = 320) {
+async function fetchDaily(code, limit = 320, { adjustedOnly = false, expectedDate, barThrough, deadline } = {}) {
   // 腾讯接口优先（云函数在腾讯云内网，访问腾讯行情最快；东财为外部接口，公网访问易超时）
   const sources = [
-    { name: 'tencent', fn: () => fetchDailyTencent(code, limit) },
+    { name: 'tencent', fn: config => fetchDailyTencent(code, limit, { adjustedOnly, config }) },
     { name: 'sina', fn: () => fetchDailySina(code, limit) },
-    { name: 'eastmoney', fn: () => fetchDailyEastmoney(code, limit) }
+    { name: 'eastmoney', fn: config => fetchDailyEastmoney(code, limit, config) }
   ];
+  const providerFailures = [];
   let lastErr = null;
+  let retryable = false;
+  let tencentReferenceBars;
   for (const s of sources) {
+    if (adjustedOnly && s.name === 'sina') continue;
+    const remaining = deadline == null ? null : deadline - Date.now();
+    if (remaining != null && remaining <= 0) break;
     try {
-      const bars = await fetchWithRetry(s.fn);
-      if (bars && bars.length >= 20) return { bars, source: s.name };
+      const bars = adjustedOnly ? await s.fn(remaining == null ? undefined : { timeout: remaining }) : await fetchWithRetry(s.fn);
+      if (bars && bars.length >= 20) {
+        if (!adjustedOnly) return { bars, source: s.name };
+        const eligible = barThrough ? bars.filter((row) => row.trade_date <= barThrough) : bars;
+        // Some responses ignore lmt. Hash only rows both downstream readers can retrieve.
+        const candidate = eligible.slice().sort((a, b) => a.trade_date.localeCompare(b.trade_date)).slice(-limit);
+        if (coreProviderSeriesValid(candidate) && (!expectedDate || candidate.some((bar) => bar.trade_date === expectedDate))) {
+          return { bars: candidate, source: s.name, skipped_unfinalized: bars.length - eligible.length,
+            provider_failures: providerFailures };
+        }
+        lastErr = new Error(`源 ${s.name} 缺少完整的前复权日线`);
+        providerFailures.push({ source: s.name, reason: 'INELIGIBLE_SERIES' });
+        continue;
+      }
       lastErr = new Error(`源 ${s.name} 数据不足 20 根`);
+      if (adjustedOnly) providerFailures.push({ source: s.name, reason: 'TOO_FEW_BARS' });
     } catch (e) {
       lastErr = e;
+      if (adjustedOnly) {
+        if (s.name === 'tencent') tencentReferenceBars = e.tencentReferenceBars;
+        const reason = dailyProviderError(e);
+        providerFailures.push({ source: s.name, reason });
+        retryable ||= dailyNetworkCodes.has(reason) || transientDailyHttpCodes.has(e.response?.status);
+      }
     }
+  }
+  if (adjustedOnly) {
+    const remaining = deadline == null ? 5000 : Math.min(5000, deadline - Date.now());
+    if (sinaIdentityCodes.has(String(code)) && tencentReferenceBars?.length >= CORE_DAILY_WINDOW
+      && limit === CORE_DAILY_WINDOW && expectedDate && expectedDate === barThrough && remaining > 0) {
+      try {
+        const dates = coreDailyWindow(expectedDate);
+        if (!dates) throw sinaIdentityError('SINA_WINDOW_MISMATCH');
+        const bars = await fetchCoreSinaIdentity(code, dates, tencentReferenceBars, remaining);
+        return { bars, source: SINA_IDENTITY_SOURCE, skipped_unfinalized: 0, provider_failures: providerFailures };
+      } catch (error) {
+        const reason = dailyProviderError(error);
+        providerFailures.push({ source: SINA_IDENTITY_SOURCE, reason });
+        retryable ||= dailyNetworkCodes.has(reason) || transientDailyHttpCodes.has(error.response?.status);
+      }
+    }
+    throw Object.assign(new Error('前复权日线采集未完成'), { code: 'CORE_DAILY_PROVIDER_UNAVAILABLE',
+      provider_failures: providerFailures, retryableDailyProvider: retryable });
   }
   throw lastErr || new Error('所有数据源均失败');
 }
@@ -340,7 +493,16 @@ async function fetchGlobalDaily(ticker, limit = 320) {
   const m = text.match(/="([^"]*)"/);
   if (!m) throw new Error(`腾讯实时解析失败 symbol=${symbol}`);
   const f = m[1].split('~');
+  // ⚠️ legacy：`trade_date` 是**抓取时刻的北京自然日**（artifact 日），**不是**市场交易日。
+  //    V3.6.5 P-2 明确**暂不改写**该字段（不改写、不迁移、不批量改历史数据），
+  //    只**追加** provider 原始时间戳 provenance。
+  //    RunContext 的 freshness 判定应改用 `source_market_date`（经调用侧 adapter）。
   const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const provenance = buildGlobalQuoteProvenance({
+    fields: f,
+    legacy_trade_date: today,
+    provider: 'tencent_qt'
+  });
   return [{
     trade_date: today,
     open: num(f[5]),
@@ -348,7 +510,15 @@ async function fetchGlobalDaily(ticker, limit = 320) {
     high: num(f[33]),
     low: num(f[34]),
     volume: null,
-    pct_change: num(f[32])
+    pct_change: num(f[32]),
+    // ---- V3.6.5 P-2: additive provenance（不改变上面任何既有字段的取值）----
+    // date_origin = 'provider_timestamp' 时 source_market_date 才是真实市场日；
+    // 解析不到时一律 null / UNKNOWN —— 绝不 fallback 为北京今天。
+    source_timestamp: provenance.source_timestamp,
+    source_market_date: provenance.source_market_date,
+    date_origin: provenance.date_origin,
+    source_timezone: provenance.source_timezone,
+    provenance_status: provenance.provenance_status
   }];
 }
 

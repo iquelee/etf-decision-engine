@@ -50,9 +50,7 @@ export function phaseOf(vm) {
   const regimeOk = !!(vm.market && vm.market.regime && PROVIDED_STATES.includes(vm.market.regime.state));
   const cardsOk = !!(vm.cards && vm.cards.state === 'PROVIDED' && vm.cards.value.length > 0);
   if (!regimeOk && !cardsOk) return PAGE_PHASE.EMPTY;
-  return vm.provenance && vm.provenance.gen1Channel === 'CANONICAL'
-    ? PAGE_PHASE.READY
-    : PAGE_PHASE.READY_DEGRADED;
+  return PAGE_PHASE.READY;
 }
 
 /** 错误归一为**用户可读**文案（⛔ 不回显堆栈 / 原始响应） */

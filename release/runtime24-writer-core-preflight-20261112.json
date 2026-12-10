@@ -1,0 +1,224 @@
+{
+  "schema": 1,
+  "scope": "V3_CORE_ONLY",
+  "observed_at": "2026-11-12T02:37:15.972Z",
+  "environment": "tradingview-etf-d0fa42yy57cbc11b",
+  "method": "CloudBase MCP read-only masked function metadata, trigger census, collection data/index/ACL",
+  "secret_values_read": false,
+  "cloud_mutations": 0,
+  "cloud_invocations": 0,
+  "initialization": {
+    "status": "PASS_READONLY_INITIALIZATION",
+    "records_exact": 12,
+    "functions": 7,
+    "triggers": 7,
+    "env_names_only": true,
+    "acl": "ADMINONLY",
+    "index": "MATCH",
+    "runtime": "Nodejs16.13",
+    "runtime24_deployed": false,
+    "signing_key_values": "NOT_READ_NOT_VERIFIED",
+    "code_bytes": "CURRENT_INPUT_IDENTITY_VERIFIED_SEVEN_FUNCTIONS",
+    "cloud_writes": 0,
+    "cloud_invocations": 0
+  },
+  "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/core-entry-a24470c-20261112",
+  "functions": [
+    {
+      "FunctionName": "runDecisionEngine",
+      "Runtime": "Nodejs16.13",
+      "Timeout": 120,
+      "MemorySize": 256,
+      "CodeSize": 4475917,
+      "Handler": "index.main",
+      "Status": "Active",
+      "live_environment_names": [
+        "DECISION_ENV",
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "triggers": [],
+      "CodeSha256": "e2189737a89c00e5bba363e1c2692c2e6bdfee692fa4eb2d71af78795182b9f1"
+    },
+    {
+      "FunctionName": "materializeIndicators",
+      "Runtime": "Nodejs16.13",
+      "Timeout": 120,
+      "MemorySize": 256,
+      "CodeSize": 4391387,
+      "Handler": "index.main",
+      "Status": "Active",
+      "live_environment_names": [
+        "DECISION_ENV",
+        "WRITER_MATERIALIZER_SIGNING_KEY_HEX",
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "triggers": [
+        {
+          "name": "dailyPipeline-0800",
+          "description": "{\"cron\":\"0 0 8 * * 1-5 *\"}",
+          "type": "timer"
+        }
+      ],
+      "CodeSha256": "cb0d430d4a66dcf4857065aa9bba0f541110fc126d1d505d0d7bd60c8924820e"
+    },
+    {
+      "FunctionName": "adminGateway",
+      "Runtime": "Nodejs16.13",
+      "Timeout": 60,
+      "MemorySize": 256,
+      "CodeSize": 4453461,
+      "Handler": "index.main",
+      "Status": "Active",
+      "live_environment_names": [
+        "DECISION_ENV",
+        "WRITER_ADMIN_SIGNING_KEY_HEX",
+        "WRITER_EXTRACT_SIGNING_KEY_HEX",
+        "WRITER_NEWS_SIGNING_KEY_HEX",
+        "WRITER_RDE_SIGNING_KEY_HEX"
+      ],
+      "triggers": [],
+      "CodeSha256": "93ebad346fac4373b51fd054d047f2ca2b8cca5a42c1a2936ebdde6cc62010c6"
+    },
+    {
+      "FunctionName": "fetchDailyData",
+      "Runtime": "Nodejs16.13",
+      "Timeout": 120,
+      "MemorySize": 256,
+      "CodeSize": 3936596,
+      "Handler": "index.main",
+      "Status": "Active",
+      "live_environment_names": [
+        "DECISION_ENV",
+        "FRED_API_KEY",
+        "WRITER_DAILY_SIGNING_KEY_HEX",
+        "WRITER_MATERIALIZER_SIGNING_KEY_HEX"
+      ],
+      "triggers": [
+        {
+          "name": "dailyFetch-2200",
+          "description": "{\"cron\":\"0 0 22 * * 1-5 *\"}",
+          "type": "timer"
+        }
+      ],
+      "CodeSha256": "12a0969bcbe8a8a040ee02cc666a54769b0fdbfb1fb1855dcab364abfc97c254"
+    },
+    {
+      "FunctionName": "fetchRealtimeData",
+      "Runtime": "Nodejs16.13",
+      "Timeout": 60,
+      "MemorySize": 256,
+      "CodeSize": 4387988,
+      "Handler": "index.main",
+      "Status": "Active",
+      "live_environment_names": [
+        "DECISION_ENV",
+        "WRITER_REALTIME_SIGNING_KEY_HEX"
+      ],
+      "triggers": [
+        {
+          "name": "realtime-5min",
+          "description": "{\"cron\":\"0 */5 9-15 * * 1-5 *\"}",
+          "type": "timer"
+        }
+      ],
+      "CodeSha256": "2f9194d00a09ff2788ee21b30640c96fae4adafaafc3ed5989016ab956cd0c5f"
+    },
+    {
+      "FunctionName": "fetchFundamentalNews",
+      "Runtime": "Nodejs16.13",
+      "Timeout": 540,
+      "MemorySize": 256,
+      "CodeSize": 4107877,
+      "Handler": "index.main",
+      "Status": "Active",
+      "live_environment_names": [
+        "DECISION_ENV",
+        "WRITER_NEWS_SIGNING_KEY_HEX"
+      ],
+      "triggers": [
+        {
+          "name": "newsFetch-1630",
+          "description": "{\"cron\":\"0 30 16 * * 1-5 *\"}",
+          "type": "timer"
+        },
+        {
+          "name": "intelFetch-30min",
+          "description": "{\"cron\":\"0 0,30 8-22 * * * *\"}",
+          "type": "timer"
+        }
+      ],
+      "CodeSha256": "e828601f9d657a2add86d333fb50cf37b60746bedacab14b1248e5ae09e43eed"
+    },
+    {
+      "FunctionName": "extractFundamental",
+      "Runtime": "Nodejs16.13",
+      "Timeout": 180,
+      "MemorySize": 256,
+      "CodeSize": 4108933,
+      "Handler": "index.main",
+      "Status": "Active",
+      "live_environment_names": [
+        "DECISION_ENV",
+        "DEEPSEEK_API_KEY",
+        "WRITER_EXTRACT_SIGNING_KEY_HEX"
+      ],
+      "triggers": [
+        {
+          "name": "newsExtract-1640",
+          "description": "{\"cron\":\"0 40 16 * * 1-5 *\"}",
+          "type": "timer"
+        },
+        {
+          "name": "intelExtract-30min",
+          "description": "{\"cron\":\"0 5,35 8-22 * * * *\"}",
+          "type": "timer"
+        }
+      ],
+      "CodeSha256": "45851e4e23c6f221a476d7d704da1239182cca4b9c6288c55a6e80492dba717e"
+    }
+  ],
+  "code_identity": {
+    "status": "PASS_CURRENT_CORE_SOURCE_INPUTS",
+    "observed_at": "2026-11-12T02:45:45.824Z",
+    "functions": [
+      {
+        "function_name": "runDecisionEngine",
+        "archive_sha256": "e2189737a89c00e5bba363e1c2692c2e6bdfee692fa4eb2d71af78795182b9f1",
+        "identity": "FRESH_ZIP_ALL_FILE_HASHES_EQUAL_CAPTURED_INPUT"
+      },
+      {
+        "function_name": "materializeIndicators",
+        "archive_sha256": "cb0d430d4a66dcf4857065aa9bba0f541110fc126d1d505d0d7bd60c8924820e",
+        "identity": "FRESH_ZIP_ALL_FILE_HASHES_EQUAL_CAPTURED_INPUT"
+      },
+      {
+        "function_name": "adminGateway",
+        "archive_sha256": "93ebad346fac4373b51fd054d047f2ca2b8cca5a42c1a2936ebdde6cc62010c6",
+        "identity": "FRESH_ZIP_ALL_FILE_HASHES_EQUAL_CAPTURED_INPUT"
+      },
+      {
+        "function_name": "fetchDailyData",
+        "archive_sha256": "12a0969bcbe8a8a040ee02cc666a54769b0fdbfb1fb1855dcab364abfc97c254",
+        "identity": "CURRENT_PROVIDER_DIGEST_EQUALS_CAPTURED_ARCHIVE"
+      },
+      {
+        "function_name": "fetchRealtimeData",
+        "archive_sha256": "2f9194d00a09ff2788ee21b30640c96fae4adafaafc3ed5989016ab956cd0c5f",
+        "identity": "CURRENT_PROVIDER_DIGEST_EQUALS_CAPTURED_ARCHIVE"
+      },
+      {
+        "function_name": "fetchFundamentalNews",
+        "archive_sha256": "e828601f9d657a2add86d333fb50cf37b60746bedacab14b1248e5ae09e43eed",
+        "identity": "CURRENT_PROVIDER_DIGEST_EQUALS_CAPTURED_ARCHIVE"
+      },
+      {
+        "function_name": "extractFundamental",
+        "archive_sha256": "45851e4e23c6f221a476d7d704da1239182cca4b9c6288c55a6e80492dba717e",
+        "identity": "CURRENT_PROVIDER_DIGEST_EQUALS_CAPTURED_ARCHIVE"
+      }
+    ],
+    "code_or_secret_values_printed": false,
+    "cloud_writes": 0,
+    "cloud_invocations": 0
+  }
+}

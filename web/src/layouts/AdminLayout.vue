@@ -2,7 +2,6 @@
 import { ref, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { adminApi, setToken } from '../api/request.js';
-import { ENGINE_VERSION } from '../utils/constants.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -12,8 +11,6 @@ const menuOpen = ref(false);
 
 // 后台导航菜单（与 router/index.js 后台子路由保持一致）
 const adminMenus = [
-  { path: '/admin/gen1', title: 'Gen-1 运行状态' },
-  { path: '/admin/gen2', title: '选池观察' },
   { path: '/admin/data', title: '数据管理' },
   { path: '/admin/param', title: '参数配置' },
   { path: '/admin/fundamental', title: '基本面录入' },
@@ -50,11 +47,12 @@ async function logout() {
     <aside class="sidebar" :class="{ open: menuOpen }">
       <div class="brand">
         <div class="brand-logo">ETF</div>
-        <div class="brand-sub">仓位决策 {{ ENGINE_VERSION }}</div>
+        <div class="brand-sub">仓位决策</div>
       </div>
       <router-link to="/dashboard" class="nav-item back-front" @click="menuOpen = false">← 返回前台</router-link>
       <nav class="nav">
         <div class="nav-group-label">后台管理</div>
+        <a class="nav-item" href="./rewrite.html#/admin/production">V3 Core 生产状态</a>
         <router-link
           v-for="m in adminMenus"
           :key="m.path"

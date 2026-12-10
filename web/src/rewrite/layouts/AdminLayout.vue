@@ -8,9 +8,9 @@
  *  - 显式声明「非自动交易」边界（§1.1）；
  *  - ⛔ 无渐变、无 backdrop-filter（§12.3）。
  */
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ADMIN_NAV } from '../routes.js';
+import { ADMIN_NAV, legacyAdminFormHref } from '../routes.js';
 import { useSession } from '../compose/useSession.js';
 
 const route = useRoute();
@@ -19,7 +19,14 @@ const session = useSession();
 
 const drawer = ref(false);
 
-const groups = computed(() => ADMIN_NAV);
+const groups = ADMIN_NAV.map((group) => ({
+  ...group,
+  items: group.items.map((item) => ({
+    ...item,
+    formHref: legacyAdminFormHref(router.resolve(item.path))
+  }))
+}));
+const passwordHref = legacyAdminFormHref(router.resolve('/admin/password'));
 
 function isActive(path) {
   return route.path === path || route.path.startsWith(path + '/');
@@ -47,24 +54,21 @@ async function logout() {
       <nav class="side-nav">
         <template v-for="g in groups" :key="g.group">
           <div class="group-label">{{ g.group }}</div>
-          <RouterLink
-            v-for="m in g.items"
-            :key="m.path"
-            :to="m.path"
-            class="nav-item"
-            :class="{ active: isActive(m.path) }"
-            @click="drawer = false"
-          >{{ m.title }}</RouterLink>
+          <template v-for="m in g.items" :key="m.path">
+            <a v-if="m.formHref" :href="m.formHref" class="nav-item" @click="drawer = false">{{ m.title }}</a>
+            <RouterLink
+              v-else
+              :to="m.path"
+              class="nav-item"
+              :class="{ active: isActive(m.path) }"
+              @click="drawer = false"
+            >{{ m.title }}</RouterLink>
+          </template>
         </template>
       </nav>
 
       <div class="side-foot">
-        <RouterLink
-          to="/admin/password"
-          class="foot-link"
-          :class="{ active: isActive('/admin/password') }"
-          @click="drawer = false"
-        >修改密码</RouterLink>
+        <a :href="passwordHref" class="foot-link" @click="drawer = false">修改密码</a>
         <button class="foot-link foot-danger" @click="logout">退出登录</button>
         <div class="side-tag">非预测 · 非自动交易</div>
       </div>

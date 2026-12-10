@@ -24,7 +24,7 @@
  */
 import { unavailable, readField, provenance, hasValue } from '../domain/provenance.js';
 import { FIELD_STATE, MISSING_REASON, AUTHORITY } from '../domain/enums.js';
-import { assess, describe } from '../domain/freshness.js';
+import { assessDailyPublication } from '../domain/daily-publication.js';
 import { dateText } from '../domain/display.js';
 import {
   regimeLabel, toneForRegime,
@@ -62,9 +62,10 @@ function shell(state, reason, note) {
 
 /**
  * @param {object|undefined|null} dashboardRaw `/api/dashboard` 的 `data`
+ * @param {object|null} publication 日线发布时效参照
  * @returns {object} 组合环境展示对象
  */
-export function adaptMarketRegime(dashboardRaw) {
+export function adaptMarketRegime(dashboardRaw, publication) {
   if (dashboardRaw === undefined) {
     return shell(FIELD_STATE.UNAVAILABLE, MISSING_REASON.CONTRACT_NOT_PROVIDED);
   }
@@ -86,7 +87,7 @@ export function adaptMarketRegime(dashboardRaw) {
   const asOf = readField(overview, 'snapshot_date', provenance({
     source: 'api:/api/dashboard#overview.snapshot_date', authority: AUTHORITY.OPERATOR
   }));
-  const fresh = assess(hasValue(asOf) ? asOf.value : null, 'snapshot');
+  const freshness = Object.freeze(assessDailyPublication(asOf.value, publication));
 
   if (!hasValue(regime)) {
     return Object.freeze({
@@ -95,7 +96,7 @@ export function adaptMarketRegime(dashboardRaw) {
         regime.missingReason || MISSING_REASON.FIELD_ABSENT
       ),
       asOfText: dateText(asOf).text,
-      freshness: Object.freeze({ ...fresh, text: describe(fresh) })
+      freshness
     });
   }
 
@@ -110,7 +111,7 @@ export function adaptMarketRegime(dashboardRaw) {
     regimeTone: toneForRegime(regime.value),
     regimeRaw: String(regime.value),
     asOfText: dateText(asOf).text,
-    freshness: Object.freeze({ ...fresh, text: describe(fresh) }),
+    freshness,
     sourceNote: MARKET_REGIME_SOURCE_NOTE,
     unavailableNote: '',
     provenance: regime.provenance

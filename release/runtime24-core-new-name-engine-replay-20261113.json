@@ -1,0 +1,13 @@
+{
+  "status": "PASS_CORE_ENGINE_ACTUAL_SDK_MEMORY_WIRE",
+  "source_commit": "7c25944e1c60e52f731dfe0ad73bb033710a05a5",
+  "daily_source_commit": "7c25944e1c60e52f731dfe0ad73bb033710a05a5",
+  "evidence_path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\new-name-7c25944-admin\\engine-replay-result.json",
+  "evidence_sha256": "72fd49d361b87aa42d08352f17a7dfd126caa9b28b8c71d1c77c25240ed0c9e2",
+  "cases": 7,
+  "fault_cases": 1,
+  "daily_to_engine_full_chain": "PASS_ACTUAL_ENTRIES_AND_SDK_MEMORY_WIRE",
+  "network_attempts": 0,
+  "cloud_calls": 0,
+  "production_and_natural_qualification": "NOT_PROVEN"
+}

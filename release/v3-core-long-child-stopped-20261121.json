@@ -1,0 +1,41 @@
+{
+  "status": "STOPPED_BEFORE_CLOUD_UPLOAD_SUBMISSION",
+  "approved_source_commit": "50fcd0f88d120bdf044b7994cf6c87a1596833ab",
+  "approved_application_sha256": "2e354d8b1f07eaf942c80cf272562899ffefc669c46b8dddd4c4423e94517b73",
+  "approved_zip_sha256": "6ae6099096a6d35760b31a88c6044dbf8d0a820a45200340f79dde4bbc43f5cb",
+  "evidence": {
+    "directory": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\budget-probe-50fcd0f-20261121",
+    "stop_receipt_sha256": "f68f1e17355e6ce84f0340349f7c5a8a182c984fbbeb9890f430ad2a38398c27",
+    "original_intent_sha256": "d510f2aba38797dee37d5e3e8e545fcdfedbcab7da81888bc8f2d2b875a95553",
+    "stopped_state_sha256": "3a281bea17360f65ee7eff33f0ce74d6aef41a4670098f636941fd687502df22"
+  },
+  "cause": "Non-TTY host adapter stdin ended while awaiting upload URL; no URL was delivered and no PUT submitted",
+  "stop_receipt": {
+    "status": "STOPPED_BEFORE_FIRST_CLOUD_MUTATION",
+    "application_sha256": "2e354d8b1f07eaf942c80cf272562899ffefc669c46b8dddd4c4423e94517b73",
+    "reason": "LOCAL_INPUT_CHANNEL_ENDED_BEFORE_UPLOAD_URL_WAS_DELIVERED",
+    "original_intent_sha256": "d510f2aba38797dee37d5e3e8e545fcdfedbcab7da81888bc8f2d2b875a95553",
+    "upload_url_lookups": 1,
+    "upload_url_delivered_to_upload_process": false,
+    "cos_put_submissions": 0,
+    "functions_created": 0,
+    "timers_created": 0,
+    "cloud_mutations": 0,
+    "manual_invocations": 0,
+    "old_state_resumable": false,
+    "production_recovery_authorized": false
+  },
+  "read_only_recheck": {
+    "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\budget-reapply-preflight-20261121.json",
+    "sha256": "2ac439918c41e52f45d64d9f0275ad72b229dfa3d32e1bf360cf0b7c19ae762d",
+    "total_functions": 31,
+    "new_names_absent": true
+  },
+  "old_application_and_state_preserved": true,
+  "original_authorization_consumed_for_attempt": true,
+  "automatic_resubmission_allowed": false,
+  "local_bridge_fix_pending_new_source_approval": true,
+  "cloud_mutations": 0,
+  "cloud_function_invocations": 0,
+  "production_and_gen_changes": false
+}

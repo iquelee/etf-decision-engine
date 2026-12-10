@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "recorded_at": "2026-11-17T06:04:30.000Z",
+  "scope": "V3_CORE_ONLY_ISOLATED_CAUSAL_PROBE",
+  "environment": "tradingview-etf-d0fa42yy57cbc11b",
+  "region": "ap-shanghai",
+  "function_name": "writerCoreCausalProbe20261113",
+  "timer_name": "coreCausalOnce20261113",
+  "runtime": "Nodejs24.11",
+  "application_sha256": "ac1e051ef8c475f00e4698139236d2fa4b362dafffafa73d65757b9004b6b2e7",
+  "initial_execution": {
+    "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/causal-probe-d2132c4-20261113",
+    "phase": "STOPPED_ON_FAILURE",
+    "stop_reason": "sdk_before:FAILED_OR_UNKNOWN",
+    "cause": "tcb api scf Invoke returned UnauthorizedOperation.CamAuthFailed under CloudBase environment API Key",
+    "succeeded_steps": [
+      "code_upload",
+      "create_function",
+      "async_config",
+      "schedule_config"
+    ],
+    "new_timers": 0,
+    "retries": 0
+  },
+  "reapplication_execution": {
+    "evidence_dir": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/causal-probe-reapplication-d2132c4-20261117",
+    "invoke_transport": "capi_credential_cloudbase_node_sdk_callFunction",
+    "scheduled_for": "2026-11-17T05:53:00.000Z",
+    "ttl_observe_after": "2026-11-17T06:03:00.000Z",
+    "observed_at": "2026-11-17T06:03:45.982Z",
+    "request_ids": {
+      "before": "40662c60-cdaa-40fa-b632-74ef6abf64a6",
+      "native": "dbf6e4a8-b8db-4581-b989-a283390bb2ff",
+      "after": "c03ca5e5-1385-46a7-8535-ef318bd00f9c"
+    },
+    "runtime_instances": {
+      "before": "9c0f9e86861a1bdb2fd043b6",
+      "native": "9c0f9e86861a1bdb2fd043b6",
+      "after": "9c0f9e86861a1bdb2fd043b6",
+      "same_warm_instance": true
+    },
+    "after_causal": {
+      "timer_request_id": "dbf6e4a8-b8db-4581-b989-a283390bb2ff",
+      "ambiguous": false
+    },
+    "cls_census": {
+      "complete": true,
+      "hasMore": false,
+      "total_log_rows": 18,
+      "provider_sources_observed": {
+        "before": "TCB_API",
+        "native": "TRIGGER_TIMER",
+        "after": "TCB_API"
+      },
+      "retries_observed": 0,
+      "all_status_200_ret_0": true
+    },
+    "evaluator_phase_initial": "STOPPED_NOT_QUALIFIED",
+    "evaluator_reason_initial": "Expected values to be strictly equal: 'TCB_API' !== 'API' (sealed parse-provider-logs.js expected SCF.Invoke requestSource='API', whereas @cloudbase/node-sdk callFunction emits requestSource='TCB_API')",
+    "offline_reevaluation_tcb_api": {
+      "file": "D:/AI-Projects/Codex/etf-decision-engine/_v3-core-review-20261027/causal-probe-reapplication-d2132c4-20261117/OFFLINE_QUALIFICATION_TCB_API.json",
+      "cloud_calls": 0,
+      "source_census_rows": 18,
+      "status": "PASS_ISOLATED_CAUSAL_PROVENANCE_QUALIFIED",
+      "causal_model": "CAUSAL_MODEL_CANDIDATE_ONLY",
+      "provider_complete_past_ttl": true
+    },
+    "production_entry_qualified": false,
+    "runtime_update_supported": false
+  },
+  "historical_stopped_ledgers_preserved": {
+    "eff3bf6_sha256": "967955d366e36b69d0b7b8f7e6fe5bae55c7dc1527250f1ed14f68b03096fbf8",
+    "reapplication_95aea86_sha256": "9901ae10c36c94a12e519aa568a990903bd928819c9608185485f0089b614593"
+  },
+  "gen1_gen2_unchanged": true
+}

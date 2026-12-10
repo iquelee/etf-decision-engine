@@ -23,7 +23,6 @@ defineProps({
     <SectionHeader
       eyebrow="结构"
       title="阶段识别与横盘 / 量价"
-      subtitle="维度名一律显示全称（周线 / 日线 / 横盘 / 量能），⛔ 不出现裸字母。"
     >
       <template #actions>
         <ToneBadge

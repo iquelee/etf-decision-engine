@@ -1,14 +1,17 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
 import { api, adminApi } from '../../api/request.js';
-import { formatDirection, dash } from '../../utils/format.js';
+import { formatDirection } from '../../utils/format.js';
 
 const loading = ref(true);
 const error = ref('');
 const etfs = ref([]);
 const selectedCode = ref('');
 const configs = ref([]);
-const seriesMap = ref({}); // indicator -> 最新一条
+const seriesMap = ref({});
+const seriesFailures = ref(new Set());
+const holdingsPhase = ref('loading');
+let loadSequence = 0;
 const holdings = ref([]);
 const holdingsDate = ref('');
 const vetoInputs = ref({});
@@ -20,38 +23,61 @@ const savingWeight = ref('');
 async function loadEtfs() {
   try {
     const res = await api.etfList();
-    etfs.value = res.list || [];
+    if (!Array.isArray(res?.list)) throw new Error('标的清单返回异常。');
+    etfs.value = res.list;
     if (etfs.value.length && !selectedCode.value) selectedCode.value = etfs.value[0].code;
   } catch (e) {
     error.value = e.message || String(e);
+  } finally {
+    if (!selectedCode.value) loading.value = false;
   }
 }
 
 async function loadConfigs() {
-  if (!selectedCode.value) return;
+  const code = selectedCode.value;
+  if (!code) return;
+
+  const sequence = ++loadSequence;
   loading.value = true;
   error.value = '';
+  configs.value = [];
+  holdings.value = [];
+  holdingsPhase.value = 'loading';
   try {
-    const res = await adminApi.fundamentalConfig(selectedCode.value);
-    configs.value = (res.configs || []).filter((c) => (Number(c.weight) || 0) > 0);
+    const res = await adminApi.fundamentalConfig(code);
+    if (sequence !== loadSequence) return;
+    if (!Array.isArray(res?.configs)) throw new Error('雷达模板返回异常。');
+
+    const configured = res.configs.filter((c) => (Number(c.weight) || 0) > 0);
+    const [hold, ...series] = await Promise.allSettled([
+      adminApi.etfHoldings(code),
+      ...configured.map((cfg) => adminApi.fundamentalSeries(code, cfg.indicator))
+    ]);
+    if (sequence !== loadSequence) return;
+
+    holdingsPhase.value = Array.isArray(hold.value?.holdings) ? 'ready' : 'error';
+    holdings.value = hold.value?.holdings || [];
+    holdingsDate.value = hold.value?.report_date || '';
     seriesMap.value = {};
+    seriesFailures.value = new Set();
     inputs.value = {};
     weightInputs.value = {};
     vetoInputs.value = {};
-    const hold = await adminApi.etfHoldings(selectedCode.value).catch(() => ({ holdings: [] }));
-    holdings.value = hold.holdings || [];
-    holdingsDate.value = hold.report_date || '';
-    for (const cfg of configs.value) {
-      const s = await adminApi.fundamentalSeries(selectedCode.value, cfg.indicator).catch(() => ({ series: [] }));
-      seriesMap.value[cfg.indicator] = s.series && s.series.length ? s.series[0] : null;
-      inputs.value[cfg.indicator] = { value: '', source: cfg.source === 'manual' ? 'manual' : 'manual', data_date: '', confidence: '', note: '' };
+    configured.forEach((cfg, index) => {
+      const records = series[index].value?.series;
+      if (!Array.isArray(records)) seriesFailures.value.add(cfg.indicator);
+      seriesMap.value[cfg.indicator] = Array.isArray(records) ? records[0] : null;
+      inputs.value[cfg.indicator] = { value: '', source: 'manual', data_date: '', confidence: '', note: '' };
       weightInputs.value[cfg.indicator] = cfg.weight || 0;
       vetoInputs.value[cfg.indicator] = { grade: '', note: '' };
-    }
+    });
+    configs.value = configured;
   } catch (e) {
+    if (sequence !== loadSequence) return;
+    holdingsPhase.value = 'unavailable';
     error.value = e.message || String(e);
   } finally {
-    loading.value = false;
+    if (sequence === loadSequence) loading.value = false;
   }
 }
 
@@ -169,7 +195,8 @@ onMounted(loadEtfs);
       </div>
     </div>
 
-    <div v-if="holdings.length" class="card">
+    <p v-if="selectedCode && holdingsPhase === 'error'" class="warning-bar" role="status">前十大重仓读取失败。</p>
+    <div v-if="holdingsPhase === 'ready' && holdings.length" class="card">
       <div class="card-title">前十大重仓 <span class="sub">{{ holdingsDate || '待抓取' }} · AI 按持股公告/快讯判定</span></div>
       <table class="table">
         <thead><tr><th>#</th><th>代码</th><th>名称</th><th>占净值</th><th>市场</th></tr></thead>
@@ -183,7 +210,11 @@ onMounted(loadEtfs);
     </div>
 
     <div class="card">
-      <div class="card-title">雷达模板指标 <span class="sub">硬数据自动；定性周评，可人工否决</span></div>
+      <div class="card-title flex-between">
+        雷达模板指标
+        <button class="btn" :disabled="loading" @click="selectedCode ? loadConfigs() : loadEtfs()">刷新</button>
+      </div>
+      <p v-if="seriesFailures.size && !loading" class="text-small text-2" role="status">部分指标最近值读取失败，请刷新重试。</p>
       <div v-if="loading" class="empty">加载中…</div>
       <table v-else-if="configs.length" class="table">
         <thead>
@@ -246,7 +277,7 @@ onMounted(loadEtfs);
                 </div>
                 <div class="text-small text-2">{{ cfg.indicator }} · {{ cfg.freq }} · {{ cfg.unit }}</div>
               </td>
-              <td>{{ seriesMap[cfg.indicator] ? seriesMap[cfg.indicator].value : '—' }}</td>
+              <td>{{ seriesFailures.has(cfg.indicator) ? '读取失败' : (seriesMap[cfg.indicator]?.value ?? '暂无记录') }}</td>
               <td>{{ seriesMap[cfg.indicator] ? formatDirection(seriesMap[cfg.indicator].direction) : '—' }}</td>
               <td><input v-model="inputs[cfg.indicator].value" type="number" step="any" class="input" style="width:100px" placeholder="数值" /></td>
               <td>
@@ -267,7 +298,7 @@ onMounted(loadEtfs);
           </template>
         </tbody>
       </table>
-      <div v-else class="empty">该 ETF 暂无雷达模板</div>
+      <div v-else class="empty">{{ error ? '暂无法确认雷达模板。' : selectedCode ? '该 ETF 暂无雷达模板。' : '暂无可选标的。' }}</div>
     </div>
   </div>
 </template>

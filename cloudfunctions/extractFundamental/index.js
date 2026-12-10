@@ -6,6 +6,7 @@
 
 'use strict';
 
+const { createHash } = require('node:crypto');
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
 const datasource = require('./common/utils/datasource');
@@ -25,6 +26,7 @@ function beijingDateStr(d = new Date()) {
 
 const INDICATOR_KEYS = fund.INDICATOR_KEYS;
 const QUALITATIVE_KEYS = fund.QUALITATIVE_KEYS;
+const DEEPSEEK_MODEL = 'deepseek-chat';
 
 const FINANCIAL_SYSTEM_PROMPT = `你是 A 股 ETF 基本面传导分析助手。给定一家美国上市公司的财报核心数据，判断其对相关 A 股 ETF 基本面指标的传导信号。
 
@@ -66,11 +68,12 @@ const SYSTEM_PROMPT = `你是 A 股 ETF 基本面分析助手。根据重仓股�
 {"results":[{"index":0,"indicator":"hbm_demand","grade":5,"confidence":0.8,"reason":"新易盛中标/指引上修"}, ...]}`;
 
 /** 记录日志（失败不阻断） */
-async function logFetch(source, status, itemCount, error, taskName, durationMs) {
+async function logFetch(source, status, itemCount, error, taskName, durationMs, usage) {
   try {
     await db.getCollection(COLLECTIONS.FETCH_LOG).add({
       source, fetch_time: new Date(), status, item_count: itemCount || 0,
-      error: error || '', task_name: taskName || 'extractFundamental', duration_ms: durationMs || 0
+      error: error || '', task_name: taskName || 'extractFundamental', duration_ms: durationMs || 0,
+      ...(usage ? { llm_usage: usage } : {})
     });
   } catch (e) { /* ignore */ }
 }
@@ -154,11 +157,10 @@ async function rollupWeek(code, indicator, week) {
   return true;
 }
 
-async function writeQualitativeEvidence(payload) {
+async function writeQualitativeEvidence(payload, week = fund.weekDataDate()) {
   if (payload.code === '159570' && payload.indicator === 'core_sales' && !biotech.isCoreSalesAllowed(payload)) {
     return;
   }
-  const week = fund.weekDataDate();
   await db.upsert(COLLECTIONS.FUNDAMENTAL_EVIDENCE, {
     code: payload.code,
     indicator: payload.indicator,
@@ -262,9 +264,10 @@ async function materializeHkLeadingRevenue(bySymbol) {
 }
 
 /** 调用 DeepSeek，返回解析后的 JSON */
-async function callDeepseek(messages, apiKey) {
+async function callDeepseek(messages, apiKey, stats) {
+  stats.attempts += 1;
   const res = await datasource.http.post('https://api.deepseek.com/chat/completions', {
-    model: 'deepseek-chat',
+    model: DEEPSEEK_MODEL,
     messages,
     response_format: { type: 'json_object' },
     temperature: 0.1,
@@ -273,10 +276,26 @@ async function callDeepseek(messages, apiKey) {
     headers: { 'Authorization': `Bearer ${apiKey}` },
     timeout: 60000
   });
-  const content = res.data && res.data.choices && res.data.choices[0]
-    && res.data.choices[0].message && res.data.choices[0].message.content;
+  const model = typeof res.data?.model === 'string' ? res.data.model : null;
+  let totals = stats.models.find((item) => item.model === model);
+  if (!totals) {
+    totals = { model, responses: 0, metered_responses: 0, prompt_tokens: 0,
+      prompt_cache_hit_tokens: 0, prompt_cache_miss_tokens: 0, completion_tokens: 0 };
+    stats.models.push(totals);
+  }
+  totals.responses += 1;
+  const fields = ['prompt_tokens', 'prompt_cache_hit_tokens', 'prompt_cache_miss_tokens', 'completion_tokens'];
+  if (fields.every((field) => Number.isSafeInteger(res.data?.usage?.[field]) && res.data.usage[field] >= 0)) {
+    totals.metered_responses += 1;
+    for (const field of fields) totals[field] += res.data.usage[field];
+  }
+  const choice = res.data?.choices?.[0];
+  if (choice?.finish_reason && choice.finish_reason !== 'stop') throw new Error('DeepSeek 提取未完成');
+  const content = choice?.message?.content;
   if (!content) throw new Error('DeepSeek 返回为空');
-  return JSON.parse(content);
+  const result = JSON.parse(content);
+  if (!Array.isArray(result?.results)) throw new Error('DeepSeek 结果缺少 results 数组');
+  return result.results;
 }
 
 /** 读 global_quote 汇总海外标的走势摘要（trend_20d / momentum_5d） */
@@ -350,13 +369,11 @@ function buildFinancialLine(s) {
 }
 
 /** SEC 财报传导信号提取（独立可选步骤）：逐家公司读财报 → LLM 判断传导 → 写 fundamental_series（earnings 层） */
-async function extractFinancialSignals(apiKey) {
-  const hard = await materializeSecHardData();
+async function extractFinancialSignals(apiKey, stats) {
   const summary = await getFinancialSummary();
-  if (summary.length === 0) return { ok: true, extracted: 0, hard, message: '无财报数据' };
-
   let extracted = 0;
   const errors = [];
+  const week = fund.weekDataDate();
   for (const s of summary) {
     const map = FINANCIAL_CONDUCTION_MAP[s.symbol]
       || (String(s.symbol).startsWith('hk') ? { '159570': ['core_sales', 'bd_licensing', 'approval_export'] } : null)
@@ -370,45 +387,73 @@ async function extractFinancialSignals(apiKey) {
         }).join('、');
       const userPrompt = `公司财报：${buildFinancialLine(s)}（关联因子：${s.factor}）\n\n关联 ETF 及合法传导指标清单（已标注指标类型）：${indicatorListText}\n\n请判断该公司财报对相关 ETF 的传导信号。`;
 
-      const result = await callDeepseek([
+      const messages = [
         { role: 'system', content: FINANCIAL_SYSTEM_PROMPT },
         { role: 'user', content: userPrompt }
-      ], apiKey);
+      ];
+      const key = createHash('sha256').update(JSON.stringify({
+        model: DEEPSEEK_MODEL, symbol: s.symbol, period: s.latest.period_end, filed: s.latest.filed ?? null, messages
+      })).digest('hex');
+      let receipt = s.latest.llm_financial;
+      if (receipt?.input_sha256 === key && Array.isArray(receipt.results)) {
+        stats.reused += 1;
+      } else {
+        const results = await callDeepseek(messages, apiKey, stats);
+        receipt = { input_sha256: key, results: [], applied_week: null };
+        for (const item of results) {
+          if (!item || !Array.isArray(map[item.related]) || !map[item.related].includes(item.indicator)) continue;
+          if (fund.isHardData(item.related, item.indicator) || !fund.isQualitative(item.related, item.indicator)) continue;
+          const grade = Math.round(Number(item.grade));
+          if (!Number.isFinite(grade) || grade < 1 || grade > 5) continue;
+          const confidence = Number(item.confidence);
+          receipt.results.push({
+            related: item.related, indicator: item.indicator, grade,
+            confidence: confidence >= 0.6 && confidence <= 0.85 ? confidence : 0.7,
+            reason: String(item.reason ?? '').slice(0, 60)
+          });
+        }
+        // Store the classification before applying evidence so writes can be retried without another request.
+        if (await db.updateById(COLLECTIONS.GLOBAL_FINANCIAL, s.latest._id, { llm_financial: receipt }) !== 1) {
+          throw new Error('财报抽取回执未保存');
+        }
+        await datasource.sleep(200);
+      }
+      if (receipt.applied_week === week) continue;
 
-      const results = (result && result.results) || [];
-      for (const item of results) {
-        if (!item || !item.related || !item.indicator) continue;
-        const validKeys = map[item.related] || [];
-        if (!validKeys.includes(item.indicator)) continue;
-        // 硬数据指标保护：dram_price/nand_price 等有真实价格的指标，禁止 LLM 传导写入
-        if (fund.isHardData(item.related, item.indicator)) continue;
-        if (!fund.isQualitative(item.related, item.indicator)) continue;
+      // A new week reuses the classification and keeps the existing weekly rollup.
+      for (const item of receipt.results) {
         if (item.related === '159570' && item.indicator === 'core_sales' && !biotech.isCoreSalesAllowed({
           title: `${s.name} ${s.code}`, stock_name: s.name, stock_code: s.code, reason: item.reason
         })) continue;
-        const grade = Math.round(Number(item.grade));
-        if (grade < 1 || grade > 5) continue;
-        const conf = Number(item.confidence);
-        const confidence = (conf >= 0.6 && conf <= 0.85) ? conf : 0.7;
         await writeQualitativeEvidence({
           code: item.related,
           indicator: item.indicator,
           title: `${s.code} ${s.latest && s.latest.period_end ? s.latest.period_end : ''}`.trim(),
-          grade,
-          confidence,
+          grade: item.grade,
+          confidence: item.confidence,
           source: 'sec',
           reason: `${s.code}:${(item.reason || '').slice(0, 60)}`,
           stock_name: s.name,
           stock_code: s.code
-        });
+        }, week);
         extracted += 1;
       }
-      await datasource.sleep(200); // LLM 限流保护
+      if (await db.updateById(COLLECTIONS.GLOBAL_FINANCIAL, s.latest._id, { llm_financial: { ...receipt, applied_week: week } }) !== 1) {
+        throw new Error('财报周评回执未保存');
+      }
     } catch (e) {
       errors.push(`${s.code}: ${String(e.message || e).slice(0, 60)}`);
     }
   }
-  return { ok: true, extracted, hard, errors };
+  return { extracted, errors };
+}
+
+function markNews(row, status) {
+  // The collector can queue a newer revision while a request is in flight.
+  return db.getCollection(COLLECTIONS.NEWS_FEED).where({
+    _id: row._id, status: 'new',
+    news_revision: row.news_revision === undefined ? db.getCommand().exists(false) : row.news_revision
+  }).update({ status });
 }
 
 exports.main = async (event = {}, context = {}) => {
@@ -416,6 +461,8 @@ exports.main = async (event = {}, context = {}) => {
   const startedAt = Date.now();
   const batchSize = (event && event.batchSize) || 20;
   const apiKey = process.env.DEEPSEEK_API_KEY || '';
+  const usage = { requested_model: DEEPSEEK_MODEL, financial: { attempts: 0, models: [], reused: 0 },
+    news: { attempts: 0, models: [] } };
 
   if (event && event.materialize_only) {
     try { await fund.syncFundamentalConfigs(db, COLLECTIONS.FUNDAMENTAL_CONFIG); } catch (e) { /* ignore */ }
@@ -440,12 +487,21 @@ exports.main = async (event = {}, context = {}) => {
     }
   }
 
-  if (!apiKey) {
-    await logFetch('llm_extract', 'fail', 0, '缺少 DEEPSEEK_API_KEY', taskName, Date.now() - startedAt);
-    return { ok: false, error: '缺少 DEEPSEEK_API_KEY' };
-  }
-
   try {
+    const errors = [];
+    try { await fund.syncFundamentalConfigs(db, COLLECTIONS.FUNDAMENTAL_CONFIG); } catch (e) { /* ignore */ }
+    let financialExtracted = 0;
+    try {
+      financialExtracted = await materializeSecHardData();
+    } catch (e) {
+      errors.push(`硬数据: ${String(e.message || e).slice(0, 80)}`);
+    }
+    if (!apiKey) {
+      const error = '缺少 DEEPSEEK_API_KEY';
+      await logFetch('llm_extract', 'fail', 0, [error, ...errors].join('; '), taskName, Date.now() - startedAt, usage);
+      return { ok: false, error, financial_extracted: financialExtracted };
+    }
+
     // 海外传导信号提取（可选步骤，失败不阻断主流程）
     let globalExtracted = 0;
     try {
@@ -456,12 +512,10 @@ exports.main = async (event = {}, context = {}) => {
     }
 
     // SEC 财报传导信号提取（可选步骤，失败不阻断主流程）
-    let financialExtracted = 0;
-    try { await fund.syncFundamentalConfigs(db, COLLECTIONS.FUNDAMENTAL_CONFIG); } catch (e) { /* ignore */ }
-
     try {
-      const fr = await extractFinancialSignals(apiKey);
-      financialExtracted = (fr.extracted || 0) + (fr.hard || 0);
+      const fr = await extractFinancialSignals(apiKey, usage.financial);
+      financialExtracted += fr.extracted;
+      errors.push(...fr.errors);
     } catch (e) {
       await logFetch('llm_financial', 'fail', 0, String(e.message || e).slice(0, 80), taskName, Date.now() - startedAt);
     }
@@ -471,13 +525,14 @@ exports.main = async (event = {}, context = {}) => {
       orderBy: [{ field: 'publish_time', direction: 'desc' }], limit: batchSize
     });
     if (rows.length === 0) {
-      return { ok: true, processed: 0, global_extracted: globalExtracted, financial_extracted: financialExtracted, message: '无待处理新闻' };
+      await logFetch('llm_extract', errors.length ? 'partial' : 'success', 0, errors.slice(0, 3).join('; '), taskName, Date.now() - startedAt, usage);
+      return { ok: true, processed: 0, global_extracted: globalExtracted, financial_extracted: financialExtracted, message: '无待处理新闻', errors };
     }
 
     // 按 code 分组，每组一次 LLM 调用（减少调用次数）
     for (const r of rows) {
       if (r.code === 'ALL') {
-        try { await db.updateById(COLLECTIONS.NEWS_FEED, r._id, { status: 'processed' }); } catch (e) { /* ignore */ }
+        try { await markNews(r, 'processed'); } catch (e) { /* ignore */ }
       }
     }
 
@@ -488,13 +543,13 @@ exports.main = async (event = {}, context = {}) => {
       if (!byCode[c]) byCode[c] = [];
       byCode[c].push({
         index: i, title: r.title, _id: r._id, code: c,
+        news_revision: r.news_revision,
         stock_code: r.stock_code || '', stock_name: r.stock_name || '',
         holding_weight: r.holding_weight, summary: r.summary || ''
       });
     });
 
     let extracted = 0;
-    const errors = [];
 
     for (const code of Object.keys(byCode)) {
       const group = byCode[code];
@@ -512,15 +567,19 @@ exports.main = async (event = {}, context = {}) => {
               : '[赛道]';
             return `${g.index}. ${tag} ${g.title}${g.summary ? '｜' + String(g.summary).slice(0, 80) : ''}`;
           }).join('\n');
-        const result = await callDeepseek([
+        const results = await callDeepseek([
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: userPrompt }
-        ], apiKey);
+        ], apiKey, usage.news);
 
-        const results = (result && result.results) || [];
+        const pending = await db.query(COLLECTIONS.NEWS_FEED, {
+          status: 'new', _id: db.getCommand().in(group.map((row) => row._id))
+        }, { limit: group.length });
+        const versions = new Map(pending.map((row) => [row._id, row.news_revision]));
+        const currentGroup = group.filter((row) => versions.has(row._id) && versions.get(row._id) === row.news_revision);
         const extractedBefore = extracted;
         for (const item of results) {
-          const g = group.find((x) => x.index === item.index);
+          const g = currentGroup.find((x) => x.index === item?.index);
           if (!g || !item.indicator) continue;
           const validKeys = INDICATOR_KEYS[g.code] || [];
           if (!validKeys.includes(item.indicator)) continue;
@@ -530,7 +589,7 @@ exports.main = async (event = {}, context = {}) => {
             title: g.title, stock_name: g.stock_name, stock_code: g.stock_code, reason: item.reason
           })) continue;
           const grade = Math.round(Number(item.grade));
-          if (grade < 1 || grade > 5) continue;
+          if (!Number.isFinite(grade) || grade < 1 || grade > 5) continue;
           // P3.9：cross-contamination 验证——防止科技公司 evidence 污染黄金/创新药等跨赛道指标
           if (!isStockValidForEtf(g.stock_name, g.stock_code, g.code, holdingNames, holdingCodes)) continue;
 
@@ -550,21 +609,21 @@ exports.main = async (event = {}, context = {}) => {
           extracted += 1;
         }
 
-        // V3.1 A7：本组没有任何有效 indicator 时标 extract_empty，允许重试；勿标 processed
+        // A successful empty classification is resolved until the story changes.
         const groupExtracted = extracted - extractedBefore;
         const newsStatus = groupExtracted > 0 ? 'processed' : 'extract_empty';
-        for (const g of group) {
-          await db.updateById(COLLECTIONS.NEWS_FEED, g._id, { status: newsStatus });
+        for (const g of currentGroup) {
+          await markNews(g, newsStatus);
         }
       } catch (e) {
         errors.push(`${code}: ${String(e.message || e).slice(0, 80)}`);
       }
     }
 
-    await logFetch('llm_extract', errors.length === 0 ? 'success' : 'partial', extracted, errors.slice(0, 3).join('; '), taskName, Date.now() - startedAt);
+    await logFetch('llm_extract', errors.length === 0 ? 'success' : 'partial', extracted, errors.slice(0, 3).join('; '), taskName, Date.now() - startedAt, usage);
     return { ok: true, processed: extracted, global_extracted: globalExtracted, financial_extracted: financialExtracted, news_total: rows.length, errors };
   } catch (e) {
-    await logFetch('llm_extract', 'fail', 0, String(e.message || e), taskName, Date.now() - startedAt);
+    await logFetch('llm_extract', 'fail', 0, String(e.message || e), taskName, Date.now() - startedAt, usage);
     return { ok: false, error: String(e.message || e) };
   }
 };

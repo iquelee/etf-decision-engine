@@ -1,0 +1,23 @@
+{
+  "status": "STOPPED_AFTER_PARENT_CREATE_RESPONSE_SCHEMA_MISMATCH",
+  "application_sha256": "752ec53ba34c5f3ae1bb5befd1c92d3e4d578d964f5da5882cf2896ad99d4057",
+  "controller_source": "15078b05bb2a0daba536807020b02e47c995949e",
+  "at": "2026-11-21T12:38:26.291Z",
+  "cos_put_submissions": 1,
+  "cos_put_successes": 1,
+  "functions_created": 1,
+  "parent_function_id": "lam-jd0r2nc1",
+  "parent_code_sha256": "6ae6099096a6d35760b31a88c6044dbf8d0a820a45200340f79dde4bbc43f5cb",
+  "timers_created": 0,
+  "cloud_mutations_submitted": 2,
+  "cloud_function_invocations_submitted": 0,
+  "old_state_resumable": false,
+  "remaining_steps_submitted": false,
+  "old31_metadata_unchanged": true,
+  "create_response": {
+    "RequestId": "7776ebb4-8cb9-4b08-9e7d-5b01eb0360eb",
+    "SCFErrorCode": "",
+    "SCFErrorMsg": ""
+  },
+  "explanation": "Native CreateFunction returned a bare successful RequestId. Host verifier expected a wrapper; old ledger remains FAILED_OR_UNKNOWN and STOPPED. Independent readback confirms one Active parent and exact CodeSha256. No subsequent mutations."
+}

@@ -54,7 +54,7 @@ function isActive(path) {
         </nav>
 
         <div class="right">
-          <RouterLink to="/admin/data" class="admin-link">后台</RouterLink>
+          <RouterLink to="/admin" class="admin-link">后台</RouterLink>
         </div>
       </div>
     </header>

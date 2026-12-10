@@ -1,50 +1,54 @@
 <script setup>
-/**
- * 情报 —— 前台路由目标视图
- *
- * SPEC          §4.1 前台 C · §4.2 · §8
- * 里程碑        M6（本文件为 M1 建立的**可达骨架**；业务内容在 M6 实现）
- * 业务职责      当前结论 / 硬数据 / 景气财报 / 事件 / AI 研究证据 / 来源与时间 / 数据完整性
- * 数据来源      /api/fundamentals · /api/intel?limit=
- *
- * ⛔ 实现约束（SPEC §2.2）：
- *    本文件 ⛔ 不得 import api/ 或 adapters/；数据经 compose/ 注入；
- *    ⛔ 不得在模板里解释后端原始字段；⛔ 不得自行实现 action/risk/regime 文案或数字格式化。
- * ⛔ 样式禁止：linear-gradient / backdrop-filter（SPEC §12.3）。
- *    共用样式走全局原子类（styles/utilities.css），⛔ 不在此重复声明。
- */
+import { useCoreIntel } from '../../compose/corePages.js';
+import SectionHeader from '../../components/SectionHeader.vue';
+import PageStateBlock from '../../components/common/PageStateBlock.vue';
+
+const { data, phase, error, refresh } = useCoreIntel();
 </script>
 
 <template>
-  <section class="page">
+  <div class="page">
+    <section class="section">
+      <SectionHeader title="情报">
+        <template #actions>
+          <button type="button" class="badge outline touch" :disabled="phase === 'loading'" @click="refresh">刷新</button>
+        </template>
+      </SectionHeader>
 
-    <header class="page-head">
-      <h2>情报</h2>
-      <p class="page-sub">当前结论 / 硬数据 / 景气财报 / 事件 / AI 研究证据 / 来源与时间 / 数据完整性</p>
-    </header>
-
-    <div class="pending">
-      <div class="pending-title">待实现（M6）</div>
-      <div class="pending-sub">数据来源：/api/fundamentals · /api/intel?limit=</div>
-    </div>
-
-    <div class="section">
-      <div class="section-head">
-        <div>
-          <div class="section-title">约定区块</div>
-          <div class="section-sub">以下区块按 SPEC §4.1 前台 C · §4.2 · §8 落实，实现后删除本占位块</div>
+      <PageStateBlock v-if="phase !== 'ready'" :phase="phase" :error="error" loading-text="正在读取基本面与情报" @retry="refresh" />
+      <template v-else>
+        <p v-if="data.fundamentalsPhase === 'error'" class="state-sub" role="status">基本面读取失败，请刷新重试。</p>
+        <p v-else-if="data.fundamentalsPhase === 'unavailable'" class="state-sub" role="status">暂无法确认基本面记录。</p>
+        <p v-else-if="data.cards.length === 0" class="state-sub">暂无基本面记录。</p>
+        <div v-else class="kv-grid">
+          <details v-for="card in data.cards" :key="card.code" class="fold">
+            <summary>{{ card.name }} · {{ card.code }}</summary>
+            <p>状态 {{ card.state }} · 评分 {{ card.score }}</p>
+            <p v-if="card.updated" class="state-sub">更新时间 {{ card.updated }}</p>
+            <ul v-if="card.indicators.length">
+              <li v-for="(row, index) in card.indicators" :key="index">
+                {{ row.name }} {{ row.value }} {{ row.unit }}<template v-if="row.date"> · {{ row.date }}</template><template v-if="row.source"> · {{ row.source }}</template>
+              </li>
+            </ul>
+          </details>
         </div>
-      </div>
-      <ul class="block-list">
-        <li>当前结论</li>
-        <li>硬数据</li>
-        <li>景气 / 财报</li>
-        <li>事件</li>
-        <li>AI 研究证据</li>
-        <li>来源和时间</li>
-        <li>数据完整性</li>
-        <li>5 分钟轮询 + 可见性暂停（手动刷新在后台，SPEC §8.2）</li>
+      </template>
+    </section>
+
+    <section v-if="phase === 'ready'" class="section">
+      <SectionHeader title="最新事件与研究证据" />
+      <p v-if="data.intelPhase === 'error'" class="state-sub" role="status">事件与研究记录读取失败，请刷新重试。</p>
+      <p v-else-if="data.intelPhase === 'unavailable'" class="state-sub" role="status">暂无法确认事件与研究记录。</p>
+      <p v-else-if="data.items.length === 0" class="state-sub">暂无事件与研究记录。</p>
+      <ul v-else class="block-list">
+        <li v-for="(item, index) in data.items" :key="index">
+          <details class="fold">
+            <summary>{{ item.title }}</summary>
+            <p v-if="item.type || item.time" class="state-sub">{{ [item.type, item.time].filter(Boolean).join(' · ') }}</p>
+            <p v-if="item.detail">{{ item.detail }}</p>
+          </details>
+        </li>
       </ul>
-    </div>
-  </section>
+    </section>
+  </div>
 </template>

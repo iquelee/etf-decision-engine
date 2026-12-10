@@ -1,46 +1,70 @@
 <script setup>
-/**
- * 数据源与抓取 —— 后台路由目标视图
- *
- * SPEC          §5 数据管理
- * 里程碑        M8（本文件为 M1 建立的**可达骨架**；业务内容在 M8 实现）
- * 业务职责      数据源状态 + 抓取任务（手动触发） + 抓取日志 + 情报刷新（迁移自旧前台）
- * 数据来源      GET /api/admin/fetchlog · POST /api/admin/fetch · POST /api/admin/intel/refresh
- *
- * ⛔ 实现约束（SPEC §2.2）：
- *    本文件 ⛔ 不得 import api/ 或 adapters/；数据经 compose/ 注入；
- *    ⛔ 不得在模板里解释后端原始字段；⛔ 不得自行实现 action/risk/regime 文案或数字格式化。
- * ⛔ 样式禁止：linear-gradient / backdrop-filter（SPEC §12.3）。
- *    共用样式走全局原子类（styles/utilities.css），⛔ 不在此重复声明。
- */
+import { useCoreFetchLog } from '../../compose/corePages.js';
+import PageStateBlock from '../../components/common/PageStateBlock.vue';
+import SectionHeader from '../../components/SectionHeader.vue';
+import ToneBadge from '../../components/domain/ToneBadge.vue';
+
+const { data, phase, error, refresh } = useCoreFetchLog();
 </script>
 
 <template>
-  <section class="page">
-
-    <header class="page-head">
-      <h2>数据源与抓取</h2>
-      <p class="page-sub">数据源状态 + 抓取任务（手动触发） + 抓取日志 + 情报刷新（迁移自旧前台）</p>
-    </header>
-
-    <div class="pending">
-      <div class="pending-title">待实现（M8）</div>
-      <div class="pending-sub">数据来源：GET /api/admin/fetchlog · POST /api/admin/fetch · POST /api/admin/intel/refresh</div>
-    </div>
-
-    <div class="section">
-      <div class="section-head">
-        <div>
-          <div class="section-title">约定区块</div>
-          <div class="section-sub">以下区块按 SPEC §5 数据管理 落实，实现后删除本占位块</div>
-        </div>
+  <section class="section">
+    <SectionHeader title="数据源与抓取">
+      <template #actions>
+        <a href="./legacy.html#/admin/data" class="badge outline touch">抓取操作</a>
+        <button type="button" class="badge outline touch" :disabled="phase === 'loading'" @click="refresh">刷新</button>
+      </template>
+    </SectionHeader>
+    <PageStateBlock v-if="phase !== 'ready'" :phase="phase" :error="error" loading-text="正在读取抓取日志" @retry="refresh" />
+    <template v-else>
+      <div class="mb-4">
+        <h3>日线定稿与正式发布</h3>
+        <dl class="kv-grid daily-summary">
+          <div class="kv"><dt class="kv-k">当前正式批次</dt><dd class="kv-v">{{ data.daily.publication }}</dd></div>
+          <template v-if="data.daily.latest">
+            <div class="kv"><dt class="kv-k">最近一轮 · {{ data.daily.latest.task }}</dt><dd class="kv-v">
+              {{ data.daily.latest.date }} <ToneBadge :text="data.daily.latest.status" :tone="data.daily.latest.tone" small />
+            </dd></div>
+            <div class="kv"><dt class="kv-k">已定稿</dt><dd class="kv-v">{{ data.daily.latest.count }}</dd></div>
+            <div class="kv"><dt class="kv-k">缺失标的</dt><dd class="kv-v">{{ data.daily.latest.missingCodes }}</dd></div>
+            <div class="kv"><dt class="kv-k">采集结果记录时间（北京时间）</dt><dd class="kv-v">{{ data.daily.latest.time }}</dd></div>
+          </template>
+        </dl>
+        <p v-if="!data.daily.latest" class="state-sub">{{ data.daily.absentText }}</p>
+        <ul v-else-if="data.daily.latest.failures.length">
+          <li v-for="failure in data.daily.latest.failures" :key="failure">{{ failure }}</li>
+        </ul>
       </div>
-      <ul class="block-list">
-        <li>数据源状态</li>
-        <li>抓取任务（手动触发）</li>
-        <li>抓取日志</li>
-        <li>情报刷新</li>
-      </ul>
-    </div>
+      <div v-if="data.providers.length || data.controls.length" class="mb-4">
+        <h3>情报采集与抽取</h3>
+        <ul>
+          <li v-for="task in data.controls" :key="task.title">{{ task.title }} · {{ task.status }}</li>
+          <li v-for="source in data.providers" :key="source.title">
+            {{ source.title }} <ToneBadge :text="source.status" :tone="source.tone" small />
+            <span v-if="source.lastComplete"> · 最近完整成功（北京时间） {{ source.lastComplete }}</span>
+            <span v-if="source.lastPartial"> · 最近部分成功（北京时间） {{ source.lastPartial }}</span>
+            <span v-if="source.affectedCodes"> · 本轮受影响标的 {{ source.affectedCodes }}</span>
+            <span v-if="source.issue"> · {{ source.issue }}</span>
+          </li>
+        </ul>
+      </div>
+      <p v-if="!data.rows.length" class="state-sub">暂无抓取日志。</p>
+      <div v-else class="core-table">
+        <table class="tbl">
+        <thead><tr><th>时间</th><th>来源</th><th>任务</th><th>状态</th><th>条数</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr v-for="(row, index) in data.rows" :key="index">
+            <td>{{ row.time }}</td><td>{{ row.source }}</td><td>{{ row.task }}</td>
+            <td><ToneBadge :text="row.status" :tone="row.tone" small /></td>
+            <td>{{ row.count }}</td><td class="core-wrap">{{ row.error || '—' }}</td>
+          </tr>
+        </tbody>
+        </table>
+      </div>
+    </template>
   </section>
 </template>
+
+<style scoped>
+.daily-summary dd { margin: 0; }
+</style>

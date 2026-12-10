@@ -1,0 +1,96 @@
+{
+  "status": "PASS_OFFLINE_NATURAL_ROOT_MAINTENANCE_CANDIDATE",
+  "scope": "V3_CORE_ONLY",
+  "source_base_commit": "e3627a56a150e9d845b50835d33283295a86b4f4",
+  "source_files_sha256": {
+    "probes\\v3-core-recovery\\natural-root-disposition.js": "aed5475c5798699bd41f40970777ed35b953f3747bbd47714e6809ff7c573c9d",
+    "tests\\core-natural-root-disposition.test.js": "294bb41179e673f17e1e6d73c69798cf7f5ba345908565dab7cff1dc74d83943"
+  },
+  "production_payload_source_unchanged": "01649a6e1f5fb1c86ccb819e69529e31ca3fc855",
+  "prior_budget_candidate_receipt": {
+    "path": "release\\v3-core-child-budget-candidates-20261121.json",
+    "sha256": "30091d7ec6d0edb46fb203b0da502fa667025990f73689aa6841976a3c6e39bf"
+  },
+  "root_scope": "production/fetchDailyData",
+  "trigger_name": "dailyFetch-2200",
+  "scheduled_identity_algorithm": "existing writer-entry.scheduledRequest",
+  "model_and_wire_cases": 49,
+  "atomic_documents": 4,
+  "write_effect_if_separately_authorized": [
+    "create immutable root-disposition audit with all original UNKNOWN snapshots",
+    "sealed finish for exact daily root identity; control remains HOLD",
+    "make the exact request and token receipts terminal for deduplication"
+  ],
+  "activation": false,
+  "business_replay": false,
+  "business_status": "NOT_ASSERTED",
+  "production_entry_wiring": "ABSENT",
+  "test_reports": [
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\natural-root-sdk-20261121.json",
+      "sha256": "c836d46f0945cee9f0766e93dbb407be9037c3f89c938ebaea10e5fd14e04e9f",
+      "result": {
+        "status": "PASS_OFFLINE_NATURAL_ROOT_DISPOSITION",
+        "cases": 49,
+        "atomic_documents": 4,
+        "old_unknown_snapshots_retained": true,
+        "closes_without_activation_or_business_replay": true,
+        "commit_ambiguity_stops_without_readback": true,
+        "inspection_always_requires_reconciliation": true,
+        "production_package_wiring": "ABSENT",
+        "platform_quiescence": "OPERATOR_EVIDENCE_REQUIRED_NOT_PROVEN",
+        "cloud_calls": 0,
+        "transport": "REAL_DATABASE_1_4_1_EJSON_MEMORY_WIRE",
+        "runtime": "v24.20.0",
+        "network_attempts": 0
+      }
+    },
+    {
+      "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\natural-root-node22-20261121.json",
+      "sha256": "58d4647470c251c497804f170bddf3edf5ce0e0239597eea165877f272f4d875",
+      "result": {
+        "status": "PASS_OFFLINE_NATURAL_ROOT_DISPOSITION",
+        "cases": 49,
+        "atomic_documents": 4,
+        "old_unknown_snapshots_retained": true,
+        "closes_without_activation_or_business_replay": true,
+        "commit_ambiguity_stops_without_readback": true,
+        "inspection_always_requires_reconciliation": true,
+        "production_package_wiring": "ABSENT",
+        "platform_quiescence": "OPERATOR_EVIDENCE_REQUIRED_NOT_PROVEN",
+        "cloud_calls": 0,
+        "transport": "MODEL_ONLY"
+      }
+    }
+  ],
+  "full_stage_a": {
+    "passed": 135,
+    "total": 135,
+    "path": "D:\\AI-Projects\\Codex\\etf-decision-engine\\_v3-core-review-20261027\\natural-root-stage-a-20261121.log",
+    "sha256": "00a5e7a9d5148d9e5094c43bdcb1ec31e5a7e1118041772355ad85429a1d42e2",
+    "final_target_rechecked": true
+  },
+  "stage_e": "PASS",
+  "immutable_locks": "23/23",
+  "gen1_feature_pipeline_locks": "11/11",
+  "protected_paths_diff": "EMPTY",
+  "commit_ambiguity": "STOP_NO_READBACK_NO_ROLLBACK_NO_RESUBMISSION",
+  "approval_status": "NOT_REQUESTED_NOT_GRANTED_FOR_PRODUCTION_USE",
+  "cloud_mutations": 0,
+  "manual_invocations": 0,
+  "production_restored": false,
+  "remaining_gates": [
+    "Isolated wall-clock long child-call/platform deadline qualification",
+    "Fresh production journal/business/log census with independently verified quiescence",
+    "A bounded maintenance executor binding the exact approved source, package and identity/evidence hashes",
+    "Separate exact deployment and recovery approval",
+    "Downstream-first recovery and fresh natural/admin acceptance"
+  ],
+  "limitations": [
+    "No server-side snapshot-isolation qualification in this run",
+    "Evidence/application digests bind an operator act but do not verify external evidence contents or approval",
+    "Quiescence flags are operator preconditions, not platform proof",
+    "No production credentials or database client constructed",
+    "Raw COMPLETE after manual closure is permanent identity closure, not verified business completion"
+  ]
+}

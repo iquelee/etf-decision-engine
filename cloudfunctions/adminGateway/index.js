@@ -9,23 +9,53 @@
 const crypto = require('crypto');
 const cloudbase = require('@cloudbase/node-sdk');
 const db = require('./common/utils/db');
-const { COLLECTIONS, RISK_EVENT_TYPES, FROZEN_PARAM_KEYS, pickTradeUpdate } = require('./common/constants');
+const { COLLECTIONS, DEFAULT_PARAMS, RISK_EVENT_TYPES, FROZEN_PARAM_KEYS, pickTradeUpdate } = require('./common/constants');
 const fund = require('./common/utils/fundamental');
 const { validateDoc } = require('./common/schema');
-const { replayAverageCost, unrealizedPnl } = require('./common/utils/pnl');
+const { liveTotalAsset, positionPct } = require('./common/utils/live-asset');
 const {
-  cashDeltaFromTrade, snapshotHoldingsMv, resolveCashYuan,
-  holdingsMarketValue, liveTotalAsset, positionPct, roundMoney, bookFromPositions
-} = require('./common/utils/live-asset');
-const { hashPassword, verifyPassword } = require('./common/utils/admin-auth');
+  readAccountSnapshots, readAccountLedger, accountCheckpoint, checkpointCash, valueAccountHoldings
+} = require('./common/utils/portfolio-account');
+const {
+  SYSTEM_SPLIT, confirmedCoreRatio, replayAccountSplits, projectAccountPositionSplit, bookFromRegisteredPositions
+} = require('./common/account-position');
+const { hashPassword, verifyPassword, getAdminToken, verifyAdminToken } = require('./common/utils/admin-auth');
 const { requestId, safeErrorResponse } = require('./common/utils/gateway-errors');
 const { triggerIntelRefresh } = require('./common/utils/intel-refresh');
+// V3.6.5 Reader Migration：后台侧的 CLASS A（run-bound）读取也统一走 Authoritative Read Resolver
+const publishStore = require('./common/utils/v365-publish-store');
+const activeRead = require('./common/utils/v365-active-read');
+
+let _authStore = null;
+function authoritativeStore() {
+  if (!_authStore) {
+    try { _authStore = publishStore.createCloudbaseStore({ db }); } catch (e) { _authStore = null; }
+  }
+  return _authStore;
+}
+
+/**
+ * 后台侧 authoritative 读取（**一次 request 只读一次 pointer** ⇒ run pinning）。
+ * store 不可用 ⇒ fail-closed（⛔ 绝不回退 latest document）。
+ */
+async function resolveAuthoritativeDatasetAdmin(codes) {
+  const store = authoritativeStore() || {
+    getPointer: async () => null, listCandidates: async () => [],
+    getCandidate: async () => null, getManifest: async () => null
+  };
+  return activeRead.readAuthoritativeDataset(store, { expected_codes: codes });
+}
 const { isDateStr, clampInt, isRiskEventTypeKey, normalizeRiskFlag, parseFiniteNumber } = require('./common/utils/request-validate');
 // PR-UI-01：Health 四真值 / Canary 账本 / 每标的 Gen-1 契约 + legacy 声明 + runtime 三态真值
 const {
   buildHealthTruth, buildCanaryLedger, buildEtfGen1, buildLegacyNotice,
   counterfactualInactiveReason, runtimeBool, safetyInvariant
 } = require('./common/utils/gen1-ui-view-model');
+// C-2：受控人工恢复 —— 复用 canonical 健康 latch / 熔断实现（⛔ 不新建第三份 Gen-1 health-state 实现）
+const { HEALTH, computeHealthStatus } = require('./common/utils/gen1-circuit-breaker');
+const {
+  READ_STATUS, DOWN_STATES, readHealthState, writeHealthState, computeLatchedState, healthStateToGate
+} = require('./common/utils/gen1-health-state');
 
 const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV });
 
@@ -62,20 +92,23 @@ async function getGen1Health() {
   const healthState = healthRows && healthRows[0] ? healthRows[0] : null;
   const today = beijingDateStr();
 
+  // V3.6.5 Reader Migration：decision 属 **CLASS A**（run-bound）⇒ 一次读取 pin 住 active run，
+  // 之后按 code 取同一 run 的决策。⛔ 不再用 `decision_date desc limit 1` 猜"当前正式决策"（会跨 run 混读）。
+  // ⚠️ 本改动**只换来源**，不触碰任何 Gen-1 权限/健康判据（Gen-1 Authority 不变）。
+  const authDs = await resolveAuthoritativeDatasetAdmin((etfs || []).map((e) => e.code));
+  const decisionByCode = authDs.available ? authDs.decision_map : {};
+
   const rows = await Promise.all((etfs || []).map(async (etf) => {
-    const [signals, dailyRows, decisions] = await Promise.all([
+    const [signals, dailyRows] = await Promise.all([
       db.query(COLLECTIONS.ML_SHADOW_SIGNAL, { code: etf.code }, {
-        orderBy: [{ field: 'date', direction: 'desc' }], limit: 1
+        orderBy: [{ field: 'date', direction: 'desc' }], limit: 1 // v365-reader-allow:input-data
       }).catch(() => []),
       db.query(COLLECTIONS.ETF_DAILY, { code: etf.code }, {
-        orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 10
-      }).catch(() => []),
-      db.query(COLLECTIONS.DECISION_RESULT, { code: etf.code }, {
-        orderBy: [{ field: 'decision_date', direction: 'desc' }], limit: 1
+        orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 10 // v365-reader-allow:input-data
       }).catch(() => [])
     ]);
     const signal = signals[0] || null;
-    const decision = decisions[0] || null;
+    const decision = decisionByCode[etf.code] || null;
     const signalDate = String((signal && (signal.date || signal.signal_date)) || '').slice(0, 10) || null;
     // 信号应与最新“正式 EOD”对齐，而不是强制等于自然日；盘中/早晨没有
     // 当日收盘数据时，上一交易日信号仍是有效的最新参考。
@@ -183,6 +216,10 @@ async function getGen1Health() {
     ledger,
     // PR-UI-01 review-fix（P1-2）：legacy 块显式声明 deprecated
     legacy: buildLegacyNotice(),
+    // V3.6.5 Reader Migration：**只读 provenance**（decision 是从哪个 active run 读的）。
+    // ⚠️ 刻意命名为 `authoritative_read`：与上方 `authority`（**Gen-1 Authority 真相**）**同名不同义**，
+    //    ⛔ 两者不得合并、不得互相推断；本键不参与任何权限/健康判定。
+    authoritative_read: activeRead.buildAuthoritativeProvenance(authDs),
     rows
   };
 }
@@ -347,13 +384,6 @@ async function savePasswordHash(password, prevVersion) {
     { key: 'admin_password' });
 }
 
-/** 从请求头取 token（兼容 X-Admin-Token / Authorization Bearer） */
-function getAdminToken(event) {
-  const headers = event.headers || {};
-  const raw = headers['x-admin-token'] || headers['authorization'] || '';
-  return raw.replace(/^Bearer\s+/i, '');
-}
-
 /** 登录：IP 维度指数退避；账号只累加延迟状态，不再全局锁死。 */
 async function login(payload, event) {
   const { password } = payload;
@@ -394,18 +424,6 @@ async function login(payload, event) {
   await resetLoginGuard('admin_login_guard');
   await resetLoginGuard(ipKey);
   return ok({ token, expires_at: expAt.toISOString() });
-}
-
-/** 校验 token（返回布尔）：比对值 + 校验 24h 过期 */
-async function verifyToken(token) {
-  if (!token) return false;
-  const rows = await db.query(COLLECTIONS.PARAM_CONFIG, { key: 'admin_token' }, { limit: 1 });
-  const saved = rows.length && rows[0].value ? rows[0].value.v : '';
-  if (!saved || saved !== token) return false;
-  // TTL 校验：有 exp 字段且已过期 → 视为无效（提示重新登录）
-  const exp = rows[0].value && rows[0].value.exp ? new Date(rows[0].value.exp).getTime() : null;
-  if (exp && exp < Date.now()) return false;
-  return true;
 }
 
 /** 修改密码（旧 token 失效，强制重登） */
@@ -532,6 +550,33 @@ async function getEtfHoldings(code) {
 
 /* ---------- 风险事件 ---------- */
 
+async function readCorePublication() {
+  try {
+    const codes = (await db.getEtfList()).map((etf) => etf.code);
+    if (!codes.length) return null;
+    const active = await resolveAuthoritativeDatasetAdmin(codes);
+    if (!active.available || active.run_status?.status !== 'COMPLETE'
+      || !active.active_run_id || !Number.isSafeInteger(active.active_revision)
+      || !isDateStr(active.expected_trade_date)) return null;
+    return {
+      publication: { run_id: active.active_run_id, revision: active.active_revision, trade_date: active.expected_trade_date },
+      decisions: codes.map((code) => active.decision_map[code])
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function recomputeAdminDecision(request) {
+  try {
+    return await app.callFunction(request);
+  } catch (e) {
+    const denied = ['WRITER_ADMISSION_CLOSED', 'WRITER_ADMISSION_DENIED',
+      'WRITER_CALLER_BUDGET_EXHAUSTED', 'WRITER_CALLER_IDENTITY_UNAVAILABLE', 'WRITER_CONTROL_UNAVAILABLE'].includes(e.code);
+    return { error: String(e.message || e), outcome: denied ? 'FAILED' : 'UNCONFIRMED' };
+  }
+}
+
 async function postRisk(payload) {
   const { code, event_type, reason, risk_flag, risk_override, action } = payload;
   if (action === 'resolve') {
@@ -539,19 +584,19 @@ async function postRisk(payload) {
     if (!payload.resolve_reason && !reason) return fail('解除必须填写解除理由');
     const id = payload.event_id;
     if (!id) return fail('缺少 event_id');
-    await db.updateById(COLLECTIONS.RISK_EVENTS, id, {
+    const updated = await db.updateById(COLLECTIONS.RISK_EVENTS, id, {
       status: 'resolved', resolve_time: new Date(), note: payload.resolve_reason || reason
     });
+    if (!updated) return fail('风险事件不存在或登记解除失败', 404);
     // P2-2：联动重算失败落库（不静默吞错）
-    try {
-      await app.callFunction({ name: 'runDecisionEngine', data: { from: 'riskResolve' } });
-    } catch (e) {
+    const recomputed = await recomputeAdminDecision({ name: 'runDecisionEngine', data: { from: 'riskResolve' } });
+    if (recomputed?.error) {
       await db.getCollection(COLLECTIONS.FETCH_LOG).add({
         source: 'admin_trigger', fetch_time: new Date(), status: 'fail',
-        item_count: 0, error: String(e.message || e).slice(0, 200), task_name: 'runDecisionEngine(riskResolve)', duration_ms: 0
+        item_count: 0, error: recomputed.error.slice(0, 200), task_name: 'runDecisionEngine(riskResolve)', duration_ms: 0
       }).catch(() => null);
     }
-    return ok({ resolved: true });
+    return ok({ resolved: true, event_id: id, recomputed });
   }
 
   // 触发
@@ -562,7 +607,7 @@ async function postRisk(payload) {
     code,
     event_type: RISK_EVENT_TYPES[event_type] || event_type,
     risk_flag: flag,
-    // 默认不强制减仓（override=false=提醒/暂停加仓）；仅证伪/政策熔断等强信号显式勾选强制减仓
+    // RED or an explicit override enters the risk circuit-breaker branch.
     risk_override: risk_override === true,
     trigger_time: new Date(),
     resolve_time: null,
@@ -573,40 +618,50 @@ async function postRisk(payload) {
   const res = await db.getCollection(COLLECTIONS.RISK_EVENTS).add(doc);
 
   // 联动重算
-  let recomputed = null;
-  try {
-    recomputed = await app.callFunction({ name: 'runDecisionEngine', data: { from: 'riskTrigger' } });
-  } catch (e) {
-    recomputed = { error: String(e.message || e) };
-  }
-
+  const recomputed = await recomputeAdminDecision({ name: 'runDecisionEngine', data: { from: 'riskTrigger' } });
   return ok({ event_id: (res && res.id) || null, recomputed });
 }
 
 async function getRiskList() {
-  const rows = await db.query(COLLECTIONS.RISK_EVENTS, {}, {
-    orderBy: [{ field: 'trigger_time', direction: 'desc' }], limit: 200
-  });
-  return { list: rows };
+  const [rows, published] = await Promise.all([
+    db.query(COLLECTIONS.RISK_EVENTS, {}, { orderBy: [{ field: 'trigger_time', direction: 'desc' }], limit: 200 }),
+    readCorePublication()
+  ]);
+  return {
+    list: rows,
+    publication: published?.publication ?? null,
+    published_risk: published?.decisions.map(({ code, risk_flag, risk_override }) => ({ code, risk_flag, risk_override })) ?? []
+  };
 }
 
 /* ---------- 参数配置 ---------- */
 
+function paramValueType(key, stored) {
+  const raw = stored && typeof stored === 'object' && Object.hasOwn(stored, 'v') ? stored.v : stored;
+  const expected = Object.hasOwn(DEFAULT_PARAMS, key) ? (DEFAULT_PARAMS[key] ?? raw) : raw;
+  return Array.isArray(expected) ? 'array' : expected == null ? null : typeof expected;
+}
+
 async function getParams() {
-  const rows = await db.query(COLLECTIONS.PARAM_CONFIG, {}, {
-    orderBy: [{ field: 'key', direction: 'asc' }]
-  });
+  const [rows, published] = await Promise.all([
+    db.query(COLLECTIONS.PARAM_CONFIG, {}, { orderBy: [{ field: 'key', direction: 'asc' }] }),
+    readCorePublication()
+  ]);
   // 敏感凭据不下发：admin_password / admin_token 仅服务端内部使用
   return {
     list: rows
       .filter((r) => r.key !== 'admin_password' && r.key !== 'admin_token')
-      .map((r) => ({ ...r, frozen: FROZEN_PARAM_KEYS.indexOf(r.key) >= 0 }))
+      .map((r) => ({ ...r, value_type: paramValueType(r.key, r.value), frozen: FROZEN_PARAM_KEYS.indexOf(r.key) >= 0 })),
+    publication: published?.publication ?? null
   };
 }
 
 async function updateParam(payload) {
-  const { key, value } = payload;
-  if (!key || value == null) return fail('参数错误：key/value 必填');
+  const { key } = payload;
+  let { value } = payload;
+  if (typeof key !== 'string' || !key.trim() || value == null || (typeof value === 'string' && !value.trim())) {
+    return fail('参数错误：key/value 必填', 400);
+  }
   // 敏感凭据禁止直接改写（改密码走 changePassword，token 由登录/登出管理）
   if (key === 'admin_password' || key === 'admin_token') {
     return fail('敏感参数不允许直接修改，请使用修改密码功能', 403);
@@ -629,16 +684,18 @@ async function updateParam(payload) {
     volume_ratio: [0, 1], volume_ratio_mild: [0, 1], volume_ratio_high: [0, 1], volume_ratio_extreme: [0, 1],
     stagnation_atr_ratio: [0, 1]
   };
-  const rule = rangeRules[key];
-  if (rule) {
-    const num = Number(value);
-    if (Number.isNaN(num)) return fail(`参数 ${key} 必须为数字`);
-    if (num < rule[0] || num > rule[1]) {
-      return fail(`参数 ${key} 超出范围（应为 ${rule[0]}~${rule[1]}）`);
+  const rows = await db.query(COLLECTIONS.PARAM_CONFIG, { key }, { limit: 1 });
+  const type = paramValueType(key, rows[0]?.value);
+  if (type === 'boolean' && typeof value !== 'boolean') return fail(`参数 ${key} 必须为布尔值`, 400);
+  const rule = Object.hasOwn(rangeRules, key) ? rangeRules[key] : null;
+  if (rule || type === 'number') {
+    if (typeof value !== 'number' && typeof value !== 'string') return fail(`参数 ${key} 必须为数字`, 400);
+    try {
+      value = parseFiniteNumber(value, { name: key, ...(rule ? { min: rule[0], max: rule[1] } : {}) });
+    } catch (e) {
+      return fail(e.message, 400);
     }
   }
-
-  const rows = await db.query(COLLECTIONS.PARAM_CONFIG, { key }, { limit: 1 });
   let version;
   let prevValue = null;
   if (rows.length === 0) {
@@ -656,13 +713,7 @@ async function updateParam(payload) {
   }
 
   // 联动重算
-  let recomputed = null;
-  try {
-    recomputed = await app.callFunction({ name: 'runDecisionEngine', data: { from: 'paramChange' } });
-  } catch (e) {
-    recomputed = { error: String(e.message || e) };
-  }
-
+  const recomputed = await recomputeAdminDecision({ name: 'runDecisionEngine', data: { from: 'paramChange' } });
   return ok({ key, prev_value: prevValue, value: { v: value }, version, recomputed });
 }
 
@@ -676,6 +727,7 @@ async function tradeCRUD(payload) {
     });
     return ok({ list: rows });
   }
+  if (action === 'initialize_split') return initializeAccountSplit(payload.code);
   if (action === 'create') {
     const { trade_date, code, action: tradeAction, shares, price, amount, reason, decision_id, position_after, add_mode } = payload;
     if (!trade_date || !code || !tradeAction || shares == null || price == null) {
@@ -695,24 +747,20 @@ async function tradeCRUD(payload) {
       if (amount != null) amountNum = parseFiniteNumber(amount, { name: 'amount', min: 0, max: 1e15 });
       if (position_after != null) positionNum = parseFiniteNumber(position_after, { name: 'position_after', min: 0, max: 100 });
     } catch (e) { return fail(e.message, 400); }
+    if (!['buy', 'sell'].includes(tradeAction)) return fail('action 必须为 buy 或 sell', 400);
+    const checkpoint = await prepareAccountCash();
+    if (!checkpoint) return fail('账户现金基准待核对', 409);
     const fillAmt = amountNum != null ? amountNum : sharesNum * priceNum;
     const res = await db.getCollection(COLLECTIONS.TRADE_LOG).add({
       trade_date, code, action: tradeAction, shares: sharesNum, price: priceNum,
       amount: fillAmt,
       reason: reason || '', decision_id: decision_id || '', position_after: positionNum,
-      add_mode: add_mode || ''
+      add_mode: add_mode || '', created_at: new Date(),
+      split_core_ratio: confirmedCoreRatio(checkpoint.positions.find((item) => item.code === code), trade_date)
     });
-    const cashDelta = cashDeltaFromTrade({ action: tradeAction, amount: fillAmt });
     // 仓位联动：手动 position_after 优先；分母一律用持股市值+现金
-    let sync = null;
-    if (position_after != null) {
-      await syncPosition(code, position_after);
-      sync = await autoSyncPosition(code, { cashDelta, skipPosition: true });
-      sync = { ...(sync || {}), ok: true, manual: true, position: positionNum };
-    } else {
-      sync = await autoSyncPosition(code, { cashDelta });
-    }
-    if (sync && sync.ok && sync.position != null && position_after == null && res && res.id) {
+    const sync = await autoSyncPosition(code, checkpoint, { manualPosition: positionNum });
+    if (sync && sync.ok && sync.position != null && !sync.manual && res && res.id) {
       await db.updateById(COLLECTIONS.TRADE_LOG, res.id, { position_after: sync.position });
     }
     return ok({ id: (res && res.id) || null, created: true, sync });
@@ -730,26 +778,43 @@ async function tradeCRUD(payload) {
       if (data.price != null) data.price = parseFiniteNumber(data.price, { name: 'price', min: Number.EPSILON, max: 1e9 });
       if (data.amount != null) data.amount = parseFiniteNumber(data.amount, { name: 'amount', min: 0, max: 1e15 });
       if (data.position_after != null) data.position_after = parseFiniteNumber(data.position_after, { name: 'position_after', min: 0, max: 100 });
+      if (data.action != null && !['buy', 'sell'].includes(data.action)) throw new Error('action 必须为 buy 或 sell');
       if (data.code != null) {
         if (!/^[0-9]{6}$/.test(String(data.code))) throw new Error('code 必须为 6 位 ETF 代码');
         const nextEtf = await db.getEtf(data.code);
         if (!nextEtf || nextEtf.status === 'disabled' || nextEtf.enabled_for_api === false) throw new Error('ETF 不存在或未启用');
       }
     } catch (e) { return fail(e.message, 400); }
+    const quantityChanged = data.shares != null && data.shares !== Number(old.shares);
+    const priceChanged = data.price != null && data.price !== Number(old.price);
+    if (data.amount == null && (quantityChanged || priceChanged)) {
+      data.amount = Number(data.shares ?? old.shares) * Number(data.price ?? old.price);
+    }
+    const valuationChanged = quantityChanged || priceChanged
+      || (data.amount != null && data.amount !== Number(old.amount ?? Number(old.shares) * Number(old.price)))
+      || ['code', 'action', 'trade_date'].some((key) => data[key] != null && data[key] !== old[key]);
+    // Older clients prefill the historical percentage on edit.
+    const manualPosition = data.position_after != null
+      && (payload.position_override === true || data.position_after !== Number(old.position_after ?? NaN))
+      ? data.position_after : null;
+    if (manualPosition == null) delete data.position_after;
+    if (!valuationChanged && manualPosition == null) {
+      if (Object.keys(data).length) await db.updateById(COLLECTIONS.TRADE_LOG, id, data);
+      return ok({ updated: true, sync: null });
+    }
+    const checkpoint = await prepareAccountCash();
+    if (!checkpoint) return fail('账户现金基准待核对', 409);
+    if (Object.hasOwn(old, 'split_core_ratio') &&
+      ((data.code != null && data.code !== old.code) || (data.trade_date != null && data.trade_date !== old.trade_date))) {
+      const target = checkpoint.positions.find((item) => item.code === (data.code || old.code));
+      data.split_core_ratio = confirmedCoreRatio(target, data.trade_date || old.trade_date);
+    }
     await db.updateById(COLLECTIONS.TRADE_LOG, id, data);
-    const merged = Object.assign({}, old || {}, data);
-    const cashDelta = cashDeltaFromTrade(merged) - cashDeltaFromTrade(old);
-    let sync = null;
-    const code = old.code;
-    if (payload.position_after != null) {
-      await syncPosition(code, payload.position_after);
-      sync = await autoSyncPosition(code, { cashDelta, skipPosition: true });
-      sync = { ...(sync || {}), ok: true, manual: true, position: Number(payload.position_after) };
-    } else if (code) {
-      sync = await autoSyncPosition(code, { cashDelta });
-      if (sync && sync.ok && sync.position != null && payload.position_after == null) {
-        await db.updateById(COLLECTIONS.TRADE_LOG, id, { position_after: sync.position });
-      }
+    const sync = await autoSyncPosition(data.code || old.code, checkpoint, {
+      previousCode: old.code, manualPosition
+    });
+    if (sync && sync.ok && sync.position != null && !sync.manual) {
+      await db.updateById(COLLECTIONS.TRADE_LOG, id, { position_after: sync.position });
     }
     return ok({ updated: true, sync });
   }
@@ -757,44 +822,58 @@ async function tradeCRUD(payload) {
     const id = payload._id;
     if (!id) return fail('缺少 _id');
     const old = await db.getById(COLLECTIONS.TRADE_LOG, id);
+    if (!old) return ok({ deleted: true, sync: null });
+    const checkpoint = await prepareAccountCash();
+    if (!checkpoint) return fail('账户现金基准待核对', 409);
     await db.removeById(COLLECTIONS.TRADE_LOG, id);
-    let sync = null;
-    if (old && old.code) {
-      sync = await autoSyncPosition(old.code, { cashDelta: -cashDeltaFromTrade(old) });
-    }
+    const sync = await autoSyncPosition(old.code, checkpoint);
     return ok({ deleted: true, sync });
   }
   return fail('未知 action');
 }
 
-/** 仓位联动：把 position_after 回写到 portfolio_position.current_position（upsert，仅更新该字段） */
-async function syncPosition(code, positionAfter) {
-  if (!code || positionAfter == null || Number.isNaN(Number(positionAfter))) return;
-  await db.upsert(COLLECTIONS.PORTFOLIO_POSITION,
-    { code, current_position: Number(positionAfter), updated_at: new Date() },
-    { code });
+async function initializeAccountSplit(code) {
+  if (typeof code !== 'string' || !/^[0-9]{6}$/.test(code)) return fail('code 必须为 6 位 ETF 代码', 400);
+  const [position, ledger] = await Promise.all([db.getPosition(code), readAccountLedger(db)]);
+  if (!position || position.shares === 0 || position.split_source === SYSTEM_SPLIT) {
+    return ok({ initialized: false, code });
+  }
+  if (!ledger.complete || ledger.holdings[code]?.shares !== position.shares
+    || !Number.isFinite(position.current_position) || position.current_position < 0) {
+    return fail('登记份额或仓位与成交记录无法核对', 409);
+  }
+  const split = projectAccountPositionSplit(position, position.shares, position.current_position,
+    replayAccountSplits(ledger.trades, [position]).get(code));
+  if (split.split_status !== 'CONFIRMED') return fail('缺少有效的分仓比例或历史', 409);
+  if (await db.updateById(COLLECTIONS.PORTFOLIO_POSITION, position._id, { ...split, updated_at: new Date() }) !== 1) {
+    return fail('分仓记录更新失败', 409);
+  }
+  return ok({ initialized: true, code });
 }
 
-async function latestClose(code) {
-  const daily = await db.query(COLLECTIONS.ETF_DAILY, { code }, {
-    orderBy: [{ field: 'trade_date', direction: 'desc' }], limit: 1
-  });
-  return daily.length > 0 ? Number(daily[0].close) : null;
-}
-
-async function loadLiveHoldings() {
-  const raw = await db.query(COLLECTIONS.TRADE_LOG, {}, {
-    orderBy: [{ field: 'trade_date', direction: 'asc' }]
-  }).catch(() => []);
-  const holdings = replayAverageCost(raw || []);
-  const prices = {};
-  const codes = Object.keys(holdings);
-  await Promise.all(codes.map(async (c) => {
-    if (!holdings[c] || holdings[c].shares <= 0) return;
-    prices[c] = await latestClose(c);
-  }));
-  const mv = holdingsMarketValue(holdings, prices);
-  return { holdings, prices, mv };
+/** Persist the opening cash/flow pair before the first trade can change the ledger. */
+async function prepareAccountCash() {
+  const [snaps, ledger, positions] = await Promise.all([
+    readAccountSnapshots(db),
+    readAccountLedger(db),
+    db.query(COLLECTIONS.PORTFOLIO_POSITION, {})
+  ]);
+  const checkpoint = accountCheckpoint(snaps, ledger, positions);
+  if (!checkpoint) return null;
+  if (checkpoint.recorded) return { ...checkpoint, positions };
+  const cashFields = { cash_balance: checkpoint.cash, trade_cash_flow: checkpoint.flow };
+  if (checkpoint.snapshot) {
+    if (await db.updateById(COLLECTIONS.PORTFOLIO_SNAPSHOT, checkpoint.snapshot._id, cashFields) !== 1) {
+      throw new Error('账户现金基准保存失败');
+    }
+  } else {
+    const snapshotDate = beijingDateStr();
+    await db.upsert(COLLECTIONS.PORTFOLIO_SNAPSHOT, {
+      ...cashFields, snapshot_date: snapshotDate, total_asset: checkpoint.cash,
+      holdings_mv: 0, total_pnl: 0, auto_pnl: 0, asset_source: 'live', updated_at: new Date()
+    }, { snapshot_date: snapshotDate });
+  }
+  return { ...checkpoint, positions };
 }
 
 async function persistLiveSnapshot(book) {
@@ -809,34 +888,22 @@ async function persistLiveSnapshot(book) {
     prev = snaps.length ? snaps[0] : null;
   }
   const keep = (key) => (exist && exist[key] != null ? exist[key] : (prev && prev[key] != null ? prev[key] : null));
-  const liveBook = book.liveRefresh && book.bookPct ? book.bookPct : null;
-  let bookPct = liveBook;
-  if (!bookPct) {
-    try {
-      const etfs = await db.getEtfList();
-      const positions = await db.query(COLLECTIONS.PORTFOLIO_POSITION, {});
-      bookPct = bookFromPositions(etfs, positions);
-    } catch (e) {
-      bookPct = null;
-    }
-  }
-  const pickBook = (key, fallbackKey) => {
-    if (liveBook && liveBook[key] != null) return liveBook[key];
-    const kept = keep(fallbackKey || key);
-    if (kept != null) return kept;
-    return bookPct && bookPct[key] != null ? bookPct[key] : null;
-  };
+  const bookPct = await Promise.all([db.getEtfList(), db.query(COLLECTIONS.PORTFOLIO_POSITION, {})])
+    .then(([etfs, positions]) => bookFromRegisteredPositions(etfs, positions))
+    .catch(() => null);
+  const pickBook = (key) => bookPct ? bookPct[key] : keep(key);
   await db.upsert(COLLECTIONS.PORTFOLIO_SNAPSHOT, {
     snapshot_date: snapshotDate,
     total_asset: book.totalAsset,
     cash_balance: book.cashYuan,
+    trade_cash_flow: book.cashFlow,
     holdings_mv: book.holdingsMv,
     asset_source: 'live',
-    total_pnl: keep('total_pnl'),
-    auto_pnl: keep('auto_pnl'),
+    total_pnl: book.pnl,
+    auto_pnl: book.pnl,
     tech_position: pickBook('tech_position'),
     gold_position: pickBook('gold_position'),
-    semi_position: keep('semi_position'),
+    semi_position: pickBook('semi_position'),
     drug_position: pickBook('drug_position'),
     cash_ratio: pickBook('cash_ratio'),
     strategic_cash: keep('strategic_cash'),
@@ -847,102 +914,55 @@ async function persistLiveSnapshot(book) {
   }, { snapshot_date: snapshotDate });
 }
 
-/** 按活分母重算全部持仓%；skipCode 为手动录入仓位%、不覆盖该票。 */
-async function syncAllLivePositions(mv, totalAsset, skipCode) {
-  const synced = [];
-  for (const code of Object.keys(mv.per || {})) {
-    if (skipCode && code === skipCode) continue;
-    const row = mv.per[code];
-    const pos = positionPct(row.value, totalAsset);
-    if (pos == null) continue;
-    await db.upsert(COLLECTIONS.PORTFOLIO_POSITION,
-      { code, current_position: pos, shares: row.shares, updated_at: new Date() },
-      { code });
-    synced.push({ code, current_position: pos, shares: row.shares });
-  }
-  return synced;
-}
-
-/**
- * 自动算仓：持仓份数 × 最新价 ÷（全市场值 + 现金）。
- * 现金粘在元上，本笔成交用 cashDelta 计入。skipPosition 时保留该票手动%，其余票仍按活分母重算%。
- */
-async function autoSyncPosition(code, opts) {
-  const cashDelta = opts && opts.cashDelta != null ? Number(opts.cashDelta) : 0;
-  const skipPosition = !!(opts && opts.skipPosition);
+/** 用同一套估值和现金基准更新仓位。 */
+async function autoSyncPosition(code, checkpoint, { previousCode, manualPosition } = {}) {
   if (!code) return { ok: false, error: '缺少代码' };
-
-  const { holdings, prices, mv } = await loadLiveHoldings();
-  const h = holdings[code];
-  const shares = h ? Math.round(Math.max(0, h.shares) * 100) / 100 : 0;
-  if (!skipPosition && shares <= 0 && !h && !cashDelta) {
-    return { ok: false, error: '该 ETF 暂无操作记录，自动算仓未生效（保留原仓位）' };
+  const [ledger, positions] = await Promise.all([
+    readAccountLedger(db), db.query(COLLECTIONS.PORTFOLIO_POSITION, {})
+  ]);
+  const savedPositions = new Map(positions.map((position) => [position.code, position]));
+  const splits = replayAccountSplits(ledger.trades, positions);
+  const refreshCodes = new Set([code, previousCode].filter(Boolean));
+  const { mv, complete, pnl } = await valueAccountHoldings(db, ledger, positions.filter((p) => !refreshCodes.has(p.code)));
+  const cashYuan = checkpointCash(checkpoint, ledger);
+  const totalAsset = liveTotalAsset(complete ? mv.total : null, cashYuan);
+  const canSync = totalAsset > 0;
+  const touched = new Set([...Object.keys(mv.per), ...refreshCodes]);
+  const row = mv.per[code] || { shares: 0, price: null, value: 0 };
+  const manual = manualPosition != null && row.shares > 0;
+  let synced = 0;
+  for (const target of touched) {
+    const targetRow = mv.per[target] || { shares: 0, value: 0 };
+    const useManual = target === code && manual;
+    const flat = targetRow.shares === 0;
+    if (!ledger.complete || (!flat && !canSync && !useManual)) continue;
+    const position = flat ? 0 : useManual ? manualPosition : positionPct(targetRow.value, totalAsset);
+    const previous = savedPositions.get(target);
+    const split = projectAccountPositionSplit(previous, targetRow.shares, position, splits.get(target));
+    const avgCost = ledger.holdings[target]?.avgCost;
+    await db.upsert(COLLECTIONS.PORTFOLIO_POSITION, {
+      code: target,
+      current_position: position,
+      shares: targetRow.shares,
+      avg_cost: !flat && Number.isFinite(avgCost) && avgCost > 0 ? avgCost : null,
+      ...split,
+      updated_at: new Date()
+    }, { code: target });
+    synced += 1;
   }
-
-  let price = prices[code];
-  if (price == null || !(price > 0)) price = await latestClose(code);
-  if (!skipPosition && shares > 0 && (price == null || price <= 0)) {
-    return { ok: false, error: '暂无该 ETF 最新价，无法自动算仓' };
+  if (!complete) {
+    return { ok: false, manual, error: '持仓数据不全，暂无法自动估值和算仓' };
   }
-
-  const snaps = await db.query(COLLECTIONS.PORTFOLIO_SNAPSHOT, {}, {
-    orderBy: [{ field: 'snapshot_date', direction: 'desc' }], limit: 30
-  });
-  const lastWithCash = snaps.find((s) => s.cash_balance != null && !Number.isNaN(Number(s.cash_balance)));
-  const lastWithAsset = snaps.find((s) => s.total_asset != null && Number(s.total_asset) > 0);
-  if (!lastWithCash && !lastWithAsset) {
-    return { ok: false, error: '未录入总资金，无法自动算仓（请先在后台录总资金，或手动填操作后仓位%）' };
-  }
-  const seedSnap = lastWithCash || lastWithAsset;
-  const cashYuan = resolveCashYuan({
-    cashBalance: lastWithCash ? lastWithCash.cash_balance : seedSnap.cash_balance,
-    seedTotalAsset: lastWithAsset ? lastWithAsset.total_asset : seedSnap.total_asset,
-    lastHoldingsMv: snapshotHoldingsMv(seedSnap),
-    currentHoldingsMv: mv.total,
-    cashDelta
-  });
-  const totalAsset = liveTotalAsset(mv.total, cashYuan);
-  if (totalAsset == null || totalAsset <= 0) {
-    return { ok: false, error: '无法计算活分母（持股市值+现金）' };
-  }
-
-  const skipCode = skipPosition ? code : null;
-  const synced = await syncAllLivePositions(mv, totalAsset, skipCode);
-
-  let position;
-  if (!skipPosition) {
-    const row = mv.per[code] || { shares, price, value: shares * (price > 0 ? price : 0) };
-    position = positionPct(row.value, totalAsset);
-    if (position != null) {
-      await db.upsert(COLLECTIONS.PORTFOLIO_POSITION,
-        { code, current_position: position, shares: row.shares, updated_at: new Date() },
-        { code });
-    }
-  } else {
-    const rows = await db.query(COLLECTIONS.PORTFOLIO_POSITION, { code }, { limit: 1 });
-    position = rows.length ? rows[0].current_position : undefined;
-  }
-
-  let bookPct = null;
-  try {
-    const etfs = await db.getEtfList();
-    const positions = await db.query(COLLECTIONS.PORTFOLIO_POSITION, {});
-    bookPct = bookFromPositions(etfs, positions);
-  } catch (e) {
-    bookPct = null;
-  }
-  await persistLiveSnapshot({
-    totalAsset, cashYuan, holdingsMv: mv.total, bookPct, liveRefresh: !!bookPct
-  });
-
-  const row = mv.per[code] || { shares, price, value: shares * (price > 0 ? price : 0) };
+  await persistLiveSnapshot({ totalAsset, cashYuan, holdingsMv: mv.total, cashFlow: ledger.cashFlow, pnl });
+  if (!canSync && row.shares > 0) return { ok: false, manual, error: '总资产不足以计算仓位' };
   return {
     ok: true,
+    manual,
     shares: row.shares,
-    price: row.price || price,
+    price: row.price,
     market_value: Math.round(row.value),
-    position: skipPosition ? position : position,
-    synced_count: synced.length,
+    position: row.shares === 0 ? 0 : manual ? manualPosition : positionPct(row.value, totalAsset),
+    synced_count: synced,
     total_asset: totalAsset,
     cash_balance: cashYuan,
     holdings_mv: mv.total
@@ -975,6 +995,79 @@ async function triggerFetch(payload) {
   return ok({ task: name, triggered: true, message: '已触发。新闻搜集约 5～8 分钟，不要连点；等日志里 fundamental_news 变成 success/partial、并出现 etf_holdings 再提取' });
 }
 
+const coreNewsProviders = ['eastmoney_search', 'clinicaltrials', 'openfda'];
+const latestFetch = { orderBy: [{ field: 'fetch_time', direction: 'desc' }], limit: 1 };
+
+function fetchTimestamp(value) {
+  const date = new Date(value?.$date ?? value ?? NaN);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+async function getCoreDailyFetchHealth() {
+  const [round, authoritative] = await Promise.all([
+    Promise.all(['PUBLISHED', 'BLOCKED'].map(publication_status =>
+      db.query(COLLECTIONS.FETCH_LOG, { source: 'daily', publication_status }, latestFetch)
+    )).then(results => ({
+      latest: results.flat().sort((a, b) => (fetchTimestamp(b.fetch_time) || '').localeCompare(fetchTimestamp(a.fetch_time) || ''))[0],
+      status: 'OK'
+    })).catch(() => ({ status: 'UNAVAILABLE' })),
+    readCorePublication()
+  ]);
+  const latest = round.latest;
+  return {
+    read_status: round.status,
+    publication: authoritative?.publication ?? null,
+    latest: latest ? {
+      trade_date: latest.trade_date,
+      fetch_time: fetchTimestamp(latest.fetch_time),
+      task_name: latest.task_name,
+      ready_count: latest.ready_count,
+      expected_count: latest.expected_count,
+      publication_status: latest.publication_status,
+      missing_codes: latest.missing_codes,
+      provider_failures: latest.provider_failures
+    } : null
+  };
+}
+
+async function getCoreIntelHealth() {
+  const providers = await Promise.all(coreNewsProviders.map(async (name) => {
+    const source = 'provider:' + name;
+    const [latest, complete, partial] = await Promise.all([
+      db.query(COLLECTIONS.FETCH_LOG, { source }, latestFetch),
+      db.query(COLLECTIONS.FETCH_LOG, { source, status: 'success' }, latestFetch),
+      db.query(COLLECTIONS.FETCH_LOG, { source, status: 'partial' }, latestFetch)
+    ]);
+    const lastComplete = fetchTimestamp(complete[0]?.fetch_time);
+    const lastPartial = fetchTimestamp(partial[0]?.fetch_time);
+    return {
+      name, status: latest[0]?.status ?? null, observed_at: fetchTimestamp(latest[0]?.fetch_time),
+      last_success_at: [lastComplete, lastPartial].filter(Boolean).sort().at(-1) ?? null,
+      last_complete_at: lastComplete,
+      last_partial_at: lastPartial,
+      issue: latest[0]?.error || null,
+      affected_codes: latest[0]?.provider_coverage?.affected_codes ?? null
+    };
+  }));
+  const controls = await Promise.all(['fetchFundamentalNews', 'extractFundamental'].map(async (name) => {
+    const scope = 'production/' + name;
+    try {
+      const rows = await db.query('writer_admission_journal_v1', { scope, kind: 'control' }, { limit: 2 });
+      if (rows.length !== 1) return { name, status: 'UNAVAILABLE' };
+      const value = JSON.parse(rows[0].payload_json);
+      if (value.scope !== scope || !Array.isArray(value.receipts)) return { name, status: 'UNAVAILABLE' };
+      const status = value.state === 'HOLD' || value.receipts.some((record) => record.status === 'UNKNOWN')
+        ? 'RECONCILIATION_REQUIRED'
+        : value.state === 'DRAINING' ? 'DRAINING'
+          : value.state === 'ACTIVE' ? (value.active ? 'OCCUPIED' : 'READY') : 'UNAVAILABLE';
+      return { name, status };
+    } catch {
+      return { name, status: 'UNAVAILABLE' };
+    }
+  }));
+  return { providers, controls };
+}
+
 async function getFetchLog(from, to) {
   const rows = await db.query(COLLECTIONS.FETCH_LOG, {}, {
     orderBy: [{ field: 'fetch_time', direction: 'desc' }], limit: 200
@@ -985,61 +1078,211 @@ async function getFetchLog(from, to) {
     if (to && t > to) return false;
     return true;
   });
-  return { list: filtered };
+  const [intelHealth, dailyHealth] = await Promise.all([
+    getCoreIntelHealth().catch(() => null),
+    getCoreDailyFetchHealth()
+  ]);
+  return { list: filtered, core_intel_health: intelHealth, core_daily_fetch_health: dailyHealth };
 }
 
-/* ---------- 组合快照（手动维护总资产/浮盈） ---------- */
+/* ---------- Gen-1 健康受控恢复（C-2：DEGRADED → OK） ---------- */
 
-async function savePortfolioSnapshot(payload) {
-  const { total_asset, total_pnl } = payload;
-  if (total_asset == null && total_pnl == null) return fail('参数错误：total_asset/total_pnl 至少传一个');
-  let totalAssetNum = null;
-  let totalPnlNum = null;
+/**
+ * C-2：DEGRADED → OK 的**受控人工恢复**。全程保持 fail-closed。
+ *
+ * 恢复必须**同时**满足：
+ *   ① 请求显式携带 `manualReviewConfirmed === true`（缺省/非 true 一律拒绝，⛔ 无隐式确认）；
+ *   ② 持久化 latch 当前确为 DEGRADED（ML_OFF 不在本轮授权范围）；
+ *   ③ **重新校验**的当前运行时数据健康为 OK —— 两个独立持久化真值源都要过：
+ *        · `gen1_health_state.runtime_data_health === 'OK'`（由 EOD 健康计算写入）
+ *        · 最新 EOD 信号批次（ml_shadow_signal 同 date）**逐标的** `data_health_status === 'DATA_OK'`
+ *   ④ 合成后的 incoming 健康（含 `economic_health`）非下行 —— 交由 canonical `computeLatchedState` 判定。
+ *
+ * ⛔ 绝不把调用方传入的 health / incomingHealth / runtime_data_health 当作可信健康状态：
+ *    本模块只读持久化真值，请求体只允许 `manualReviewConfirmed` 与 `reviewedBy`。
+ * ⛔ 不改 C3-R2（gen1-data-health.js）｜⛔ 不改 V3.6.4 强制面｜⛔ 不改 EOD 正常 health 写入路径。
+ */
+
+/** 恢复被拒的稳定原因码（机器可读，供审计与测试断言）。 */
+const RECOVERY_REASON = Object.freeze({
+  NOT_CONFIRMED: 'RECOVERY_NOT_CONFIRMED',
+  LATCH_READ_ERROR: 'RECOVERY_LATCH_READ_ERROR',
+  LATCH_NOT_INITIALIZED: 'RECOVERY_LATCH_NOT_INITIALIZED',
+  ML_OFF_OUT_OF_SCOPE: 'RECOVERY_ML_OFF_OUT_OF_SCOPE',
+  ALREADY_UP: 'RECOVERY_ALREADY_UP',
+  RUNTIME_DATA_HEALTH_NOT_OK: 'RECOVERY_RUNTIME_DATA_HEALTH_NOT_OK',
+  HEALTH_BATCH_NOT_OK: 'RECOVERY_HEALTH_BATCH_NOT_OK',
+  HEALTH_BATCH_UNAVAILABLE: 'RECOVERY_HEALTH_BATCH_UNAVAILABLE',
+  GATE_NOT_SATISFIED: 'RECOVERY_GATE_NOT_SATISFIED'
+});
+
+/** 运行时数据健康必须达到的字面值（runGen1ShadowEod 写入的 worstData 口径）。 */
+const REQUIRED_RUNTIME_DATA_HEALTH = 'OK';
+/** 信号批次逐标的健康必须达到的字面值（evaluateDataHealth 的 STATUS 口径）。 */
+const REQUIRED_BATCH_DATA_HEALTH = 'DATA_OK';
+
+function isDownHealth(h) {
+  return DOWN_STATES.indexOf(h) >= 0;
+}
+
+/**
+ * 重新校验**当前**运行时数据健康（⛔ 不读任何调用方传入值）。
+ * 两个独立持久化真值源必须同时为 OK，否则 fail-closed（宁可拒绝，不得放行）。
+ *
+ * @param {object} latch 由 readHealthState 读出的持久化 latch
+ * @returns {Promise<{ok:boolean, reason_code:(string|null), runtime_data_health:(string|null),
+ *   health_batch_date:(string|null), health_batch_codes:string[], health_batch_statuses:string[],
+ *   read_error:(string|null)}>}
+ */
+async function revalidateRuntimeDataHealth(latch) {
+  const runtimeDataHealth = (latch && latch.runtime_data_health != null)
+    ? String(latch.runtime_data_health) : null;
+
+  let batchDate = null;
+  let batchRows = [];
+  let readError = null;
   try {
-    if (total_asset != null) totalAssetNum = parseFiniteNumber(total_asset, { name: 'total_asset', min: Number.EPSILON, max: 1e15 });
-    if (total_pnl != null) totalPnlNum = parseFiniteNumber(total_pnl, { name: 'total_pnl', min: -1e15, max: 1e15 });
-  } catch (e) { return fail(e.message, 400); }
-  const snapshotDate = beijingDateStr();
-  const existRows = await db.query(COLLECTIONS.PORTFOLIO_SNAPSHOT, { snapshot_date: snapshotDate }, { limit: 1 });
-  const exist = existRows.length > 0 ? existRows[0] : null;
-  const positions = await db.query(COLLECTIONS.PORTFOLIO_POSITION, {});
-  const etfs = await db.getEtfList().catch(() => []);
-  const bookPct = bookFromPositions(etfs, positions);
-  let cashBalance = exist && exist.cash_balance != null ? exist.cash_balance : null;
-  let holdingsMv = exist && exist.holdings_mv != null ? exist.holdings_mv : null;
-  let assetSource = exist && exist.asset_source ? exist.asset_source : 'manual';
-  let resolvedAsset = totalAssetNum != null ? totalAssetNum : (exist && exist.total_asset != null ? exist.total_asset : null);
-  let autoPnl = exist && exist.auto_pnl != null ? exist.auto_pnl : null;
-  if (totalAssetNum != null) {
-    try {
-      const live = await loadLiveHoldings();
-      holdingsMv = live.mv.total != null ? live.mv.total : 0;
-      autoPnl = unrealizedPnl(live.holdings, live.prices);
-    } catch (e) {
-      holdingsMv = holdingsMv != null ? holdingsMv : 0;
+    const newest = await db.query(COLLECTIONS.ML_SHADOW_SIGNAL, {}, {
+      orderBy: [{ field: 'date', direction: 'desc' }], limit: 1
+    });
+    batchDate = (newest && newest[0] && newest[0].date) ? String(newest[0].date).slice(0, 10) : null;
+    if (batchDate) {
+      batchRows = await db.query(COLLECTIONS.ML_SHADOW_SIGNAL, { date: batchDate }, {});
     }
-    cashBalance = roundMoney(totalAssetNum - Number(holdingsMv || 0));
-    resolvedAsset = totalAssetNum;
-    assetSource = 'manual';
+  } catch (e) {
+    readError = String((e && e.message) || e);
   }
-  const resolvedPnl = totalPnlNum != null ? totalPnlNum
-    : (exist && exist.total_pnl != null ? exist.total_pnl : autoPnl);
-  await db.upsert(COLLECTIONS.PORTFOLIO_SNAPSHOT, {
-    snapshot_date: snapshotDate,
-    total_asset: resolvedAsset,
-    cash_balance: cashBalance,
-    holdings_mv: holdingsMv,
-    asset_source: assetSource,
-    total_pnl: resolvedPnl,
-    auto_pnl: autoPnl,
-    tech_position: bookPct.tech_position,
-    gold_position: bookPct.gold_position,
-    drug_position: bookPct.drug_position,
-    cash_ratio: bookPct.cash_ratio,
-    positions: positions.map((p) => ({ code: p.code, position: p.current_position || 0 })),
-    updated_at: new Date()
-  }, { snapshot_date: snapshotDate });
-  return ok({ snapshot_date: snapshotDate, saved: true, cash_balance: cashBalance, holdings_mv: holdingsMv });
+
+  const rows = batchRows || [];
+  const codes = rows.map((r) => String((r && r.code) || ''));
+  const statuses = rows.map((r) => String((r && r.data_health_status) || 'MISSING'));
+  const batchAllOk = rows.length > 0 && statuses.every((x) => x === REQUIRED_BATCH_DATA_HEALTH);
+
+  let reason = null;
+  if (readError) reason = RECOVERY_REASON.HEALTH_BATCH_UNAVAILABLE;
+  else if (runtimeDataHealth !== REQUIRED_RUNTIME_DATA_HEALTH) reason = RECOVERY_REASON.RUNTIME_DATA_HEALTH_NOT_OK;
+  else if (!batchAllOk) reason = RECOVERY_REASON.HEALTH_BATCH_NOT_OK;
+
+  return {
+    ok: reason === null,
+    reason_code: reason,
+    runtime_data_health: runtimeDataHealth,
+    health_batch_date: batchDate,
+    health_batch_codes: codes,
+    health_batch_statuses: statuses,
+    read_error: readError
+  };
+}
+
+/** latch 的可审计视图（只取与本动作相关的字段，便于前后对照取证）。 */
+function recoveryLatchView(state) {
+  const s = state || {};
+  return {
+    latched_health: s.latched_health != null ? s.latched_health : null,
+    current_health: s.current_health != null ? s.current_health : null,
+    manual_review_required: s.manual_review_required === true,
+    recovery_allowed: s.recovery_allowed === true,
+    degraded_at: s.degraded_at || null,
+    ml_off_at: s.ml_off_at || null,
+    reviewed_at: s.reviewed_at || null,
+    reviewed_by: s.reviewed_by || null,
+    runtime_data_health: s.runtime_data_health != null ? s.runtime_data_health : null,
+    economic_health: s.economic_health != null ? s.economic_health : null
+  };
+}
+
+/**
+ * POST /api/admin/gen1/health/review —— 受控人工恢复（C-2）。
+ *
+ * @param {object} payload 仅接受 { manualReviewConfirmed:boolean, reviewedBy?:string }
+ */
+async function reviewGen1Health(payload) {
+  const p = payload || {};
+
+  // ① 显式人工确认（fail-closed：缺省 / 非 true 一律拒绝）
+  if (p.manualReviewConfirmed !== true) {
+    return fail('恢复被拒绝：缺少显式人工复核确认（manualReviewConfirmed 必须为 true）'
+      + `［${RECOVERY_REASON.NOT_CONFIRMED}］`, 400);
+  }
+  // reviewed_by 只是**自述标签**，不是认证身份（GOV-GAP-ACTOR：后台单一口令，无自然人身份）
+  const reviewedBy = (typeof p.reviewedBy === 'string' && p.reviewedBy.trim())
+    ? p.reviewedBy.trim().slice(0, 64) : 'admin';
+
+  // ② 重新读取持久化 latch（⛔ 不信任调用方传入的健康值）
+  const latch = await readHealthState(db, COLLECTIONS);
+  if (latch.read_status === READ_STATUS.READ_ERROR) {
+    return fail('恢复被拒绝：健康 latch 读取异常，fail-closed 不写入'
+      + `［${RECOVERY_REASON.LATCH_READ_ERROR}］`, 409);
+  }
+  if (latch.read_status === READ_STATUS.NOT_INITIALIZED) {
+    return fail('恢复被拒绝：健康 latch 尚未初始化'
+      + `［${RECOVERY_REASON.LATCH_NOT_INITIALIZED}］`, 409);
+  }
+
+  // ③ 幂等：当前已非下行 → 不产生任何写入（⛔ 不制造非法状态变化）
+  if (!isDownHealth(latch.latched_health)) {
+    return ok({
+      recovery_applied: false,
+      idempotent: true,
+      reason_code: RECOVERY_REASON.ALREADY_UP,
+      latch_before: recoveryLatchView(latch),
+      latch_after: recoveryLatchView(latch)
+    });
+  }
+  // ML_OFF 不在 C-2 授权范围（本轮只实现 DEGRADED → OK）
+  if (latch.latched_health !== HEALTH.DEGRADED) {
+    return fail(`恢复被拒绝：当前 latch=${latch.latched_health}，不在 C-2 授权范围`
+      + `［${RECOVERY_REASON.ML_OFF_OUT_OF_SCOPE}］`, 409);
+  }
+
+  // ④ 重新校验当前运行时数据健康（两个独立持久化真值源都必须 OK）
+  const reval = await revalidateRuntimeDataHealth(latch);
+  if (!reval.ok) {
+    return fail(`恢复被拒绝：当前运行时数据健康未达 OK（${reval.reason_code}；`
+      + `runtime_data_health=${reval.runtime_data_health}，batch=${reval.health_batch_date}）`, 409);
+  }
+
+  // ⑤ 交给 canonical 计算函数施加恢复（含 economic_health 合成；下行则自动拒绝）
+  const incoming = computeHealthStatus({
+    dataHealth: reval.runtime_data_health,
+    economicHealth: latch.economic_health || 'PENDING'
+  });
+  const latched = computeLatchedState(latch, incoming, {
+    manualReviewConfirmed: true,
+    reviewedBy,
+    now: new Date().toISOString(),
+    runtimeDataHealth: reval.runtime_data_health
+  });
+  if (latched.recovery_applied !== true || isDownHealth(latched.state.latched_health)) {
+    return fail(`恢复被拒绝：恢复条件未满足（${RECOVERY_REASON.GATE_NOT_SATISFIED}；incoming=${incoming}）`, 409);
+  }
+
+  // ⑥ 落库（writeHealthState 对 persist_allowed=false 会跳过写入 —— fail-closed 兜底）
+  const saved = await writeHealthState(db, latched.state, COLLECTIONS);
+  if (saved.persist_allowed === false) {
+    return fail('恢复被拒绝：latch 落库被 fail-closed 跳过'
+      + `［${RECOVERY_REASON.LATCH_READ_ERROR}］`, 409);
+  }
+
+  return ok({
+    recovery_applied: true,
+    idempotent: false,
+    recovered_from: HEALTH.DEGRADED,
+    recovered_to: saved.latched_health,
+    reviewed_by: saved.reviewed_by,
+    reviewed_at: saved.reviewed_at,
+    runtime_data_health: reval.runtime_data_health,
+    health_batch_date: reval.health_batch_date,
+    health_batch_codes: reval.health_batch_codes,
+    latch_before: {
+      latched_health: HEALTH.DEGRADED,
+      manual_review_required: true,
+      recovery_allowed: false,
+      reviewed_at: null
+    },
+    latch_after: recoveryLatchView(saved),
+    gate_after: healthStateToGate(saved)
+  });
 }
 
 /* ---------- 路由 ---------- */
@@ -1056,7 +1299,8 @@ exports.main = async (event = {}, context = {}) => {
   const POST_ONLY = new Set([
     '/api/admin/changePassword', '/api/admin/logout',
     '/api/admin/fundamental/data', '/api/admin/risk',
-    '/api/admin/portfolio/snapshot', '/api/admin/fetch', '/api/admin/intel/refresh'
+    '/api/admin/portfolio/snapshot', '/api/admin/fetch', '/api/admin/intel/refresh',
+    '/api/admin/gen1/health/review'
   ]);
   if (POST_ONLY.has(path) && method !== 'POST') {
     return fail(`接口 ${path} 仅支持 POST`, 405);
@@ -1078,7 +1322,7 @@ exports.main = async (event = {}, context = {}) => {
 
     // 其余 /api/admin/* 统一校验 token（含 changePassword / logout 及所有读写接口）
     if (path.startsWith('/api/admin/')) {
-      const okToken = await verifyToken(getAdminToken(event));
+      const okToken = await verifyAdminToken(db, getAdminToken(event));
       if (!okToken) return fail('未登录或登录已过期', 401);
     }
 
@@ -1106,12 +1350,13 @@ exports.main = async (event = {}, context = {}) => {
     }
     // GET /api/admin/gen1/health
     if (path === '/api/admin/gen1/health') return ok(await getGen1Health());
+    // POST /api/admin/gen1/health/review（C-2：DEGRADED → OK 受控人工恢复）
+    if (path === '/api/admin/gen1/health/review') return reviewGen1Health(body);
     // GET /api/admin/gen2/shadow（只读 Selection Shadow 观察）
     if (path === '/api/admin/gen2/shadow') return ok(await getGen2SelectionShadow(query));
     // GET /api/admin/integrated-shadow（只读 Integrated Shadow 反事实观察，WP7）
     if (path === '/api/admin/integrated-shadow') return ok(await getIntegratedShadow(query));
-    // POST /api/admin/portfolio/snapshot
-    if (path === '/api/admin/portfolio/snapshot') return savePortfolioSnapshot(body);
+    if (path === '/api/admin/portfolio/snapshot') return fail('账户金额已改为自动计算', 410);
     // GET/POST /api/admin/trade
     if (path === '/api/admin/trade') {
       return method === 'POST' ? tradeCRUD(body) : ok((await tradeCRUD({ action: 'list' })).data);
