@@ -68,7 +68,7 @@ async function main(){let cases=0;
   assert.deepStrictEqual(queue.validate(released),released);
   assert.strictEqual(released.state,'OPEN');assert.strictEqual(released.active,null);
   // A released queue accepts the next cycle; a held one cannot be reserved at all.
-  assert.throws(()=>queue.permit(queueControl),'a held cycle never yields a reservation permit');cases++;
+  assert.throws(()=>queue.permit(queueControl),undefined,'a held cycle never yields a reservation permit');cases++;
 
   // 3. Nothing in either plan can send, retry or rewrite the dispatch job.
   for (const steps of [result.steps,drained.steps]) {
@@ -106,7 +106,7 @@ async function main(){let cases=0;
   const foreign={...control,active:{...control.active,request_id:'child:other',token:'token:other'},
     receipts:[{request_id:'child:other',token:'token:other',status:'RUNNING'}]};
   assert.strictEqual(disposition.dispose({job,control:foreign,existing:null,decision:decision(job,control),binding,now:clock}).reason,'SLOT_OCCUPIED_BY_OTHER_IDENTITY');
-  assert.throws(()=>disposition.decode({...document,payload_json:JSON.stringify({...result.record,decision:'CLOSED_ABANDONED'})},job.spec.id,binding),'a sealed disposition cannot be replaced');cases++;
+  assert.throws(()=>disposition.decode({...document,payload_json:JSON.stringify({...result.record,decision:'CLOSED_ABANDONED'})},job.spec.id,binding),undefined,'a sealed disposition cannot be replaced');cases++;
 
   // 6. Only a held job is disposable.
   const settledBoth=await (async()=>{
