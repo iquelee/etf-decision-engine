@@ -25,6 +25,7 @@ function gateway(rows, error) {
     if (id === './common/constants') return { COLLECTIONS };
     if (id === './RELEASE_SOURCE.json') throw new Error('source-only test');
     if (id.startsWith('./common/')) return {};
+    if (id === 'crypto' || id === 'node:crypto') return require('crypto');
     throw new Error('Unexpected dependency: ' + id);
   }}, { filename: 'apiGateway/index.js' });
   return { calls, request: async period => JSON.parse(JSON.stringify(await exports.main({
