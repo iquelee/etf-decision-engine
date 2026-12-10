@@ -485,7 +485,11 @@ async function getDashboard() {
       tech_position: book.tech_position,
       gold_position: book.gold_position,
       cash_ratio: book.cash_ratio,
-      ...formalMarket,
+      ...(formalMarket ? {
+        snapshot_date: formalMarket.snapshot_date,
+        market_regime: formalMarket.market_regime,
+        snapshot_market_regime: formalMarket.snapshot_market_regime
+      } : {}),
       etf_total: book.etf_total,
       innovation_position: book.drug_position,
       overall_risk: overallRisk
