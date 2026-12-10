@@ -14,7 +14,7 @@ const options = database => ({database, collection: plan.collection, document: '
     {...plan.event, document: 'production'}, {...plan.event, name: 'runDecisionEngine'},
     {...plan.event, tcbContext: {env: plan.environment}}, {...plan.event, userInfo: {admin: true}},
     {...plan.event, userInfo: []}, {...plan.event, tcbContext: null}, {...plan.event, body: {}}])
-    assert.throws(() => validateEvent(event), 'extra business arguments or non-empty metadata must fail');
+    assert.throws(() => validateEvent(event), undefined, 'extra business arguments or non-empty metadata must fail');
   const db = createDatabase(); const result = await verify(db);
   assert.strictEqual(result.status, 'PASS'); assert.strictEqual(result.race_winners, 1);
   assert.strictEqual(db.calls.filter(r => r.action === 'add').length, 5);
