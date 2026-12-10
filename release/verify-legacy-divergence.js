@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Preserve V364's lock, verifier, 61-entry acknowledgement and permanent seven
-// forbidden errors. This candidate has a separate, hash-bound five-file delta.
+// forbidden errors. This candidate has a separate, hash-bound eight-file delta.
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const base=require('../scripts/v364-legacy-ack-gate');
 const verifier=require('../scripts/verify-v364-immutable');
@@ -11,6 +11,9 @@ const EXTENSION=Object.freeze({
   'scripts/test-all.js':'V364_CODE_HASH_MISMATCH',
   'scripts/release-preflight.js':'V364_UNEXPECTED_SURFACE_FILE',
   'scripts/tools/reader-source-audit.js':'V364_UNEXPECTED_SURFACE_FILE',
+  'src/common/account-position.js':'V364_UNEXPECTED_SURFACE_FILE',
+  'src/common/utils/core-daily-input.js':'V364_UNEXPECTED_SURFACE_FILE',
+  'src/common/utils/portfolio-account.js':'V364_UNEXPECTED_SURFACE_FILE',
   'src/common/utils/production-history.js':'V364_UNEXPECTED_SURFACE_FILE',
   'src/common/utils/release-identity.js':'V364_UNEXPECTED_SURFACE_FILE'
 });
@@ -26,30 +29,44 @@ const WRITER_FILES=Object.freeze([
   'scripts/writer-gen2-timer-compatibility.js',
   'scripts/writer-package-replay.js'
 ]);
-function writerHashes() {
-  const m=JSON.parse(fs.readFileSync(path.join(ROOT,'release/writer-validation-files.json'),'utf8'));
+const TOOLING_FILES=Object.freeze([
+  'scripts/render-console-bootstrap.js',
+  'scripts/sample-core-tushare.py',
+  'scripts/verify-core-tushare.js',
+  'scripts/verify-deployment-scope.js'
+]);
+function sealHashes(manifestRel,expectedStatus,files,label) {
+  const m=JSON.parse(fs.readFileSync(path.join(ROOT,manifestRel),'utf8'));
   const assert=require('assert');
-  assert.strictEqual(m.status,'ISOLATED_VALIDATION_NOT_PRODUCTION');
-  assert.deepStrictEqual(Object.keys(m.file_sha256).sort(),[...WRITER_FILES].sort());
+  assert.strictEqual(m.status,expectedStatus);
+  assert.deepStrictEqual(Object.keys(m.file_sha256).sort(),[...files].sort());
   for(const [file,value] of Object.entries(m.file_sha256)) {
     assert(/^[a-f0-9]{64}$/.test(value));
     const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT,file),'utf8').replace(/\r\n/g,'\n')).digest('hex');
-    assert.strictEqual(actual,value,'validation file missing or changed:'+file);
+    assert.strictEqual(actual,value,label+' file missing or changed:'+file);
   }
   return m.file_sha256;
 }
+function writerHashes() {
+  return sealHashes('release/writer-validation-files.json','ISOLATED_VALIDATION_NOT_PRODUCTION',WRITER_FILES,'validation');
+}
+function toolingHashes() {
+  return sealHashes('release/tooling-validation-files.json','ISOLATED_TOOLING_NOT_PRODUCTION',TOOLING_FILES,'tooling');
+}
 function evaluate(errors,hashes,readFile = p=>fs.readFileSync(path.join(ROOT,p))) {
   const first=base.classify(errors,base.ACKNOWLEDGED_DIVERGENCE_V364,base.NEVER_ALLOWLISTABLE_7);
-  const acknowledged=[],writerAcknowledged=[],violations=[],writer=writerHashes();
+  const acknowledged=[],writerAcknowledged=[],toolingAcknowledged=[],violations=[],writer=writerHashes(),tooling=toolingHashes();
   for(const e of first.violations) {
     const writerFile=WRITER_FILES.includes(e.path)&&e.code==='V364_UNEXPECTED_SURFACE_FILE';
-    if(base.NEVER_ALLOWLISTABLE_7.includes(e.code)||(!writerFile&&(EXTENSION[e.path]!==e.code||!hashes[e.path]))) {violations.push(e);continue;}
+    const toolingFile=TOOLING_FILES.includes(e.path)&&e.code==='V364_UNEXPECTED_SURFACE_FILE';
+    if(base.NEVER_ALLOWLISTABLE_7.includes(e.code)||(!writerFile&&!toolingFile&&(EXTENSION[e.path]!==e.code||!hashes[e.path]))) {violations.push(e);continue;}
     const sha=crypto.createHash('sha256').update(readFile(e.path).toString('utf8').replace(/\r\n/g,'\n')).digest('hex');
-    if(sha!==(writerFile?writer[e.path]:hashes[e.path]))violations.push({...e,reason:'CANDIDATE_HASH_MISMATCH'});
-    else (writerFile?writerAcknowledged:acknowledged).push({path:e.path,code:e.code,sha256:sha});
+    const expected=writerFile?writer[e.path]:(toolingFile?tooling[e.path]:hashes[e.path]);
+    if(sha!==expected)violations.push({...e,reason:'CANDIDATE_HASH_MISMATCH'});
+    else (writerFile?writerAcknowledged:(toolingFile?toolingAcknowledged:acknowledged)).push({path:e.path,code:e.code,sha256:sha});
   }
   return {acknowledged_base:first.acknowledged.length,acknowledged_v368:acknowledged,
-    acknowledged_writer_validation:writerAcknowledged,violations};
+    acknowledged_writer_validation:writerAcknowledged,acknowledged_tooling:toolingAcknowledged,violations};
 }
 function verify() {
   const manifest=JSON.parse(fs.readFileSync(candidate.MANIFEST,'utf8'));
@@ -64,8 +81,9 @@ function selftest() {
   const manifest=JSON.parse(fs.readFileSync(candidate.MANIFEST,'utf8'));
   const errors=verifier.verify().errors;
   assert.strictEqual(verify().ok,true,'candidate baseline must pass before negative proofs');
-  assert.strictEqual(evaluate(errors,manifest.file_sha256).acknowledged_v368.length,5);
+  assert.strictEqual(evaluate(errors,manifest.file_sha256).acknowledged_v368.length,8);
   assert.strictEqual(evaluate(errors,manifest.file_sha256).acknowledged_writer_validation.length,WRITER_FILES.length);
+  assert.strictEqual(evaluate(errors,manifest.file_sha256).acknowledged_tooling.length,TOOLING_FILES.length);
   const removed=base.classify(errors,{},base.NEVER_ALLOWLISTABLE_7);
   assert.strictEqual(removed.acknowledged.length,0);
   assert.strictEqual(removed.violations.length,errors.length,'empty base allowlist must reject every emitted error');
@@ -76,15 +94,15 @@ function selftest() {
   const tampered=evaluate(errors,manifest.file_sha256,p=>p==='scripts/test-all.js'?Buffer.from('tampered'):fs.readFileSync(path.join(ROOT,p)));
   assert.strictEqual(tampered.violations.length,1);
   assert.strictEqual(tampered.violations[0].reason,'CANDIDATE_HASH_MISMATCH');
-  for(const file of WRITER_FILES) {
+  for(const file of [...WRITER_FILES,...TOOLING_FILES]) {
     const changed=evaluate(errors,manifest.file_sha256,p=>p===file?Buffer.from('tampered'):fs.readFileSync(path.join(ROOT,p)));
-    assert.strictEqual(changed.violations.length,1,'each validation script is independently hash-bound');
+    assert.strictEqual(changed.violations.length,1,'each validation/tooling script is independently hash-bound');
     for(const code of base.NEVER_ALLOWLISTABLE_7)assert.strictEqual(evaluate(errors.concat([{code,path:file}]),manifest.file_sha256).violations.length,1);
   }
   assert.strictEqual(verify().ok,true,'restored real candidate must pass');
   return {ok:true,proofs:'empty allowlist; unknown hash/surface; all seven forbidden errors; candidate tamper; restored candidate',frozen_base_modified:false};
 }
-module.exports={EXTENSION,evaluate,verify,selftest};
+module.exports={EXTENSION,WRITER_FILES,TOOLING_FILES,evaluate,verify,selftest};
 if(require.main===module) {
   try {const r=process.argv.includes('--selftest')?selftest():verify();console.log(JSON.stringify(r,null,2));if(!r.ok)process.exitCode=1;}
   catch(e){console.error(e.message);process.exitCode=1;}

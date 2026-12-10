@@ -12,7 +12,15 @@ function createHarness(root, options = {}) {
   const daily = harness.load('./common/utils/core-daily-input');
   const indicators = harness.load('./common/utils/indicators');
   const { DEFAULT_PARAMS } = harness.load('./common/constants');
-  const byCode = Map.groupBy(harness.rows('etf_daily'), row => row.code);
+  const byCode = new Map();
+  for (const row of harness.rows('etf_daily')) {
+    let series = byCode.get(row.code);
+    if (!series) {
+      series = [];
+      byCode.set(row.code, series);
+    }
+    series.push(row);
+  }
   const bars = [];
   const snapshots = [];
   for (const [code, series] of byCode) {
