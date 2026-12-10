@@ -55,17 +55,17 @@ async function projection(){
   assert.strictEqual(manual.execution_status,'DURABLE_COMPLETE','evidence wins over a bookkeeping disposition');
   for(const bad of [{disposition:{...manualRecord,decision:'CLOSED_MAYBE'}},{disposition:{...manualRecord,decided_at:'not-a-date'}},
     {disposition:{...manualRecord,applied:'yes'}},{disposition:{...manualRecord,operator:'x'}},{disposition:[]}])
-    assert.throws(()=>reconcile.publicReconciliation({...durable,...bad},jobId),'projection must reject '+JSON.stringify(bad));
+    assert.throws(()=>reconcile.publicReconciliation({...durable,...bad},jobId),undefined,'projection must reject '+JSON.stringify(bad));
   assert.throws(()=>reconcile.publicReconciliation({schema:1,job_id:jobId,target:'fetchFundamentalNews',job_state:'PREPARED',
     execution_status:'NOT_DISPATCHED',business_status:'NOT_OBSERVED',reported_issue_count:null,counters:{},disposition:manualRecord,
-    generation_matches:null,controls_held:null,can_release:false,can_retry:false,reconciliation_required:true},jobId),
+    generation_matches:null,controls_held:null,can_release:false,can_retry:false,reconciliation_required:true},jobId),undefined,
   'an undispatched job cannot carry a disposition');cases++;
   for(const bad of [{can_release:true},{can_retry:true},{reconciliation_required:false},{schema:2},
     {job_id:'dispatch:'+'b'.repeat(64)},{target:'runGen1ShadowEod'},{target:'production/runGen2ShadowEod'},
     {execution_status:'FABRICATED'},{job_state:'DRAINING'},{business_status:'SUCCESS'},
     {business_status:'NOT_OBSERVED'},{reported_issue_count:null},{reported_issue_count:-1},
     {counters:{Total:1}},{counters:{inserted:1.5}},{counters:[1]},{generation_matches:'yes'},{controls_held:0}])
-    assert.throws(()=>reconcile.publicReconciliation({...durable,...bad},jobId),'projection must reject '+JSON.stringify(bad));
+    assert.throws(()=>reconcile.publicReconciliation({...durable,...bad},jobId),undefined,'projection must reject '+JSON.stringify(bad));
   const prepared=reconcile.publicReconciliation({schema:1,job_id:jobId,target:'extractFundamental',job_state:'PREPARED',
     execution_status:'NOT_DISPATCHED',business_status:'NOT_OBSERVED',reported_issue_count:null,counters:{},
     generation_matches:null,controls_held:null,can_release:false,can_retry:false,reconciliation_required:true},jobId);
@@ -209,7 +209,7 @@ async function client(job){
   assert.strictEqual(module.summarizeReview([{job_id:status.job_id,target:'fetchFundamentalNews'}],[{...status,state:'HOLD'}],[{...durable,controls_held:true,job_state:'HOLD'}]).confirmed,false);
   assert.strictEqual(module.summarizeReview([{job_id:status.job_id,target:'fetchFundamentalNews'}],[status],
     [{...durable,execution_status:'LEGACY_COMPLETE_NO_SUMMARY',business_status:'NOT_OBSERVED',reported_issue_count:null,counters:{}}]).confirmed,false);
-  assert.throws(()=>module.summarizeReview([{job_id:status.job_id,target:'fetchFundamentalNews'}],[status],[]),'a missing report is never silently skipped');
+  assert.throws(()=>module.summarizeReview([{job_id:status.job_id,target:'fetchFundamentalNews'}],[status],[]),undefined,'a missing report is never silently skipped');
   assert.throws(()=>module.summarizeReview([dailyJob],[],[durable]));cases++;
   const legacy={...durable,execution_status:'LEGACY_COMPLETE_NO_SUMMARY',business_status:'NOT_OBSERVED',reported_issue_count:null,counters:{}};
   assert(module.reconciliationMessage(legacy).includes('旧版完成'));
