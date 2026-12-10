@@ -54,7 +54,7 @@ async function main() {
     await assert.rejects(change(invalid));
   const defaultCas = createBusinessWire({EJSON: JSON, collections: ['active_run_pointer']});
   await assert.rejects(defaultCas.send('database.modifyDocument', {collectionName: 'active_run_pointer', query: JSON.stringify(where),
-    data: JSON.stringify({$set: {run_id: 'new'}}), multi: true, upsert: false}), 'conditional query updates remain denied by default');
+    data: JSON.stringify({$set: {run_id: 'new'}}), multi: true, upsert: false}), undefined, 'conditional query updates remain denied by default');
   console.log('business SDK wire: scalar filters, sorting/pagination, updates, snapshots and unreviewed operations denied PASS (MODEL_ONLY)');
 }
 if (require.main === module) main().catch(error => {console.error(error);process.exitCode = 1;});
