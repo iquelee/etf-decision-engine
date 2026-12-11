@@ -1,10 +1,17 @@
 # ETF 智能仓位决策引擎
 
-CloudBase 生产系统源码。2026-10-27 线上核验：**工程发布 V3.6.7，策略族 V3.6.1**（V3.8 为 shadow 对照）。各云函数按独立批次部署。
+CloudBase 生产系统源码。环境：`tradingview-etf-d0fa42yy57cbc11b`。各云函数按独立批次部署。
 
-当前集成分支另有 **V3.6.8 工程候选**，覆盖发布基线、历史读取和溯源；尚未部署。候选清单为 `ml/manifests/V368_CANDIDATE_MANIFEST.json`，历史 V365 manifest 保留。阶段状态见 `docs/V368_UPDATE_STATUS.md`。
+## 当前状态（2026-12-10 线上只读接口实测；带日期的状态行过期即 stale）
 
-生产源码基线及逐函数观察记录见 `release/production-baseline.json`。集成分支同时包含生产后端 `20487fe` 与前端 `f30d918`；发布前必须通过祖先关系检查，不能仅凭当前目录名或版本字符串判断可部署。
+- **master 最新**：`be2953e`（2026-12-10；PR #68 与 PR #73 均已合并）。
+- **线上引擎**：策略族 `v3.6.1`，工程发布 `v3.6.8`（V3.8 为 shadow 对照）。最新交易日 2026-12-09，revision 64，市场环境 crisis，5 只标的全 WAIT（半导体设备目标仓位 1.5%，其余 0%）。
+- **生产运行时**：11 个云函数仍为 Nodejs16.13。Node24 迁移与 writer 迁移只在仓库内 staged，未部署、未达标，见 `docs/V368_UPDATE_STATUS.md`（最近更新 2026-11-12）。
+- **自动部署已生效**：`.github/workflows/deploy.yml`。前端 push 到 master 改 `web/**` 即自动部署；后端只手动触发，默认 dry-run。凭证为仓库 Secret `TCB_CLOUDBASE_API_KEY`（CloudBase 环境 API 密钥）。
+- **日历**：交易日历覆盖至 2026-12-31，剩 21 天，WARNING，未开自动更新，年底前须续数据。
+- **待办**：CodeQL 8 条告警未修（7 High、1 Medium，见 PR #68 检查页），后续修；其中 2 条是 master 已有告警在新行号上重报。
+
+生产源码基线及逐函数观察记录见 `release/production-baseline.json`（2026-10-27 观察的冻结记录，发布门禁仍以它做祖先检查，不随每次线上变化重写）。发布前必须通过祖先关系检查，不能仅凭当前目录名或版本字符串判断可部署。
 
 ## 架构
 
@@ -16,7 +23,7 @@ CloudBase 生产系统源码。2026-10-27 线上核验：**工程发布 V3.6.7�
 ```
 
 - **cloudfunctions/** — 云函数源码（含 Gen-1/Gen-2/Integrated 三个影子引擎）
-- **web/** — 前端（Vue3 + Vite），V3.6.1 + Gen-1 状态页 + Gen-2 选池观察页
+- **web/** — 前端（Vue3 + Vite），V3.6.1 + Gen-1 状态页 + Gen-2 选池观察页；构建产出三个入口：index.html、legacy.html、rewrite.html
 - **ml/** — Gen-2 Python 研究代码（选池/回测/OOS）
 - **src/common/** — 单一公共源码源，构建时注入各函数
 - **scripts/** — 部署/构建/回测/诊断脚本（build-cloudfunctions.js 源构建 + SHA256 parity）
@@ -26,7 +33,7 @@ CloudBase 生产系统源码。2026-10-27 线上核验：**工程发布 V3.6.7�
 ## 版本真相源
 
 - 策略族 = 后端 `runtime_status.production_engine`（当前 `v3.6.1`）；它不等于工程发布版本。
-- 工程发布 = `v365_run_integrity.engine_version` / `run_history.engine_version`（当前 `v3.6.7`）。
+- 工程发布 = `v365_run_integrity.engine_version` / `run_history.engine_version`（当前 `v3.6.8`，2026-12-10 线上实测；旧 V3.6.7 为 2026-10-27 观察）。
 - 正式决策 selector = `active_run_pointer[production].run_id`，不能用最近一次 runtime 更新代替正式发布。
 - `/api/constants` 下发版本给前端；前端 `web/src/utils/constants.js` 兜底值须同步为 V3.6.1
 - **禁止用文件名日期代替版本**；所有变更走 git commit + SHA256 契约
@@ -43,7 +50,7 @@ CloudBase 生产系统源码。2026-10-27 线上核验：**工程发布 V3.6.7�
 npm test   # A–G：Node / Python / Immutable / 跨语言 parity / Secret scan / 构建 parity / Gen-1 门禁
 ```
 
-任何阶段失败 → 整体退出非零。CI（`.github/workflows/test.yml`）在 push/PR 上跑同套门禁 + GEN2_RULE_V2_BUNDLE 冻结校验。详见 `docs/Test-And-CI-Gates.md`。
+任何阶段失败 → 整体退出非零。CI（`.github/workflows/test.yml`，矩阵 Node 16/22/24 × Python 3.11/3.12）在 push/PR 上跑同套门禁，另加 Gate 6 Immutable、G1-A~H、V365、V365-RM、V364 五道显式门禁。`deploy.yml` 在任何部署前重跑同一套发布门禁。详见 `docs/Test-And-CI-Gates.md`。
 
 ## 部署
 
@@ -62,3 +69,10 @@ node scripts/release-preflight.js --frontend-only --out ../web-release-plan.json
 
 - 仓库不存 node_modules / config.json / cloudbaserc.json（安全），由 prepare-deploy.py 动态生成。
 - 发布后核对目标函数元数据、完整部署树与正式 pointer；线上读链验证与自然运行验收分别记录。
+
+### 自动部署（CI，2026-12-10 起生效）
+
+- 前端：push 到 master 且改动 `web/**` 时自动部署：门禁 → `npm ci` → rewrite 测试 → `vite build` → `tcb hosting deploy web/dist / --verify --safe`。
+- 后端：只接受 workflow_dispatch，选函数名，默认 `dry_run=true`（只打印计划）。CI 不走 `release-preflight.js --apply`（它硬要 `--baseline` 线上函数 ZIP 快照，CI 拿不到），改走门禁 → `build-cloudfunctions.js` → 各函数 `npm install` → 生成最小 `cloudbaserc.json` → `tcb fn deploy`；环境变量与触发器不覆盖，云端现状不变。
+- 凭证：仓库 Secret `TCB_CLOUDBASE_API_KEY`（CloudBase 环境 API 密钥，仅授本环境）。没有它，部署步骤在登录处失败；门禁与构建不受影响。
+- 红线：静态托管部署绝不用 `--prune`，同一桶根目录下还有 `/kindle/`（Kindle 任务看板），prune 会删掉它。
