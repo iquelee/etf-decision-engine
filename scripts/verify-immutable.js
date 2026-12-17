@@ -155,7 +155,7 @@ const G2_REQUIRED_IDS = [
 // 合法升级（新版本 freeze / 重新封印）必须显式同步修改本数组（PR diff 醒目，等同显式审批动作）。
 const ROOT_ANCHORS = [
   { lock: 'ml/manifests/GEN1_IMMUTABLE_LOCK.json', sha256: '138fe886a9f50440f717eaa0739d3144fd5e6418fc8d3d2ad03d1643320501c0' },
-  { lock: 'ml/manifests/V361_IMMUTABLE_LOCK.json', sha256: '1c724381e533dd51e4fd0268bdc14aca0b4f444a458eab6c75c97be78a78f1bd' },
+  { lock: 'ml/manifests/V361_IMMUTABLE_LOCK.json', sha256: 'a389e58011fba8f9240b277bebd52ec744c45746f8db600d12bf44bb79323c6f' },
   { lock: 'ml/gen2/manifests/GEN2_RULE_V2_LOCK.json', sha256: 'd3d40f99dd3d766bd326bf11cc81dcc1168fde4d59693187f1154b2a9e7b2d9c' },
 ];
 for (const a of ROOT_ANCHORS) {

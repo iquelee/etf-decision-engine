@@ -1,7 +1,13 @@
 {
-  "engine_version": "v3.6.1",
-  "decision_v3_sha256": "677fd675cc48f079e551ea28200ecda5f9398c7566e2b1dcad60b8a6f4200393",
+  "engine_version": "v3.6.2",
+  "decision_v3_sha256": "8be8084e8349ea08a72452c1442bb89e487d6f940c18d5d725732d5aa95d8278",
   "decision_sha256": "0a05fe7f0d6cc169ffe35ba51a9e35524e2bd5d8b1c95ac270ccf53f86b4681a",
-  "sealed_at": "2026-09-08",
+  "sealed_at": "2026-12-17",
+  "upgraded_from": {
+    "engine_version": "v3.6.1",
+    "decision_v3_sha256": "677fd675cc48f079e551ea28200ecda5f9398c7566e2b1dcad60b8a6f4200393",
+    "sealed_at": "2026-09-08"
+  },
+  "upgrade_note": "V3.6.2 正式锁升级（2026-12-17）：仅修复 decision-v3.js::patchRunStateMachine 漏解构 params 的 ReferenceError；decision.js 未改动。根锚同步见 scripts/verify-immutable.js ROOT_ANCHORS 与 tests/gen1-ge03-regression-guard.test.js。",
   "rule": "V3.6.1 生产决策核心（decision-v3.js / decision.js）不可修改；任何挑战须升版（V3.6.2+），不得静默改旧版。"
 }

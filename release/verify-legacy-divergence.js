@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 // Preserve V364's lock, verifier, 61-entry acknowledgement and permanent seven
-// forbidden errors. This candidate has a separate, hash-bound eight-file delta.
+// forbidden errors. This candidate has a separate, hash-bound nine-file delta
+// (V3.6.2 lock upgrade adds src/common/utils/decision-v3.js).
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const base=require('../scripts/v364-legacy-ack-gate');
 const verifier=require('../scripts/verify-v364-immutable');
@@ -9,6 +10,7 @@ const candidate=require('../scripts/verify-v365-candidate-manifest');
 const ROOT=path.resolve(__dirname,'..');
 const EXTENSION=Object.freeze({
   'scripts/test-all.js':'V364_CODE_HASH_MISMATCH',
+  'src/common/utils/decision-v3.js':'V364_CODE_HASH_MISMATCH',
   'scripts/release-preflight.js':'V364_UNEXPECTED_SURFACE_FILE',
   'scripts/tools/reader-source-audit.js':'V364_UNEXPECTED_SURFACE_FILE',
   'src/common/account-position.js':'V364_UNEXPECTED_SURFACE_FILE',
@@ -81,7 +83,7 @@ function selftest() {
   const manifest=JSON.parse(fs.readFileSync(candidate.MANIFEST,'utf8'));
   const errors=verifier.verify().errors;
   assert.strictEqual(verify().ok,true,'candidate baseline must pass before negative proofs');
-  assert.strictEqual(evaluate(errors,manifest.file_sha256).acknowledged_v368.length,8);
+  assert.strictEqual(evaluate(errors,manifest.file_sha256).acknowledged_v368.length,Object.keys(EXTENSION).length);
   assert.strictEqual(evaluate(errors,manifest.file_sha256).acknowledged_writer_validation.length,WRITER_FILES.length);
   assert.strictEqual(evaluate(errors,manifest.file_sha256).acknowledged_tooling.length,TOOLING_FILES.length);
   const removed=base.classify(errors,{},base.NEVER_ALLOWLISTABLE_7);

@@ -921,7 +921,10 @@ function bullPullbackHoldOr(action, ctx, current) {
 }
 
 function patchRunStateMachine(ctx) {
-  const { snapshot = {}, fundamental = {}, risk = {}, crowding = {}, positions = {}, etf = {} } = ctx;
+  // V3.6.2 锁升级（2026-12-17）：补齐 params 解构。
+  // 此前漏写 params，导致下方宏驱动分支引用 resolveV3BuildFirstLot(params) 时抛出
+  // ReferenceError: params is not defined（仅 518880 等宏驱动标的在特定空仓条件命中）。
+  const { snapshot = {}, fundamental = {}, risk = {}, crowding = {}, positions = {}, etf = {}, params = {} } = ctx;
   const profile = ctx.etfProfile != null ? ctx.etfProfile : resolveProfile(etf);
   const w = snapshot.w_state || 'W3';
   const f = fundamental.f_state || 'F3';
