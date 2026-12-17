@@ -3,7 +3,7 @@
 - **日期**：2026-12-15
 - **分支**：`feat/gen1-pilot-sunset-prep`（基于 `origin/master` `1675631`）
 - **适用对象**：线上试运行批次 `gen1-formal-pilot-20261201`（模型 `HVT-A-ET-20260830`）及仓库 Gen-1 冗余治理面
-- **状态**：Phase 1 已于 `2026-12-15` 执行并生效（`param_config`：`gen1_authority = "OFF"`、`ml_shadow_observe = false`、`ml_advisory_enabled = false`、`ml_fast_path_enabled = false`、`config_version = "2026-12-15-gen1-pilot-sunset"`），并在 `2026-12-15 22:01:21` 与 `2026-12-16 08:00:44`（+08:00）两个自然调度窗验收通过；**请勿重复执行 `--apply`**。Phase 2（停用 `runGen1ShadowEod` 定时触发器）截至 `2026-12-17` 仍待授权执行；Phase 3 清理路线图见 §4。
+- **状态**：Phase 1 已于 `2026-12-15` 执行并生效（`param_config`：`gen1_authority = "OFF"`、`ml_shadow_observe = false`、`ml_advisory_enabled = false`、`ml_fast_path_enabled = false`、`config_version = "2026-12-15-gen1-pilot-sunset"`），并在 `2026-12-15 22:01:21` 与 `2026-12-16 08:00:44`（+08:00）两个自然调度窗验收通过；**请勿重复执行 `--apply`**。Phase 2 已于 `2026-12-17` 经用户授权执行：移除 `runGen1ShadowEod` 定时触发器 `gen1-eod-weekdays-2220`（云函数与历史集合保留）。Phase 3 清理路线图见 §4。
 
 ---
 
@@ -67,13 +67,13 @@ node release/sunset-gen1-pilot.js --rollback --from-snapshot=<snapshot_path> --c
 3. `runDecisionEngine` 中 Gen-1 Safety/Domain/Execution 链对 V3.6.1 保持纯旁路（`final_target` / `final_action` 100% 由 V3.6.1 决定）。
 4. 前台首页与后台控制台读回正常，无红色报错或空指针异常。
 
-**验收记录**：`2026-12-15 22:01:21` 与 `2026-12-16 08:00:44`（+08:00）两个自然窗均通过：`runtime_status` 显示 `gen1_authority: "OFF"` / `gen1_authority_label: "已关闭"`；`2026-12-17` 只读复核：`active_run_pointer::production` 已推进至 `revision 74`（`expected_trade_date: "2026-12-16"`，`run_manifest: COMPLETE`），`gen1_pilot.published_adoptions: 0`。注意：`runGen1ShadowEod` 仍于工作日 `22:20` 运行并向 `ml_shadow_signal` 写入 5 条/日（函数内硬编码 `ADVISORY`，实际 `advisory_effective: false` / `canary_allowed: false` / `signal_status: NO_OPPORTUNITY`），需 Phase 2 停用触发器后才会停止。
+**验收记录**：`2026-12-15 22:01:21` 与 `2026-12-16 08:00:44`（+08:00）两个自然窗均通过：`runtime_status` 显示 `gen1_authority: "OFF"` / `gen1_authority_label: "已关闭"`；`2026-12-17` 只读复核：`active_run_pointer::production` 已推进至 `revision 74`（`expected_trade_date: "2026-12-16"`，`run_manifest: COMPLETE`），`gen1_pilot.published_adoptions: 0`。注意：Phase 2 停用触发器前，`runGen1ShadowEod` 仍于工作日 `22:20` 运行并向 `ml_shadow_signal` 写入 5 条/日（函数内硬编码 `ADVISORY`，实际 `advisory_effective: false` / `canary_allowed: false` / `signal_status: NO_OPPORTUNITY`）；该触发器已于 `2026-12-17` 移除（见 §3）。
 
 ---
 
 ## 3. Phase 2：停用 `runGen1ShadowEod` 定时触发（Phase 1 稳定 1–2 个交易日后）
 
-> 当前状态（`2026-12-17` 只读复核）：`runGen1ShadowEod` 云函数状态 `Active`，定时触发器 `gen1-eod-weekdays-2220`（`timer`，cron `0 20 22 * * 1-5 *`）仍处于启用状态；需用户单独授权后在 CloudBase 控制台停用（仅禁用触发器，暂不删除云函数与历史集合）。
+> 执行记录（`2026-12-17`）：经用户授权，已移除 `runGen1ShadowEod` 的定时触发器 `gen1-eod-weekdays-2220`（`timer`，cron `0 20 22 * * 1-5 *`）；读回确认云函数 `runGen1ShadowEod` 仍为 `Active` 且 `Triggers: []`，历史集合 `ml_shadow_signal` / `gen1_health_state` 保留只读。
 
 当 `ml_shadow_observe = false` 与 `gen1_authority = "OFF"` 连续稳定运行 1–2 个交易日且无回归后：
 1. 在 CloudBase 控制台禁用 `runGen1ShadowEod` 的定时触发器（先停触发、暂不删除云函数及历史集合 `ml_shadow_signal` / `gen1_health_state`）。
