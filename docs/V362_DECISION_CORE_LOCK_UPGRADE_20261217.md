@@ -74,7 +74,9 @@
 | `node scripts/gen-v365-candidate-manifest.js --check` | BYTE-EQUIVALENT |
 | `node scripts/verify-v365-candidate-manifest.js` | PASS（37 个合格文件逐字节一致） |
 | `node release/verify-legacy-divergence.js`（及 `--selftest`） | `ok: true` / violations 0 / selftest ok |
-| 全量 `npm test` | 见提交说明 / 本轮实测结果 |
+| 全量 `npm test` | **162/162 通过**（Stage A 154/154 + Stage B~G 全绿；提交 `0ed7013` 后实测） |
+
+> 备注：`tests/v365-rh3-promotion-history.test.js` 与 `tests/v365-rpg-f2a.test.js` 的 CALC 守卫以 `git diff --name-only HEAD` 判定；未提交工作区改动会临时触发失败，提交后复测通过（属守卫实现口径，非实际回归）。
 
 ## 4. 未做事项（需单独授权）
 
