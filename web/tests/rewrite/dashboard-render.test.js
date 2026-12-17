@@ -335,6 +335,24 @@ try {
     assert.ok(html.includes('&lt;script&gt;'), '应转义为实体');
   });
 
+  /* ==================== 布局回归守卫 ==================== */
+
+  await ok('★ 布局结构：全部标的位于 .dash-primary 之外全宽显示，且 .tbl-wrap 具备横向溢出保护', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const vm = adaptDashboard(FIXTURES.canonicalDashboard(), RS(), { retrievedAt: REAL });
+    const html = await renderVm(vm);
+    const idxPrimary = html.indexOf('class="dash-primary"');
+    const idxAcct = html.indexOf('账户仓位与估值');
+    const idxCards = html.indexOf('全部标的');
+    assert.ok(idxPrimary >= 0 && idxAcct > idxPrimary && idxCards > idxAcct,
+      '全部标的必须排在账户仓位与估值（.dash-primary 双栏）之后全宽渲染');
+    const compCss = fs.readFileSync(path.resolve('src/rewrite/styles/components.css'), 'utf8');
+    const utilCss = fs.readFileSync(path.resolve('src/rewrite/styles/utilities.css'), 'utf8');
+    assert.match(compCss, /\.tbl-wrap\s*\{[^}]*overflow-x:\s*auto/);
+    assert.match(utilCss, /\.section\s*\{[^}]*min-width:\s*0/);
+  });
+
   console.log('\ndashboard-render.test: ' + pass + ' 项全过');
 } finally {
   await server.close();

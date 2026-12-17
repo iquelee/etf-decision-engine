@@ -86,11 +86,9 @@ const props = defineProps({
         :decision="state.vm.decision"
         :portfolio="state.vm.portfolio"
         :formal-unavailable="state.vm.formalUnavailable"
-      >
-        <CardsSection :cards="state.vm.cards" title="全部标的" />
-      </MarketDecisionSection>
+      />
 
-      <CardsSection v-if="state.vm.accountLoginRequired" :cards="state.vm.cards" title="全部标的" account-limited />
+      <CardsSection :cards="state.vm.cards" title="全部标的" :account-limited="state.vm.accountLoginRequired" />
 
       <!-- 底部：数据质量 / 来源 / 生命周期 -->
       <DataQualitySection
