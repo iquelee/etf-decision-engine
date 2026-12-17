@@ -3,7 +3,7 @@
 - **日期**：2026-12-15
 - **分支**：`feat/gen1-pilot-sunset-prep`（基于 `origin/master` `1675631`）
 - **适用对象**：线上试运行批次 `gen1-formal-pilot-20261201`（模型 `HVT-A-ET-20260830`）及仓库 Gen-1 冗余治理面
-- **状态**：Stage 1（退场脚本 + 单测 + `--dry-run` 预演 + 清理路线图）已就绪；生产 `param_config` 保持只读，等待确认后执行 `--apply`
+- **状态**：Phase 1 已于 `2026-12-15` 执行并生效（`param_config`：`gen1_authority = "OFF"`、`ml_shadow_observe = false`、`ml_advisory_enabled = false`、`ml_fast_path_enabled = false`、`config_version = "2026-12-15-gen1-pilot-sunset"`），并在 `2026-12-15 22:01:21` 与 `2026-12-16 08:00:44`（+08:00）两个自然调度窗验收通过；**请勿重复执行 `--apply`**。Phase 2（停用 `runGen1ShadowEod` 定时触发器）截至 `2026-12-17` 仍待授权执行；Phase 3 清理路线图见 §4。
 
 ---
 
@@ -27,7 +27,7 @@
 
 不修改任何云函数代码、不改动 `V361_IMMUTABLE_LOCK.json` / `GEN1_IMMUTABLE_LOCK.json`，通过受控脚本 [release/sunset-gen1-pilot.js](file:///D:/AI-Projects/Codex/etf-decision-engine/etf-decision-engine/release/sunset-gen1-pilot.js) 直接写 `param_config` 并保留全量审计字段与一键回滚快照。
 
-### 2.1 线上实测 `--dry-run` 变更清单（`env=tradingview-etf-d0fa42yy57cbc11b`）
+### 2.1 线上实测 `--dry-run` 变更清单（执行前记录，`env=tradingview-etf-d0fa42yy57cbc11b`）
 
 | `param_config.key` | 当前线上值（ver） | 退场目标值（next ver） | 操作 | 说明 |
 | :--- | :--- | :--- | :---: | :--- |
@@ -40,6 +40,8 @@
 **显式保留（只读不变）的审计/安全键**：
 - `ml_execution_enabled = false`、`ml_gen1_frozen = true`、`ml_challenger_model_id = "HVT-A-ET-20260830"`、`ml_shadow_bundle_id = "shadow-bundle-v1"`、`v3_shadow_enabled = true`、`v3_6_1_shadow = false`。
 
+> **执行记录**：以上 5 项变更已于 `2026-12-15` 通过 `--apply --confirm-sunset` 执行完毕；执行前快照保存在 `D:/AI-Projects/Codex/etf-decision-engine/_gen1_sunset_receipts_20261215/param_config_before_20261215.json`（请勿删除）。
+
 **权限模拟验证（调用真实 `src/common/utils/gen1-authority.js::resolveAuthority`）**：
 - Before：`CANARY`（`灰度反事实`，`observe_enabled: true`，`config_fast_path_enabled: true`）
 - After：`OFF`（`已关闭`，`observe_enabled: false`，`config_fast_path_enabled: false`，`production_write: false`，`auto_execution: false`）
@@ -50,14 +52,14 @@
 # 1. 只读预演（不写库）
 node release/sunset-gen1-pilot.js --dry-run
 
-# 2. 正式执行退场（落盘 before 快照 + 写 param_config + 写后二次读回校验）
+# 2. 正式执行退场（已于 2026-12-15 执行完毕 —— ⛔ 请勿重复运行）
 node release/sunset-gen1-pilot.js --apply --confirm-sunset
 
 # 3. 紧急一键回滚（按落盘快照精确恢复）
 node release/sunset-gen1-pilot.js --rollback --from-snapshot=<snapshot_path> --confirm-rollback
 ```
 
-### 2.3 Phase 1 投产后自然窗口验收清单
+### 2.3 Phase 1 投产后自然窗口验收清单（2026-12-15 / 12-16 已通过）
 
 在执行 `--apply --confirm-sunset` 后的首个自然调度周期（`22:00` 定稿与次日 `08:00` 复核）：
 1. `runtime_status` 顶层及最新运行摘要显示 `gen1_authority === "OFF"`、`gen1_authority_label === "已关闭"`、`ml_shadow_observe === false`。
@@ -65,9 +67,13 @@ node release/sunset-gen1-pilot.js --rollback --from-snapshot=<snapshot_path> --c
 3. `runDecisionEngine` 中 Gen-1 Safety/Domain/Execution 链对 V3.6.1 保持纯旁路（`final_target` / `final_action` 100% 由 V3.6.1 决定）。
 4. 前台首页与后台控制台读回正常，无红色报错或空指针异常。
 
+**验收记录**：`2026-12-15 22:01:21` 与 `2026-12-16 08:00:44`（+08:00）两个自然窗均通过：`runtime_status` 显示 `gen1_authority: "OFF"` / `gen1_authority_label: "已关闭"`；`active_run_pointer::production` 为 `revision 72`（`expected_trade_date: "2026-12-15"`，`run_manifest: COMPLETE`）；`2026-12-15` 起 `ml_shadow_signal` 新增为 `0`。
+
 ---
 
 ## 3. Phase 2：停用 `runGen1ShadowEod` 定时触发（Phase 1 稳定 1–2 个交易日后）
+
+> 当前状态（`2026-12-17` 交接核查）：`runGen1ShadowEod` 云端定时触发器仍处于开启状态；需用户单独授权后在 CloudBase 控制台停用（仅禁用触发器，暂不删除云函数与历史集合）。
 
 当 `ml_shadow_observe = false` 与 `gen1_authority = "OFF"` 连续稳定运行 1–2 个交易日且无回归后：
 1. 在 CloudBase 控制台禁用 `runGen1ShadowEod` 的定时触发器（先停触发、暂不删除云函数及历史集合 `ml_shadow_signal` / `gen1_health_state`）。
