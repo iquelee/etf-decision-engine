@@ -129,7 +129,10 @@ jobs:
           TCB_CLOUDBASE_API_KEY: ${{ secrets.TCB_CLOUDBASE_API_KEY }}
         run: |
           tcb login --cloudbase-api-key "$TCB_CLOUDBASE_API_KEY" -e "$TCB_ENV_ID"
-          tcb hosting deploy web/dist / -e "$TCB_ENV_ID" --verify --safe
+          # 不要显式传 cloudPath "/"：CLI 的 --verify 清单会生成带前导斜杠的 key，
+          # 与 COS 实际 key 不一致导致校验全部 missing 并触发 --safe 误删入口文件。
+          # 省略第二参数即上传到桶根（cloudPath=""）。
+          tcb hosting deploy web/dist -e "$TCB_ENV_ID" --verify --safe
 
   backend:
     name: Deploy backend (manual)
