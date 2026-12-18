@@ -8,17 +8,24 @@
  *
  * ★ 数值全部来自 adapter 的 `display.*`（⛔ 组件不格式化数字、不重算 gap）。
  */
+import { computed } from 'vue';
 import SectionHeader from '../SectionHeader.vue';
 import ActionBadge from '../domain/ActionBadge.vue';
 import ToneBadge from '../domain/ToneBadge.vue';
 import FieldValue from '../domain/FieldValue.vue';
 
-defineProps({
+const props = defineProps({
   /** adapter 的 cards Field<Array> */
   cards: { type: Object, required: true },
   title: { type: String, default: '标的' },
   accountLimited: { type: Boolean, default: false },
   subtitle: { type: String, default: '' }
+});
+const priority = { adjust: 0, unknown: 1, steady: 2 };
+const displayRows = computed(() => {
+  const rows = props.cards.value || [];
+  return props.accountLimited ? rows : [...rows].sort((a, b) =>
+    priority[a.display.execution.state] - priority[b.display.execution.state]);
 });
 </script>
 
@@ -36,7 +43,7 @@ defineProps({
     </div>
 
     <ul v-else-if="accountLimited" class="etf-navigation-list row-wrap gap-3">
-      <li v-for="c in cards.value" :key="c.display.code">
+      <li v-for="c in displayRows" :key="c.display.code">
         <a class="badge outline touch" :href="c.display.detailHref">{{ c.display.name }} {{ c.display.code }}</a>
       </li>
     </ul>
@@ -51,15 +58,15 @@ defineProps({
               <th>当前操作建议</th>
               <th class="num">当前持仓</th>
               <th class="num">建议操作后仓位</th>
-              <th class="num">本批策略目标</th>
-              <th>超配</th>
+              <th class="num">策略参考仓位</th>
+              <th>仓位偏离</th>
               <th>机会</th>
               <th>风险事件</th>
-              <th>阶段</th>
+              <th>趋势阶段</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="c in cards.value" :key="c.display.code">
+            <tr v-for="c in displayRows" :key="c.display.code">
               <td class="col-name">
                 <a v-if="c.display.detailHref" class="fw-semibold" :href="c.display.detailHref">{{ c.display.name }}</a>
                 <div v-else class="fw-semibold">{{ c.display.name }}</div>
@@ -85,7 +92,7 @@ defineProps({
 
       <!-- 移动：一行一标的（避免横滑） -->
       <div class="tbl-mobile">
-        <article v-for="c in cards.value" :key="c.display.code" class="row-card">
+        <article v-for="c in displayRows" :key="c.display.code" class="row-card">
           <div class="row-head">
             <div>
               <a v-if="c.display.detailHref" class="fw-semibold" :href="c.display.detailHref">{{ c.display.name }}</a>
@@ -97,12 +104,12 @@ defineProps({
           <div class="row-nums">
             <div class="kv"><span class="kv-k">当前持仓</span><span class="kv-v"><FieldValue :d="c.display.current" /></span></div>
             <div class="kv"><span class="kv-k">建议操作后仓位</span><span class="kv-v"><FieldValue :d="c.display.suggested" strong /></span></div>
-            <div class="kv"><span class="kv-k">本批策略目标</span><span class="kv-v"><FieldValue :d="c.display.target" /></span></div>
-            <div class="kv"><span class="kv-k">超配</span><span class="kv-v">{{ c.display.overAlloc }}</span></div>
+            <div class="kv"><span class="kv-k">策略参考仓位</span><span class="kv-v"><FieldValue :d="c.display.target" /></span></div>
+            <div class="kv"><span class="kv-k">仓位偏离</span><span class="kv-v">{{ c.display.overAlloc }}</span></div>
             <div class="kv"><span class="kv-k">机会</span><span class="kv-v">{{ c.display.opportunity }}</span></div>
             <div class="kv"><span class="kv-k">风险事件</span><span class="kv-v">{{ c.display.risk }}</span></div>
           </div>
-          <p class="state-sub mt-2">{{ c.display.stageText }}</p>
+          <p class="state-sub mt-2">{{ c.display.trendStageText }}</p>
           <p v-if="c.display.waitReasonText" class="state-sub">{{ c.display.waitReasonText }}</p>
           <p class="state-sub">{{ c.display.execution.text }} · 数据时点 {{ c.display.dataTime }}</p>
           <p v-if="c.display.publishedActionText" class="state-sub">本批策略动作 · {{ c.display.publishedActionText }}</p>

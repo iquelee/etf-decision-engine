@@ -9,7 +9,7 @@ const { data, phase, error, refresh } = useCoreIntel();
 <template>
   <div class="page">
     <section class="section">
-      <SectionHeader title="情报">
+      <SectionHeader title="基本面观察" subtitle="这些资料帮助解释标的表现，当前操作建议见「全局」和「标的」。">
         <template #actions>
           <button type="button" class="badge outline touch" :disabled="phase === 'loading'" @click="refresh">刷新</button>
         </template>
@@ -23,7 +23,7 @@ const { data, phase, error, refresh } = useCoreIntel();
         <div v-else class="kv-grid">
           <details v-for="card in data.cards" :key="card.code" class="fold">
             <summary>{{ card.name }} · {{ card.code }}</summary>
-            <p>状态 {{ card.state }} · 评分 {{ card.score }}</p>
+            <p>基本面 {{ card.state }} · 评分 {{ card.score }}</p>
             <p v-if="card.updated" class="state-sub">更新时间 {{ card.updated }}</p>
             <ul v-if="card.indicators.length">
               <li v-for="(row, index) in card.indicators" :key="index">

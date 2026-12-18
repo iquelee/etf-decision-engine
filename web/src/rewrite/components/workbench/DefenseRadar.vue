@@ -20,9 +20,8 @@
  */
 import SectionHeader from '../SectionHeader.vue';
 import FieldValue from '../domain/FieldValue.vue';
-import ToneBadge from '../domain/ToneBadge.vue';
 import Fact from '../domain/Fact.vue';
-import { FACT, OWNER } from '../../domain/ownership.js';
+import { FACT } from '../../domain/ownership.js';
 
 defineProps({
   /** adapter 的 `vm.defense` */
@@ -32,18 +31,7 @@ defineProps({
 
 <template>
   <section class="section prio-risk">
-    <SectionHeader
-      eyebrow="防守雷达"
-      title="本批防守评估"
-    >
-      <template v-if="defense.available" #actions>
-        <ToneBadge
-          :text="defense.levelLabel"
-          :tone="defense.available ? defense.levelTone : 'muted'"
-          dot
-        />
-      </template>
-    </SectionHeader>
+    <SectionHeader title="风险与防守依据" />
 
     <!-- 防守不可用：⛔ 不显示 0 分 / ⛔ 不显示 1.00 -->
     <div v-if="!defense.available" class="banner mb-3">
@@ -73,13 +61,6 @@ defineProps({
           <div class="def-hero-note">满分 100</div>
         </div>
 
-        <div class="def-hero-cell">
-          <div class="def-hero-label">防守系数</div>
-          <div class="def-hero-num" :class="{ 'is-missing': defense.factorText.missing }">
-            {{ defense.factorText.text }}
-          </div>
-          <div class="def-hero-note">用于修正策略目标</div>
-        </div>
       </div>
 
       <!-- ★ 顶层冗余字段不一致时的警示（⛔ 不静默选边） -->
@@ -88,21 +69,12 @@ defineProps({
       </div>
 
       <div class="kv-grid">
-        <!-- 风险旗标 = 引用位（主位在「正式决策」，⛔ 本区不形成第二个风险结论） -->
         <div class="kv">
-          <span class="kv-k">风险事件等级</span>
-          <span class="kv-v">
-            <Fact :fact="FACT.RISK_FLAG" role="ref" :ref-to="OWNER.PRIMARY_DECISION">
-              <ToneBadge :text="defense.riskLabel" :tone="defense.riskTone" dot />
-            </Fact>
-          </span>
-        </div>
-        <div class="kv">
-          <span class="kv-k">人工风险覆盖</span>
+          <span class="kv-k">人工风险限制</span>
           <span class="kv-v"><FieldValue :d="defense.riskOverrideText" /></span>
         </div>
         <div class="kv">
-          <span class="kv-k">发布时超配状态</span>
+          <span class="kv-k">发布时仓位偏离</span>
           <span class="kv-v"><Fact :fact="FACT.OVER_ALLOC">{{ defense.overAllocText }}</Fact></span>
         </div>
         <div class="kv">
@@ -115,29 +87,6 @@ defineProps({
         </div>
       </div>
 
-      <hr class="divider" />
-
-      <!-- ★ M5-P1：风险事件 = **引用位**（主位在「情报 / 基本面」）⇒ 本区只给条数，⛔ 不重复渲染清单 -->
-      <div class="section-head">
-        <div>
-          <div class="section-title">风险事件</div>
-          <div class="section-sub">
-            事件详情可在「情报 / 基本面」查看。
-          </div>
-        </div>
-        <ToneBadge
-          :text="defense.events.available ? (defense.events.isEmpty ? '无事件记录' : '共 ' + defense.events.count + ' 条') : '数据未提供'"
-          tone="outline"
-          small
-        />
-      </div>
-      <p class="state-sub mt-2">
-        <Fact :fact="FACT.RISK_EVENTS" role="ref" :ref-to="OWNER.INTELLIGENCE">
-          {{ defense.events.available
-            ? (defense.events.isEmpty ? defense.events.emptyText : '共 ' + defense.events.count + ' 条风险事件')
-            : '数据未提供' }}
-        </Fact>
-      </p>
     </template>
   </section>
 </template>

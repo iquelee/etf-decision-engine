@@ -1,11 +1,17 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { computed, ref, onMounted } from 'vue';
 import { adminApi } from '../../api/request.js';
 import { adminDecisionStatus } from '../../utils/admin-decision-status.js';
 
 const loading = ref(true);
 const error = ref('');
 const list = ref([]);
+const query = ref('');
+const items = computed(() => {
+  const term = query.value.trim().toLowerCase();
+  return list.value.filter(item => !term || [item.key, item.description, item.category]
+    .some(value => typeof value === 'string' && value.toLowerCase().includes(term)));
+});
 const editing = ref(null); // 正在编辑的 key
 const editValue = ref('');
 const saving = ref(false);
@@ -124,17 +130,27 @@ onMounted(load);
     <p v-if="notice" role="status">{{ notice }}</p>
 
     <div class="card">
-      <div class="card-title">参数配置</div>
+      <div class="card-title">策略参数</div>
+      <p class="text-small text-2">此处显示保存值。新结果以之后发布的正式批次为准。</p>
+      <label v-if="list.length" class="form-row">查找参数
+        <input v-model="query" class="input" type="search" placeholder="按说明或参数编号搜索" />
+      </label>
       <div v-if="loading" class="empty">加载中…</div>
-      <table v-else-if="list.length" class="table">
+      <table v-else-if="items.length" class="table">
         <thead>
-          <tr><th>参数键</th><th>说明</th><th>分类</th><th>已保存值</th><th>前值</th><th>保存版本</th><th>操作</th></tr>
+          <tr><th>用途</th><th>已保存值</th><th>上次保存值</th><th>操作</th></tr>
         </thead>
         <tbody>
-          <tr v-for="item in list" :key="item.key">
-            <td class="param-key">{{ item.key }} <span v-if="item.frozen" class="badge muted">已冻结</span></td>
-            <td class="text-2">{{ item.description || '—' }}</td>
-            <td>{{ item.category || '—' }}</td>
+          <tr v-for="item in items" :key="item.key">
+            <td>
+              {{ item.description || '暂无用途说明' }}
+              <span v-if="item.frozen" class="badge muted">只读</span>
+              <details>
+                <summary>查看参数编号</summary>
+                <span class="param-key">{{ item.key }}</span>
+                <span v-if="item.version != null"> · 保存版本 {{ item.version }}</span>
+              </details>
+            </td>
             <td>
               <span v-if="editing === item.key">
                 <select v-if="valueType(item) === 'boolean'" v-model="editValue" class="select" aria-label="布尔参数值">
@@ -147,7 +163,6 @@ onMounted(load);
               <strong v-else>{{ displayValue(item) }}</strong>
             </td>
             <td class="text-2">{{ valueLabel(unwrap(item.prev_value)) }}</td>
-            <td>v{{ item.version }}</td>
             <td>
               <span v-if="editing === item.key" class="flex gap-8">
                 <button class="btn primary" :disabled="saving" @click="saveEdit(item)">保存</button>
@@ -159,7 +174,7 @@ onMounted(load);
           </tr>
         </tbody>
       </table>
-      <div v-else class="empty">{{ error ? '暂无法确认参数记录。' : '暂无参数。' }}</div>
+      <div v-else class="empty">{{ error ? '暂无法确认参数记录。' : list.length ? '没有匹配的参数。' : '暂无参数。' }}</div>
     </div>
   </div>
 </template>

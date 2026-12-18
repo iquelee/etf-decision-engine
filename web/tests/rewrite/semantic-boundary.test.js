@@ -191,11 +191,9 @@ try {
      *   本测试即该裁定的机器守卫（owner 唯一 + 引用位带标记 + 五项仓位主位齐备）。
      */
     assert.equal(ownerOf(FACT.FINAL_TARGET), OWNER.PRIMARY_DECISION, 'finalTarget 唯一主位在「正式决策」（IA-001 RESOLVED）');
-    assert.ok(factsIn(seg).some((x) => x.fact === FACT.FINAL_TARGET && x.role === 'ref'),
-      'finalTarget 在仓位区必须是**带标记的引用位**（⛔ 不得形成第二主位）');
-    assert.ok(seg.includes('引用'), '仓位区的 finalTarget 引用位必须有可见「引用」标记');
-    const refs = factsIn(seg).filter((x) => x.role === 'ref').map((x) => x.fact);
-    assert.ok(refs.includes(FACT.RISK_FLAG), '风险旗标在本区应只作引用位');
+    const facts = factsIn(seg);
+    assert.ok(!facts.some((x) => x.fact === FACT.FINAL_TARGET), '策略参考仓位只在正式决策展开区显示');
+    assert.ok(!facts.some((x) => x.fact === FACT.RISK_FLAG), '风险事件等级只在正式决策显示');
     for (const banned of [FACT.PREMIUM_FLAG, FACT.PREMIUM_RATE, FACT.OVER_ALLOC, FACT.RISK_EVENTS]) {
       assert.ok(!factsIn(seg).some((x) => x.fact === banned), '⛔ 仓位区不得出现 ' + banned + '（各有主位）');
     }
@@ -222,7 +220,7 @@ try {
     for (const need of [FACT.DEFENSE_STATE, FACT.OVER_ALLOC, FACT.PREMIUM_FLAG, FACT.PREMIUM_RATE]) {
       assert.ok(own.includes(need), '防守区应是 ' + need + ' 的主位');
     }
-    assert.ok(factsIn(seg).some((x) => x.fact === FACT.RISK_EVENTS && x.role === 'ref'), '风险事件在本区只作引用位');
+    assert.ok(!factsIn(seg).some((x) => x.fact === FACT.RISK_EVENTS), '风险事件只在情报区显示');
     for (const p of ['应该卖出', '建议卖出', '清仓信号', '立即交易', '下一步操作']) {
       assert.equal(bannedHits(seg, p).length, 0, '⛔ 防守区结论位出现 ' + p);
     }
@@ -236,7 +234,7 @@ try {
     assert.ok(own.includes(FACT.RISK_EVENTS), '风险事件主位在情报区');
     // 空数组纪律（LIVE 实测 risk_events 为空）
     assert.ok(seg.includes('当前没有返回风险事件数据。'), '空数组必须说「没有返回风险事件数据」');
-    assert.ok(seg.includes('这不等于「没有风险」'), '必须显式声明 ⛔ 不等于「没有风险」');
+    assert.ok(seg.includes('当前风险等级见上方「正式决策」。'));
     // 「没有风险」只能出现在禁令说明句里
     assert.equal(bannedHits(seg, '没有风险').length, 0, '⛔ 不得把 [] 说成「没有风险」');
   });
@@ -249,8 +247,7 @@ try {
     assert.ok(intel.includes('当前没有返回风险事件数据。') === false, '有事件时不应再显示空文案');
     const intelOwn = factsIn(intel).filter((x) => x.fact === FACT.RISK_EVENTS && x.role === 'owner');
     assert.equal(intelOwn.length, 1, '风险事件主位应恰好 1 个（情报区）');
-    assert.ok(!factsIn(def).some((x) => x.fact === FACT.RISK_EVENTS && x.role === 'owner'), '⛔ 防守区不得成为风险事件第二主位');
-    assert.ok(def.includes('引用'), '防守区的风险事件必须是带「引用」标记的引用位');
+    assert.ok(!factsIn(def).some((x) => x.fact === FACT.RISK_EVENTS), '防守区不重复展示风险事件');
   });
 
   await ok('★ §六(6) 历史区：只给最近变化，完整审阅指向「复盘」页', async () => {

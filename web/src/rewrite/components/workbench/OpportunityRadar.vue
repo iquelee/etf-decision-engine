@@ -19,28 +19,22 @@ import SectionHeader from '../SectionHeader.vue';
 import FieldValue from '../domain/FieldValue.vue';
 import ToneBadge from '../domain/ToneBadge.vue';
 import Fact from '../domain/Fact.vue';
-import { FACT, OWNER } from '../../domain/ownership.js';
+import { FACT } from '../../domain/ownership.js';
 
 defineProps({
   /** adapter 的 `vm.opportunity` */
-  opportunity: { type: Object, required: true }
+  opportunity: { type: Object, required: true },
+  formalReason: { type: String, default: '' }
 });
 </script>
 
 <template>
   <section class="section prio-advisory">
     <SectionHeader
-      eyebrow="机会 / 辅助信号"
-      title="机会与加仓条件"
+      title="机会评分与新增仓位筛查"
       :subtitle="opportunity.sectionNote"
     >
-      <template #actions>
-        <ToneBadge
-          :text="opportunity.available ? ('机会等级 ' + opportunity.gradeText) : '数据未提供'"
-          :tone="opportunity.available ? opportunity.levelTone : 'muted'"
-          small
-        />
-      </template>
+
     </SectionHeader>
 
     <div v-if="!opportunity.available" class="banner mb-3">
@@ -68,13 +62,6 @@ defineProps({
             </Fact>
           </div>
         </div>
-        <div class="def-hero-cell">
-          <div class="def-hero-label">机会系数</div>
-          <div class="def-hero-num" :class="{ 'is-missing': opportunity.factorText.missing }">
-            {{ opportunity.factorText.text }}
-          </div>
-          <div class="def-hero-note">用于计算策略目标</div>
-        </div>
       </div>
 
       <div class="kv-grid">
@@ -89,26 +76,14 @@ defineProps({
             <span v-if="!opportunity.cooldownText.missing" class="text-11 text-3"> 个交易日</span>
           </span>
         </div>
-        <!-- ★ M5-P1：仓位缺口的**引用位**（主位在「仓位与风险」）——只展示，⛔ 不据此推导动作 -->
-        <div class="kv">
-          <span class="kv-k">本批建议净调整</span>
-          <span class="kv-v">
-            <Fact :fact="FACT.POSITION_GAP" role="ref" :ref-to="OWNER.POSITION_RISK">
-              {{ opportunity.gapText.text }}
-            </Fact>
-          </span>
-        </div>
       </div>
 
-      <hr class="divider" />
-      <p v-if="opportunity.publishedActionText" class="section-title">本批策略动作 · {{ opportunity.publishedActionText }}</p>
-      <p v-if="opportunity.nextAddConditionText.text && !opportunity.nextAddConditionText.missing" class="state-sub mt-2">
-        <Fact :fact="FACT.NEXT_ADD_CONDITION"><FieldValue :d="opportunity.nextAddConditionText" /></Fact>
-      </p>
-      <p v-if="opportunity.conditionQuantNote" class="state-sub mt-2">{{ opportunity.conditionQuantNote }}</p>
       <details class="fold mt-3">
-        <summary>新增仓位的单项筛查 · {{ opportunity.eligibility.summary }}</summary>
-        <p v-if="opportunity.eligibility.available" class="state-sub mb-2">这些是策略计算中的分项结果。</p>
+        <summary>查看新增仓位的筛查项目</summary>
+        <p v-if="!opportunity.nextAddConditionText.missing && opportunity.nextAddConditionText.text !== formalReason" class="state-sub mt-2">
+          <Fact :fact="FACT.NEXT_ADD_CONDITION"><FieldValue :d="opportunity.nextAddConditionText" /></Fact>
+        </p>
+        <p v-if="opportunity.eligibility.available" class="state-sub mb-2">单项通过代表该项符合条件。是否调整由上方的正式决策确定。</p>
         <Fact v-if="opportunity.eligibility.available" :fact="FACT.ADD_ELIGIBILITY">
           <span class="elig-grid">
             <span v-for="it in opportunity.eligibility.items" :key="it.key" class="elig-item">

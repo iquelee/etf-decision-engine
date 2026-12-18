@@ -38,7 +38,7 @@ const VM = (data, opts = {}) => adaptEtfDetail(data, null, {
 });
 
 /** 所有「不可用」文案的集合（⛔ 任何一个都不允许等于 0 / ''） */
-const UNAVAILABLE_TEXTS = ['字段缺失', '数据未提供', '—', '无时间戳', '读取失败'];
+const UNAVAILABLE_TEXTS = ['字段缺失', '数据未提供', '暂未记录', '暂无可用数据', '—', '无时间戳', '读取失败'];
 
 let pass = 0;
 async function ok(label, fn) { await fn(); pass++; console.log('[PASS] ' + label); }
@@ -84,7 +84,7 @@ try {
     assert.equal(f.field.state, 'MISSING', 'null-in-contract ⇒ MISSING');
     assert.equal(f.reason, 'NULL_IN_CONTRACT', '缺失原因必须是 NULL_IN_CONTRACT');
     assert.equal(f.field.missingReason, 'NULL_IN_CONTRACT');
-    assert.equal(f.text, '字段缺失', '⛔ 文案必须是「字段缺失」，不得变 0 / 空串');
+    assert.equal(f.text, '暂未记录', '缺失值保留明确提示，不得变 0 或空串');
     assert.ok(!f.text.includes('0'), '⛔ 不得把 null 说成 0');
     assert.ok(String(f.field.provenance.source).startsWith('contract:'), '来源必须仍是 canonical 契约');
     assert.equal(f.field.provenance.fallbackFrom, null, '⛔ 不得记录/使用 legacy fallback 掩盖 null');
@@ -141,7 +141,7 @@ try {
   await ok('★ M5-P5 组合环境三态：正常 / 字段缺失 / 请求失败 —— 后两者都「数据未提供」且不猜', () => {
     const normal = VM(LIVE()).marketRegime;
     assert.equal(normal.state, 'PROVIDED');
-    assert.equal(normal.title, '组合环境');
+    assert.equal(normal.title, '正式市场环境');
     assert.ok(normal.regimeText && normal.regimeText !== '数据未提供', '正常态必须有可读状态文案');
     assert.ok(normal.provenance && String(normal.provenance.source).includes('/api/dashboard#overview.market_regime'),
       '必须保留 provenance');
@@ -150,7 +150,8 @@ try {
     const missing = VM(LIVE(), { marketRaw: {} }).marketRegime;
     assert.equal(missing.state, 'MISSING');
     assert.equal(missing.regimeText, '数据未提供');
-    assert.ok(missing.unavailableNote.includes('字段缺失'), '缺失原因必须说明是「字段缺失」');
+    assert.equal(missing.missingReason, 'FIELD_ABSENT');
+    assert.equal(missing.unavailableNote, '当前发布记录暂无市场环境。');
 
     const failed = VM(LIVE(), { marketRaw: null, marketError: 'boom' }).marketRegime;
     assert.equal(failed.state, 'ERROR');
@@ -210,9 +211,8 @@ try {
 
   await ok('★ M5-P5 组合环境必须标为「组合环境」，⛔ 不得呈现为当前 ETF 的交易信号', async () => {
     const html = await renderVm(VM(LIVE()));
-    assert.ok(html.includes('组合环境'), '必须标注「组合环境」');
-    assert.ok(html.includes('只读引用：/api/dashboard#overview.market_regime'), '必须带来源说明');
-    assert.ok(html.includes('组合级事实'), '必须声明这是组合级事实');
+    assert.ok(html.includes('正式市场环境'), '必须标注「正式市场环境」');
+    assert.ok(html.includes('来自当前已发布批次的市场判断'), '必须说明数据来自正式批次');
     // 组合环境所在区块不得出现动作/买入类措辞
     const i = html.indexOf('data-fact="' + FACT.MARKET_REGIME + '"');
     const seg = html.slice(Math.max(0, i - 400), i + 600);
@@ -234,13 +234,13 @@ try {
     assert.ok(s0.conditionDisplay.includes('系统性风险'), '⛔ 定性值必须保留（不删除事实）');
 
     /* ② 页头：标签与取值均不变，且仍来自**组合级** */
-    assert.equal(vm.marketRegime.title, '组合环境');
+    assert.equal(vm.marketRegime.title, '正式市场环境');
     assert.equal(vm.marketRegime.regimeRaw, 'defensive');
     assert.equal(vm.marketRegime.regimeText, '防守');
 
     /* ③ 两个事实**同时在页面上**，且文案可区分（⛔ 不合并、不互覆盖） */
     const html = await renderVm(vm);
-    assert.ok(html.includes('组合环境'), '组合环境必须存在');
+    assert.ok(html.includes('正式市场环境'), '正式市场环境必须存在');
     assert.ok(html.includes('决策时点市场环境'), '决策时点市场环境必须存在');
     assert.ok(html.includes('防守'), '组合级取值必须保留');
     assert.ok(html.includes('系统性风险'), '引擎决策时点取值必须保留');

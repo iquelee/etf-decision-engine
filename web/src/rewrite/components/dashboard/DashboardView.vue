@@ -74,8 +74,9 @@ const props = defineProps({
     <template v-else>
       <!-- 第一主区：市场环境 + 正式决策（视觉权重最高） -->
       <section v-if="state.vm.accountLoginRequired" class="section">
-        <h3 class="section-title">市场环境</h3>
+        <h3 class="section-title">正式市场环境</h3>
         <p v-if="state.vm.market.regime.state === 'PROVIDED'">{{ state.vm.market.regimeLabel }}</p>
+        <p v-else class="state-sub">暂无法确认正式市场环境。</p>
         <p>登录后查看资产、持仓和执行建议。</p>
         <RouterLink class="badge outline touch" :to="{ name: 'Login', query: { redirect: '/dashboard' } }">登录查看账户</RouterLink>
       </section>
@@ -87,12 +88,7 @@ const props = defineProps({
         :formal-unavailable="state.vm.formalUnavailable"
       />
 
-      <!-- 第三主区：标的 -->
-      <CardsSection
-        :cards="state.vm.cards"
-        title="全部标的"
-        :account-limited="state.vm.accountLoginRequired"
-      />
+      <CardsSection :cards="state.vm.cards" title="全部标的" :account-limited="state.vm.accountLoginRequired" />
 
       <!-- 底部：数据质量 / 来源 / 生命周期 -->
       <DataQualitySection

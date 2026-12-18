@@ -33,13 +33,13 @@ t.ok('dashboard：市场环境优先取 overview.market_regime（枚举），非
   assert.match(vm.headline.marketRegime.provenance.source, /overview\.market_regime/);
 });
 
-t.ok('dashboard：枚举缺失时用 three_questions.market_status 兜底，并显式标注 derived', () => {
+t.ok('dashboard：正式市场环境缺失时保留待确认状态，不用旧标签填补', () => {
   const live = JSON.parse(JSON.stringify(FIXTURES.liveDashboard()));
   delete live.overview.market_regime;
   const vm = adaptDashboard(live, null);
-  assert.equal(vm.headline.marketRegimeIsFallback, true);
-  assert.equal(val(vm.headline.marketRegime), '防守');
-  assert.equal(vm.headline.marketRegime.provenance.derived, true, '兜底必须标 derived');
+  assert.equal(vm.headline.marketRegimeIsFallback, false);
+  assert.equal(vm.market.regimeCode, null);
+  assert.equal(vm.market.regime.state, FIELD_STATE.MISSING);
 });
 
 t.ok('dashboard：风险取 overview.overall_risk（线上 three_questions 无 risk_status）', () => {

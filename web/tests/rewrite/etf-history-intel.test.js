@@ -57,7 +57,7 @@ t.ok('★ history-changes：检出对比变化（动作 / 风险 / 目标），�
     assert.ok(c.label && c.from !== undefined && c.to !== undefined, '变化项必须有 label/from/to');
     assert.ok(!/原因|因为|由于/.test(JSON.stringify(c)), '⛔ 不得推断变化原因');
   }
-  assert.ok(h.changeNote.includes('不推断原因'), '必须声明不推断原因');
+  assert.ok(h.changeNote.includes('相邻两次发布记录'), '说明变化比较的依据');
 });
 
 t.ok('history-normal：变化条目按「较新日期」归属', () => {
@@ -86,9 +86,9 @@ t.ok('★★ history 五态文案**两两不同**（未请求 / 读取失败 / �
 
   const texts = [notRequested.text, failed.text, empty.text, malformed.text];
   assert.equal(new Set(texts).size, 4, '四种状态文案必须互不相同，实际：' + JSON.stringify(texts));
-  assert.ok(notRequested.text.includes('数据未提供'));
+  assert.ok(notRequested.text.includes('暂无法核实历史决策'));
   assert.ok(failed.text.includes('读取失败'));
-  assert.ok(empty.text.includes('为空'));
+  assert.ok(empty.text.includes('暂无历史决策'));
   assert.equal(normal.text, '', '有数据时不得有任何占位文案');
 });
 
@@ -104,9 +104,9 @@ t.ok('★★ 禁止：任何一种"无历史"状态都**不得**出现伪造的�
   }
 });
 
-t.ok('★ 禁止：无历史时必须显示「不伪造」说明（UNAVAILABLE / MISSING 场景）', () => {
+t.ok('历史记录不可用时提供查询入口说明', () => {
   const h = vmOf(M4('etf-normal.json'), undefined).decisionHistory;
-  assert.ok(h.note.includes('不会用当前决策字段拼装历史'), '必须显式声明不伪造');
+  assert.match(h.note, /复盘页按日期重新查询/);
 });
 
 t.ok('history-error：非数组 ⇒ 显式缺失且不抛异常', () => {
@@ -182,7 +182,7 @@ t.ok('fundamental-missing：整块「数据未提供」', () => {
   // decision-missing 场景仍带 fundamental ⇒ 应可用；用 malformed 测整块缺失
   const it2 = vmOf(M4('etf-malformed.json'), []).intelligence;
   assert.equal(it2.available, false);
-  assert.equal(it2.fundamental.fStateText, '数据未提供');
+  assert.equal(it2.fundamental.fStateText, '暂无可用数据');
   assert.equal(it2.layers.available, false);
   assert.ok(it.available !== undefined);
 });

@@ -11,11 +11,11 @@ const { data, phase, error, refresh } = useCoreFetchLog();
   <section class="section">
     <SectionHeader title="数据源与抓取">
       <template #actions>
-        <a href="./legacy.html#/admin/data" class="badge outline touch">抓取操作</a>
+        <a href="./legacy.html#/admin/data" class="badge outline touch">手动更新数据</a>
         <button type="button" class="badge outline touch" :disabled="phase === 'loading'" @click="refresh">刷新</button>
       </template>
     </SectionHeader>
-    <PageStateBlock v-if="phase !== 'ready'" :phase="phase" :error="error" loading-text="正在读取抓取日志" @retry="refresh" />
+    <PageStateBlock v-if="phase !== 'ready'" :phase="phase" :error="error" loading-text="正在读取数据更新记录" @retry="refresh" />
     <template v-else>
       <div class="mb-4">
         <h3>日线定稿与正式发布</h3>
@@ -27,7 +27,7 @@ const { data, phase, error, refresh } = useCoreFetchLog();
             </dd></div>
             <div class="kv"><dt class="kv-k">已定稿</dt><dd class="kv-v">{{ data.daily.latest.count }}</dd></div>
             <div class="kv"><dt class="kv-k">缺失标的</dt><dd class="kv-v">{{ data.daily.latest.missingCodes }}</dd></div>
-            <div class="kv"><dt class="kv-k">采集结果记录时间（北京时间）</dt><dd class="kv-v">{{ data.daily.latest.time }}</dd></div>
+            <div class="kv"><dt class="kv-k">最近结果时间（北京时间）</dt><dd class="kv-v">{{ data.daily.latest.time }}</dd></div>
           </template>
         </dl>
         <p v-if="!data.daily.latest" class="state-sub">{{ data.daily.absentText }}</p>
@@ -36,7 +36,7 @@ const { data, phase, error, refresh } = useCoreFetchLog();
         </ul>
       </div>
       <div v-if="data.providers.length || data.controls.length" class="mb-4">
-        <h3>情报采集与抽取</h3>
+        <h3>情报采集与整理</h3>
         <ul>
           <li v-for="task in data.controls" :key="task.title">{{ task.title }} · {{ task.status }}</li>
           <li v-for="source in data.providers" :key="source.title">
@@ -56,7 +56,7 @@ const { data, phase, error, refresh } = useCoreFetchLog();
           <tr v-for="(row, index) in data.rows" :key="index">
             <td>{{ row.time }}</td><td>{{ row.source }}</td><td>{{ row.task }}</td>
             <td><ToneBadge :text="row.status" :tone="row.tone" small /></td>
-            <td>{{ row.count }}</td><td class="core-wrap">{{ row.error || '—' }}</td>
+            <td>{{ row.count }}</td><td class="core-wrap">{{ row.error ? '有处理记录' : '—' }}<details v-if="row.error" class="fold"><summary>查看排查信息</summary>{{ row.error }}</details></td>
           </tr>
         </tbody>
         </table>

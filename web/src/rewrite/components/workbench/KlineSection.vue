@@ -53,13 +53,13 @@ defineProps({
 
     <!-- ① 未提供（未请求 / 契约缺失） -->
     <div v-else-if="!kline.available && kline.state === 'UNAVAILABLE'" class="banner mb-3">
-      <div class="banner-text">K 线<b>数据未提供</b>。本页不会用其它来源的价格替代。</div>
+      <div class="banner-text">暂无可显示的行情走势。</div>
     </div>
 
     <!-- ② 显式缺失（畸形响应） -->
     <div v-else-if="!kline.available" class="banner mb-3">
       <div class="banner-text">
-        K 线<b>字段缺失</b>（后端返回结构异常）。⛔ 与「没有行情数据」不是同一状态，故不显示空图。
+        行情格式异常，暂时无法绘图。请刷新后重试。
       </div>
     </div>
 

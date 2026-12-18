@@ -67,9 +67,9 @@ t.ok('opportunity-missing：整族显式缺失，⛔ 不得显示 0 分', () => 
    * ⚠️ SPEC §9 状态机：这里是**字段级**缺失（键被删）⇒ `MISSING/字段缺失`；
    *    「整块未下发」才是 `UNAVAILABLE/数据未提供`。两者都合法，但都 ⛔ 不得是 `0`。
    */
-  assert.ok(['字段缺失', '数据未提供'].includes(o.scoreText.text), '必须是显式缺失文案，实际 ' + o.scoreText.text);
+  assert.ok(['暂未记录', '暂无可用数据', '数据未提供'].includes(o.scoreText.text), '必须是显式缺失文案，实际 ' + o.scoreText.text);
   assert.notEqual(o.scoreText.text, '0', '⛔ 缺失不得显示 0');
-  assert.equal(o.addModeText, '字段缺失');
+  assert.equal(o.addModeText, '暂未记录');
   assert.equal(o.eligibility.available, false);
   assert.equal(o.eligibility.overallText, '数据未提供');
 });
@@ -135,7 +135,7 @@ t.ok('defense-inactive：level=0 且**无** score/factor ⇒ 显式缺失（⛔ 
   assert.equal(d.reasonText, '无防守信号');
   assert.equal(d.scoreText.missing, true, 'score 必须显式缺失');
   // ⚠️ `level=0` 时后端**没有** score 键 ⇒ FIELD_ABSENT（「字段缺失」），⛔ 不得是 0
-  assert.ok(['字段缺失', '数据未提供'].includes(d.scoreText.text), '实际 ' + d.scoreText.text);
+  assert.ok(['暂未记录', '暂无可用数据', '数据未提供'].includes(d.scoreText.text), '实际 ' + d.scoreText.text);
   assert.notEqual(d.scoreText.text, '0', '⛔ 不得补 0');
   assert.equal(d.factorText.missing, true, 'factor 必须显式缺失');
   assert.notEqual(d.factorText.text, '1.00', '⛔ 不得补 1.00');
@@ -146,7 +146,7 @@ t.ok('defense-missing：整族「数据未提供」，⛔ 前端不得自行重�
   const d = vmOf(M4('etf-defense-missing.json')).defense;
   assert.equal(d.available, false);
   assert.equal(d.active, null, '⛔ 不得凭 W 态推断"有防守"');
-  assert.equal(d.levelLabel, '数据未提供');
+  assert.equal(d.levelLabel, '暂无可用数据');
   assert.equal(d.scoreText.missing, true);
   const json = JSON.stringify(d);
   assert.ok(!/自行推算|按周线重算/.test(json.replace(d.readonlyNote, '')), '⛔ 不得出现重算痕迹');
@@ -178,7 +178,7 @@ t.ok('★ risk-events-empty：`[]` ⇒ 「当前没有返回风险事件数据�
   assert.equal(d.events.count, 0);
   assert.equal(d.events.isEmpty, true);
   assert.equal(d.events.emptyText, '当前没有返回风险事件数据。');
-  assert.ok(d.events.emptyNote.includes('不等于'), '必须显式声明 ≠ 没有风险');
+  assert.match(d.events.emptyNote, /当前风险等级见上方/);
   assert.ok(!d.events.emptyText.includes('没有风险'), '⛔ 不得出现「没有风险」');
 });
 

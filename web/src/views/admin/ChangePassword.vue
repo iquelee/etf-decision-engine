@@ -34,16 +34,16 @@ async function submit() {
     <div class="card pwd-card">
       <div class="card-title">修改登录密码 <span class="sub">改密后旧会话失效，需重新登录</span></div>
       <div class="form-row">
-        <label class="form-label">原密码</label>
-        <input v-model="oldPwd" type="password" class="input" placeholder="当前密码" autocomplete="current-password" />
+        <label for="current-password" class="form-label">原密码</label>
+        <input id="current-password" v-model="oldPwd" type="password" class="input" placeholder="当前密码" autocomplete="current-password" />
       </div>
       <div class="form-row">
-        <label class="form-label">新密码（至少 4 位）</label>
-        <input v-model="newPwd" type="password" class="input" placeholder="新密码" autocomplete="new-password" />
+        <label for="new-password" class="form-label">新密码（至少 4 位）</label>
+        <input id="new-password" v-model="newPwd" type="password" class="input" placeholder="新密码" autocomplete="new-password" />
       </div>
       <div class="form-row">
-        <label class="form-label">确认新密码</label>
-        <input v-model="confirmPwd" type="password" class="input" placeholder="再次输入新密码" autocomplete="new-password" />
+        <label for="confirm-password" class="form-label">确认新密码</label>
+        <input id="confirm-password" v-model="confirmPwd" type="password" class="input" placeholder="再次输入新密码" autocomplete="new-password" />
       </div>
       <div v-if="error" class="login-error">{{ error }}</div>
       <button class="btn primary" :disabled="saving" @click="submit">

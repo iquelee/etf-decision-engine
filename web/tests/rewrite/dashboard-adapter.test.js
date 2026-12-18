@@ -93,7 +93,8 @@ t.ok('正式决策：动作分类计数 + 关注列表（非 WAIT/HOLD 才进关
   assert.deepEqual(vm.decision.counts, { total: 5, reduce: 1, hold: 1, add: 0, wait: 3, other: 0 });
   assert.equal(vm.decision.attention.length, 1);
   assert.equal(vm.decision.attention[0].display.code, '513310');
-  assert.equal(vm.decision.attention[0].display.action, '战略减仓');
+  assert.equal(vm.decision.attention[0].display.action, '暂无可执行调整');
+  assert.equal(vm.decision.attention[0].display.publishedActionText, '战略减仓');
   assert.equal(vm.decision.attention[0].display.attention, true);
   assert.equal(vm.decision.identity.includes('Safety Core'), true, '正式决策身份必须写明 Safety Core');
 });
@@ -184,7 +185,7 @@ t.ok('C canonical 字段为 null ⇒ MISSING/NULL_IN_CONTRACT，⛔ 不 fallback
   const c0 = vm.cards.value[0];
   assert.equal(c0.production.value.finalTargetPct.state, FIELD_STATE.MISSING);
   assert.equal(c0.production.value.finalTargetPct.missingReason, MISSING_REASON.NULL_IN_CONTRACT);
-  assert.equal(c0.display.gen1.probabilityText, '字段缺失');
+  assert.equal(c0.display.gen1.probabilityText, '暂未记录');
   assert.equal(c0.display.gen1.available, true, 'gen1 块已下发 ⇒ 卡片级 Gen-1 可用（只是该字段为 null）');
 });
 
@@ -198,7 +199,7 @@ t.ok('D canonical 字段缺失 ⇒ FIELD_ABSENT（与「块未下发」区分）
   const c0 = vm.cards.value[0];
   assert.equal(c0.production.value.riskFlag.state, FIELD_STATE.MISSING);
   assert.equal(c0.production.value.riskFlag.missingReason, MISSING_REASON.FIELD_ABSENT);
-  assert.equal(c0.display.gen1.safetyReasonText, '字段缺失');
+  assert.equal(c0.display.gen1.safetyReasonText, '暂未记录');
   // 对照：整块不存在 ⇒ UNAVAILABLE
   const data2 = clone(FIXTURES.liveDashboard());
   const vm2 = adaptDashboard(data2, RS(), {});
@@ -211,8 +212,8 @@ t.ok('D canonical 字段缺失 ⇒ FIELD_ABSENT（与「块未下发」区分）
 t.ok('E legacy-only：Gen-1 通道 = NONE ⇒ 显式「数据未提供」，⛔ 不用 ml_shadow 反推', () => {
   const vm = adaptDashboard(FIXTURES.liveDashboard(), null, {});
   assert.equal(vm.gen1.sourceChannel, 'NONE');
-  assert.equal(vm.gen1.authorityLabel.text, '数据未提供');
-  assert.equal(vm.gen1.healthLabel.text, '数据未提供');
+  assert.equal(vm.gen1.authorityLabel.text, '暂无可用数据');
+  assert.equal(vm.gen1.healthLabel.text, '暂无可用数据');
   assert.equal(vm.gen1.authority.state, FIELD_STATE.UNAVAILABLE);
   assert.ok(vm.gen1.channelCaveat.includes('未提供'), '必须显式说明未提供');
   // legacy 回退存在，但必须被标记
@@ -233,7 +234,7 @@ t.ok('★ 生命周期：仅 API 真实可读的维度才有值，其余「数�
   assert.ok(provided[0].caveat.includes('不是同一概念'), '必须显式区分，⛔ 不得合并表述');
   assert.equal(vm.lifecycle.unavailableCount, 7);
   for (const it of vm.lifecycle.items.filter((i) => !i.provided)) {
-    assert.equal(it.valueText, '数据未提供');
+    assert.equal(it.valueText, '暂无可用数据');
     assert.ok(it.reasonText && it.reasonText.length > 0, it.dim + ' 必须给出缺失原因');
   }
 });
@@ -243,7 +244,7 @@ t.ok('★ 生命周期：runtime_status 与 system_runtime 均不可读 ⇒ 8/8 
   delete data.system_runtime;                       // 无契约
   const vm = adaptDashboard(data, null, {});        // 且无 runtime_status
   assert.equal(vm.lifecycle.unavailableCount, 8);
-  for (const it of vm.lifecycle.items) assert.equal(it.valueText, '数据未提供');
+  for (const it of vm.lifecycle.items) assert.equal(it.valueText, '暂无可用数据');
   // 反向守卫：VM 中不得出现任何写死的状态值
   const json = JSON.stringify(vm.lifecycle);
   for (const s of ['NOT_STARTED', 'NOT_GRANTED', 'NOT_EXECUTED', 'V3.6.5']) {
@@ -282,7 +283,7 @@ t.ok('边界字段组：三态（true/false/null）⛔ 不压扁；含反例', (
   assert.equal(byKey.gen1_broker_wired.value.text, '否');
   // runtime_status 不可读 ⇒ 全部未提供
   const vm2 = adaptDashboard(FIXTURES.liveDashboard(), null, {});
-  assert.equal(vm2.boundaryFields.every((b) => b.value.text === '数据未提供'), true);
+  assert.equal(vm2.boundaryFields.every((b) => b.value.text === '暂无可用数据'), true);
 });
 
 /* ==================== 新鲜度 ==================== */
@@ -324,7 +325,7 @@ t.ok('发布窗口内等待，超时后滞后，最近运行时间不能掩盖�
   const missing = evaluate('23:00:00');
   assert.equal(missing.freshness.snapshot.level, 'MISSING');
   assert.equal(missing.freshness.snapshot.text, '无时间戳');
-  assert.equal(missing.asOf.snapshotDate.text, '字段缺失');
+  assert.equal(missing.asOf.snapshotDate.text, '暂未记录');
 });
 
 /* ==================== F：malformed ==================== */
@@ -333,14 +334,14 @@ t.ok('F malformed：不抛异常，逐字段降级为显式缺失', () => {
   let vm;
   assert.doesNotThrow(() => { vm = adaptDashboard(FIXTURES.malformed(), RS(), {}); });
   assert.equal(vm.available, true);
-  assert.equal(vm.market.regimeLabel, '数据未提供', 'overview 是字符串 ⇒ 整块不可用');
+  assert.equal(vm.market.regimeLabel, '暂无可用数据', 'overview 是字符串 ⇒ 整块不可用');
   // cards 原始 4 条中 3 条是 null / 42 / 'x'（非对象）⇒ 被过滤，仅保留 1 条合法对象
   assert.equal(vm.cards.state, FIELD_STATE.PROVIDED);
   assert.equal(vm.cards.value.length, 1);
   assert.equal(vm.decision.counts.total, 1);
   const c0 = vm.cards.value[0];
   // 约定：display.code / display.name 是**展示字符串**（缺失时同样给出显式文案），其余为 {text,missing,…} 结构
-  assert.equal(c0.display.name, '字段缺失', 'name=null ⇒ 显式文案，⛔ 不留空白');
+  assert.equal(c0.display.name, '暂未记录', 'name=null ⇒ 显式文案，⛔ 不留空白');
   assert.equal(c0.display.code, '513310');
   assert.equal(c0.display.target.missing, true, 'final_target 缺失必须显式');
   assert.equal(typeof c0.display.action, 'string');

@@ -19,11 +19,11 @@ const freshTone = (level) => (level === 'FRESH' ? 'good' : level === 'STALE' ? '
 
     <div class="kv-grid">
       <div class="kv">
-        <span class="kv-k">决策</span>
+        <span class="kv-k">正式决策</span>
         <span class="kv-v"><FreshnessBadge :freshness="vm.freshness.decision" /></span>
       </div>
       <div class="kv">
-        <span class="kv-k">快照</span>
+        <span class="kv-k">技术指标</span>
         <span class="kv-v"><FreshnessBadge :freshness="vm.freshness.snapshot" /></span>
       </div>
       <div class="kv">
@@ -43,14 +43,14 @@ const freshTone = (level) => (level === 'FRESH' ? 'good' : level === 'STALE' ? '
         </span>
       </div>
       <div class="kv">
-        <span class="kv-k">取数时刻</span>
+        <span class="kv-k">页面查询时间</span>
         <span class="kv-v">{{ vm.provenance.retrievedAtText || '—' }}</span>
       </div>
     </div>
 
     <details class="fold mt-3">
       <summary>查看数据来源与待核对项目</summary>
-      <p class="state-sub">标的数据 · {{ vm.provenance.source }}</p>
+      <p class="state-sub">标的数据来自行情、指标和已发布决策记录。</p>
       <p class="state-sub">市场环境 · {{ vm.marketRegime.sourceNote }}</p>
       <ul v-if="vm.missingItems.length" class="block-list">
         <li v-for="m in vm.missingItems" :key="m.k">

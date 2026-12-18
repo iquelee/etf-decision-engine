@@ -36,8 +36,7 @@ defineProps({
 <template>
   <section class="section prio-position">
     <SectionHeader
-      eyebrow="仓位与风险"
-      title="持仓、建议与配置"
+      title="持仓与仓位配置"
     />
 
     <div class="pos-grid">
@@ -54,8 +53,8 @@ defineProps({
           <div class="pos-num-label">当前仓位</div>
         </div>
         <div class="kv-grid">
-          <div class="kv"><span class="kv-k">核心（实际）</span><span class="kv-v">{{ position.realCoreText.text }}</span></div>
-          <div class="kv"><span class="kv-k">交易（实际）</span><span class="kv-v">{{ position.realTradeText.text }}</span></div>
+          <div class="kv"><span class="kv-k">实际核心仓</span><span class="kv-v">{{ position.realCoreText.text }}</span></div>
+          <div class="kv"><span class="kv-k">实际交易仓</span><span class="kv-v">{{ position.realTradeText.text }}</span></div>
           <div class="kv"><span class="kv-k">已登记份额</span><span class="kv-v"><FieldValue :d="position.sharesText" /></span></div>
           <div class="kv"><span class="kv-k">成本价</span><span class="kv-v"><FieldValue :d="position.avgCostText" /></span></div>
         </div>
@@ -70,21 +69,15 @@ defineProps({
           <span class="pos-card-kind">{{ boundaries.positionKinds.suggested }}</span>
         </div>
         <div class="pos-card-note">{{ boundaries.positionKindNotes.suggested }}</div>
-        <div class="pos-card-main">
-          <div class="pos-num" :class="{ 'is-missing': decision.finalTargetText.missing }">
-            <Fact :fact="FACT.FINAL_TARGET" role="ref" :ref-to="OWNER.PRIMARY_DECISION">{{ decision.finalTargetText.text }}</Fact>
-          </div>
-          <div class="pos-num-label">本批策略目标</div>
-        </div>
         <div class="kv-grid">
-          <div class="kv"><span class="kv-k">发布时建议核心仓</span><span class="kv-v">{{ decision.suggestedCoreText.text }}</span></div>
-          <div class="kv"><span class="kv-k">发布时建议交易仓</span><span class="kv-v">{{ decision.suggestedTradeText.text }}</span></div>
+          <div class="kv"><span class="kv-k">策略目标中的核心仓</span><span class="kv-v">{{ decision.suggestedCoreText.text }}</span></div>
+          <div class="kv"><span class="kv-k">策略目标中的交易仓</span><span class="kv-v">{{ decision.suggestedTradeText.text }}</span></div>
           <div class="kv">
             <span class="kv-k">建议操作后仓位</span>
             <span class="kv-v"><Fact :fact="FACT.SUGGESTED_POSITION"><FieldValue :d="decision.suggestedPositionText" /></Fact></span>
           </div>
           <div class="kv">
-            <span class="kv-k">本批目标区间</span>
+            <span class="kv-k">本批参考区间</span>
             <span class="kv-v"><Fact :fact="FACT.TARGET_BAND">{{ decision.targetBand.rangeText }}</Fact></span>
           </div>
         </div>
@@ -108,14 +101,8 @@ defineProps({
           <span class="pos-card-kind">{{ position.configBand.kindLabel }}</span>
         </div>
         <div class="pos-card-note">{{ position.configBand.kindNote }}</div>
-        <div class="pos-card-main">
-          <div class="pos-num" :class="{ 'is-missing': position.configBand.stdText.missing }">
-            {{ position.configBand.stdText.text }}
-          </div>
-          <div class="pos-num-label">配置标准目标</div>
-        </div>
         <div class="kv-grid">
-          <div class="kv"><span class="kv-k">配置带</span><span class="kv-v">{{ position.configBand.rangeText }}</span></div>
+          <div class="kv"><span class="kv-k">配置区间</span><span class="kv-v">{{ position.configBand.rangeText }}</span></div>
           <div class="kv"><span class="kv-k">仓位上限</span><span class="kv-v"><Fact :fact="FACT.MAX_POSITION"><FieldValue :d="position.maxPositionText" /></Fact></span></div>
           <div class="kv"><span class="kv-k">战略上限</span><span class="kv-v"><FieldValue :d="position.maxStrategicText" /></span></div>
           <div class="kv">
@@ -126,12 +113,5 @@ defineProps({
       </div>
     </div>
 
-    <hr class="divider" />
-
-    <!-- ★ M5-P1：风险族**不在本区展开**（各自有主位）⇒ 此处只给引用位，⛔ 不形成第二套风险结论 -->
-    <p class="state-sub">
-      风险事件等级
-      <Fact :fact="FACT.RISK_FLAG" role="ref" :ref-to="OWNER.PRIMARY_DECISION">{{ risk.flagText }}</Fact>
-    </p>
   </section>
 </template>

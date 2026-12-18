@@ -2,6 +2,7 @@ import { hasValue, readField } from '../domain/provenance.js';
 import { pctText, positionChangeText, withMissingText } from '../domain/display.js';
 
 const ACTIONS = new Set(['BUILD', 'ADD', 'HOLD', 'WAIT', 'TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT']);
+const ORDER_ACTIONS = new Set(['BUILD', 'ADD', 'TACTICAL_REDUCE', 'STRATEGIC_REDUCE', 'EXIT']);
 const PENDING_LABEL = {
   POSITION_CHANGED: '待重新评估',
   POSITION_UNCONFIRMED: '待核对持仓',
@@ -49,7 +50,22 @@ export function adaptCurrentExecution(action, suggested, gap, current, prov) {
       reason: current.reason, actionText: '待确认', summary: { state: 'unknown', text }
     };
   }
-  return { action, suggested, gap, reason: null, summary: executionSummary(action, suggested, gap) };
+  const summary = executionSummary(action, suggested, gap);
+  const directional = ORDER_ACTIONS.has(action.value);
+  if (directional && summary.state === 'unknown') {
+    const pending = readField({}, 'current_execution', prov);
+    return {
+      action, suggested: pending, gap: pending, reason: 'EXECUTION_UNCONFIRMED',
+      actionText: '待确认', summary
+    };
+  }
+  if (directional && summary.state === 'steady') {
+    return {
+      action, suggested, gap, reason: 'ZERO_ADJUSTMENT', actionText: '暂无可执行调整',
+      summary: { state: 'steady', text: '本批建议净调整为 0 个百分点' }
+    };
+  }
+  return { action, suggested, gap, reason: null, summary };
 }
 
 export function executionPositionText(field, execution, isChange = false) {

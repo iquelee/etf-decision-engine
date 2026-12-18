@@ -1,3 +1,4 @@
+import { trendStageLabel } from '../domain/labels.js';
 /**
  * Dashboard 适配器（web/src/rewrite/adapters/dashboard.js）
  * 规范依据：SPEC §2 / §4.1 / §4.2 / §6 / §7 / §9 / 附录 A
@@ -165,25 +166,11 @@ export function adaptDashboard(data, runtimeStatus = null, meta = {}) {
  */
 function adaptHeadline(overview, tq) {
   const regimeEnum = readField(overview, 'market_regime', P('overview.market_regime'));
-  const marketStatus = readField(tq, 'market_status', P('three_questions.market_status'));
   const risk = readField(overview, 'overall_risk', P('overview.overall_risk'));
 
-  let marketRegime;
-  if (regimeEnum.state === FIELD_STATE.PROVIDED) {
-    marketRegime = regimeEnum;
-  } else if (marketStatus.state === FIELD_STATE.PROVIDED) {
-    marketRegime = provided(marketStatus.value, provenance({
-      source: 'api:/api/dashboard#three_questions.market_status',
-      authority: AUTHORITY.SAFETY_CORE,
-      derived: true
-    }));
-  } else {
-    marketRegime = unavailable(MISSING_REASON.CONTRACT_NOT_PROVIDED, P('overview.market_regime'));
-  }
-
   return Object.freeze({
-    marketRegime,
-    marketRegimeIsFallback: regimeEnum.state !== FIELD_STATE.PROVIDED && marketStatus.state === FIELD_STATE.PROVIDED,
+    marketRegime: regimeEnum,
+    marketRegimeIsFallback: false,
     risk,
     mostWorth: readField(tq, 'most_worth', P('three_questions.most_worth')),
     mostDefend: readBlock(tq, 'most_defend', P('three_questions.most_defend')),
@@ -217,9 +204,7 @@ function adaptMarket(headline, overview, tq, verified) {
     regimeTone: hasValue(regime) ? toneForRegime(regimeCode) : 'muted',
     regimeIsFallback: headline.marketRegimeIsFallback,
     regimeSourceText: regime.provenance ? regime.provenance.source : '',
-    regimeSourceNote: headline.marketRegimeIsFallback
-      ? '展示兜底：枚举 market_regime 缺失，此处使用后端已本地化的 market_status'
-      : '',
+    regimeSourceNote: '来自当前已发布批次',
 
     /** 后端已本地化的市场描述（`three_questions.market_status`，如「防守」） */
     statusText: rawTxt(statusF),
@@ -404,7 +389,7 @@ function adaptCard(c, P0) {
   const curF = readField(c, 'current_position', P0);
   const ftF = readField(c, 'final_target', P0);
   const gapF = readField(c, 'position_gap', P0);
-  const suggestedF = readField(c, 'suggest_position', P0);
+  const suggestedF = readField(c, Object.hasOwn(c, 'suggested_position') ? 'suggested_position' : 'suggest_position', P0);
   const current = adaptCurrentExecution(actionF, suggestedF, gapF, c.current_execution, P('cards.current_execution'));
   const minF = readField(c, 'target_min', P0);
   const maxF = readField(c, 'target_max', P0);
@@ -459,14 +444,14 @@ function adaptCard(c, P0) {
       detailHref: typeof c.code === 'string' && /^\d{6}$/.test(c.code) ? '#/etf/' + c.code : null,
       name: rawTxt(readField(c, 'name', P0)).text,
       action: current.actionText || (hasValue(current.action) ? actionLabel(current.action.value) : fieldStateText(current.action.state)),
-      actionTone: hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
+      actionTone: !current.actionText && hasValue(current.action) ? toneForAction(current.action.value) : 'muted',
       /** 是否需关注（与 decision.attention 同判据，见 attentionOf） */
       attention: attentionOf(current.action, current.gap, riskF),
       current: actualPositionText(curF),
       suggested: executionPositionText(current.suggested, current),
       execution: current.summary,
       publishedActionText: current.reason && current.reason !== 'ALREADY_FLAT' && hasValue(actionF)
-        && actionF.value !== current.action.value ? actionLabel(actionF.value) : null,
+        && (current.actionText || actionF.value !== current.action.value) ? actionLabel(actionF.value) : null,
       target: pct(ftF),
       gap: executionPositionText(current.gap, current, true),
       band: (hasValue(minF) && hasValue(maxF))
@@ -478,7 +463,7 @@ function adaptCard(c, P0) {
       opportunity: [hasValue(gradeF) ? gradeF.value : '', hasValue(scoreF) ? score(scoreF).text + ' 分' : ''].filter(Boolean).join(' · ') || '暂无机会评级',
       opportunityTone: level.tone,
       stageText: hasValue(stageTextF) ? String(stageTextF.value) : fieldStateText(stageTextF.state),
-      trendStageText: hasValue(stageCodeF) ? ('阶段 ' + stageCodeF.value) : fieldStateText(stageCodeF.state),
+      trendStageText: hasValue(stageCodeF) ? trendStageLabel(stageCodeF.value) : fieldStateText(stageCodeF.state),
       dataTime: dateTxt(dataTimeF).text,
       /**
        * ⚠️ `wait_reason` 线上实测为 `null`，语义是「**无等待原因**」（并非字段缺失）。

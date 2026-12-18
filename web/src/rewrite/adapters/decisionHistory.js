@@ -94,7 +94,7 @@ export function adaptDecisionHistory(raw, meta = {}) {
       reason: MISSING_REASON.RUNTIME_STATUS_UNAVAILABLE,
       count: 0, items: Object.freeze([]), changes: Object.freeze([]), changedCount: 0,
       text: '历史决策读取失败。',
-      note: '⛔ 读取失败与「无历史记录」不是同一状态，故文案不同；⛔ 本页不会用当前字段补一条假历史。',
+      note: '请刷新后重试。',
       freshness: null
     });
   }
@@ -107,7 +107,7 @@ export function adaptDecisionHistory(raw, meta = {}) {
       available: false,
       reason: MISSING_REASON.FIELD_ABSENT,
       count: 0, items: Object.freeze([]), changes: Object.freeze([]), changedCount: 0,
-      text: '历史决策字段缺失（后端返回结构异常）。',
+      text: '历史决策记录格式异常。',
       note: HISTORY_UNAVAILABLE_NOTE,
       freshness: null
     });

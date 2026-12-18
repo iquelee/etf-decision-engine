@@ -47,7 +47,7 @@ defineProps({
 
     <!-- 基本面不可用 -->
     <div v-if="!intelligence.available" class="banner mb-3">
-      <div class="banner-text">基本面<b>数据未提供</b>。本页不会用其它来源替代。</div>
+      <div class="banner-text">暂无可核实的基本面记录。</div>
     </div>
 
     <template v-else>
@@ -67,7 +67,7 @@ defineProps({
             <span class="kv-v"><FieldValue :d="intelligence.fundamental.updatedAtText" /></span>
           </div>
           <div class="kv">
-            <span class="kv-k">综合信号（后端原始值）</span>
+            <span class="kv-k">基本面综合信号值</span>
             <span class="kv-v">
               <template v-if="intelligence.detail.finalSignalText !== null">
                 {{ intelligence.detail.finalSignalText }}
@@ -86,7 +86,7 @@ defineProps({
         <div>
           <div class="section-title">分层证据</div>
           <div class="section-sub">
-            权重为后端原始权重（⛔ 不是百分比）；信号值为后端原始值（⛔ 本页不解释量纲）
+            权重反映各类证据参与计算的比重。综合结果见基本面评级。
           </div>
         </div>
         <ToneBadge
@@ -123,7 +123,7 @@ defineProps({
             <div class="section-title">风险事件</div>
             <div class="section-sub">
               <template v-if="intelligence.riskEvents.isEmpty">{{ intelligence.riskEvents.emptyNote }}</template>
-              <template v-else>来自后端事件记录</template>
+              <template v-else>来自已登记的风险事件</template>
             </div>
           </div>
         </div>
@@ -137,14 +137,10 @@ defineProps({
           </li>
         </ul>
         <div v-else class="banner">
-          <div class="banner-text">风险事件字段未提供。</div>
+          <div class="banner-text">暂无法核实风险事件记录。</div>
         </div>
       </Fact>
 
-      <p class="state-sub mt-3">
-        本区<b>不消费</b>的载荷块：{{ intelligence.notConsumed.join('、') }}
-        —— 属「基本面」页范围，⛔ 不搬进工作台。
-      </p>
     </template>
   </section>
 </template>

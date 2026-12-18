@@ -33,11 +33,11 @@ const eventTypes = [
 
 function typeLabel(t) {
   const m = eventTypes.find((x) => x.key === t);
-  return m ? m.label : t;
+  return m?.label || (t ? '其他已登记事件' : '类型未记录');
 }
 
 function riskFlagLabel(flag) {
-  return RISK_FLAG_LABELS[flag] || flag || '—';
+  return RISK_FLAG_LABELS[flag] || '等级待核实';
 }
 
 function riskFlagTone(flag) {
@@ -197,7 +197,7 @@ onMounted(() => { load(); loadEtfs(); });
       <div v-if="loading" class="empty">加载中…</div>
       <table v-else-if="events.length" class="table">
         <thead>
-          <tr><th>触发时间</th><th>ETF 范围</th><th>类型</th><th>风险等级</th><th>熔断条件</th><th>登记状态</th><th>理由</th><th>操作</th></tr>
+          <tr><th>触发时间</th><th>ETF 范围</th><th>类型</th><th>风险等级</th><th>是否启用风险熔断</th><th>登记状态</th><th>理由</th><th>操作</th></tr>
         </thead>
         <tbody>
           <tr v-for="ev in events" :key="ev._id" :class="{ 'row-over': ev.status === 'active' && usesCircuitBreaker(ev) }">

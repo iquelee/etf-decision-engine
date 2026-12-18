@@ -5,9 +5,9 @@ import { adaptProduction } from '../adapters/production.js';
 import { adaptCoreFetchHealth, adaptFetchLog, fetchStatusLabel, fetchStatusTone } from '../adapters/adminRuntime.js';
 import { useCoreReadPage } from './useCoreReadPage.js';
 import { rawText, dateText, dateTimeText, pctText, positionChangeText, scoreText, withMissingText } from '../domain/display.js';
-import { actionLabel } from '../domain/labels.js';
+import { actionLabel, stateLabel } from '../domain/labels.js';
 import { hasValue } from '../domain/provenance.js';
-import { coreFetchLogRows } from '../../utils/core-fetch-log.js';
+import { coreFetchLogRows, fetchTaskLabel, fetchSourceLabel } from '../../utils/core-fetch-log.js';
 
 export function useCoreIntel() {
   return useCoreReadPage(async () => {
@@ -21,7 +21,7 @@ export function useCoreIntel() {
       cards: (f.cards.value || []).map((card) => ({
         code: rawText(card.code).text,
         name: rawText(card.name).text,
-        state: withMissingText(rawText(card.fState), '待评估').text,
+        state: hasValue(card.fState) ? stateLabel(card.fState.value) : '待评估',
         score: withMissingText(scoreText(card.fScore), '待评估').text,
         updated: hasValue(card.updatedAt) ? dateTimeText(card.updatedAt).text : '',
         indicators: (card.indicators.value || []).map((row) => ({
@@ -86,8 +86,8 @@ export function useCoreFetchLog() {
     if (!hasValue(log.list)) throw new Error('抓取日志返回异常，请重试。');
     const rows = log.list.value.map((row) => ({
       time: dateTimeText(row.fetchTime).text,
-      source: rawText(row.source).text,
-      task: rawText(row.taskName).text,
+      source: fetchSourceLabel(row.source.value),
+      task: fetchTaskLabel(row.taskName.value),
       status: fetchStatusLabel(row.status.value),
       tone: fetchStatusTone(row.status.value),
       count: row.itemCount.value ?? '未记录',
