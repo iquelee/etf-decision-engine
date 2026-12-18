@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('assert');
+const {cloneJson} = require('./lib/clone-json');
 const {evaluate} = require('../probes/v3-core-platform/warm-evidence');
 const scheduled = '2026-11-12T07:42:00.000Z';
 function observation(id, source, instance = '0123456789abcdef01234567') {
@@ -16,7 +17,7 @@ const input = {before: observation('before', null), native: observation('native'
     {request_id: 'native', source: 'TRIGGER_TIMER', terminal: true, status: 200, ret: 0, end_epoch_ms: 1000},
     {request_id: 'after', source: 'API', terminal: true, status: 200, ret: 0, start_epoch_ms: 1001} ]}};
 assert.strictEqual(evaluate(input).status, 'NOT_QUALIFIED_TIME_SEMANTICS_UNVERIFIED');
-function rejected(change) {const x = structuredClone(input);change(x);assert.strictEqual(evaluate(x).status, 'NOT_QUALIFIED');}
+function rejected(change) {const x = cloneJson(input);change(x);assert.strictEqual(evaluate(x).status, 'NOT_QUALIFIED');}
 rejected(x => x.after.observation.runtime_instance = '1123456789abcdef01234567');
 rejected(x => x.after.observation.trigger_source = 'timer');
 rejected(x => x.provider.complete = false);

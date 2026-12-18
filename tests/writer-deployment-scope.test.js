@@ -29,12 +29,19 @@ function mutate(change) {
 
 function main() {
   let cases = 0;
+  const scope = JSON.parse(fs.readFileSync(SCOPE, 'utf8'));
+  const evidenceExists = typeof scope.evidence_dir === 'string' && fs.existsSync(scope.evidence_dir);
+  const allowAbsentEvidence = process.env.ETF_TEST_EVIDENCE_MODE === 'portable' && !evidenceExists;
   const baseline = verify();
   assert(baseline.ok, 'the committed application must verify: ' + JSON.stringify(baseline.errors));
-  assert.strictEqual(baseline.evidence, 'VERIFIED', 'the sealed zips must be re-read locally');
+  assert.strictEqual(
+    baseline.evidence,
+    allowAbsentEvidence ? 'ABSENT_SKIPPED' : 'VERIFIED',
+    allowAbsentEvidence
+      ? 'portable mode with absent evidence_dir must report ABSENT_SKIPPED'
+      : 'the sealed zips must be re-read locally'
+  );
   cases += 1;
-
-  const scope = JSON.parse(fs.readFileSync(SCOPE, 'utf8'));
   assert.strictEqual(scope.functions.length, 7);
   assert.deepStrictEqual(scope.functions.map((row) => row.function_name).sort(),
     ['adminGateway', 'extractFundamental', 'fetchDailyData', 'fetchFundamentalNews', 'fetchRealtimeData',
@@ -78,8 +85,28 @@ function main() {
   // Local evidence: bytes and in-package config are re-read, not trusted.
   const withEvidence = (() => {
     const copy = JSON.parse(fs.readFileSync(SCOPE, 'utf8'));
-    copy.functions[1].zip_bytes += 1;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'writer-scope-'));
+    if (allowAbsentEvidence) {
+      const evDir = path.join(dir, 'evidence');
+      for (const row of copy.functions) {
+        const pkgDir = path.join(evDir, row.group, row.package);
+        fs.mkdirSync(pkgDir, {recursive: true});
+        fs.writeFileSync(path.join(evDir, row.group, row.package + '.zip'), Buffer.alloc(row.zip_bytes));
+        fs.writeFileSync(path.join(pkgDir, 'config.json'), JSON.stringify({
+          timeout: row.timeout_seconds,
+          triggers: Array(row.package_declared_triggers).fill({})
+        }));
+        fs.writeFileSync(path.join(pkgDir, 'SOURCE_IDENTITY.json'), JSON.stringify({
+          deployment_profile: copy.deployment_profile,
+          physical_function_name: row.physical_function_name,
+          signed_target: row.signed_target,
+          source_commit: copy.source_commit
+        }));
+        fs.writeFileSync(path.join(pkgDir, 'index.js'), "deployment: 'core-in-place-v1'");
+      }
+      copy.evidence_dir = evDir;
+    }
+    copy.functions[1].zip_bytes += 1;
     const file = path.join(dir, 'scope.json');
     fs.writeFileSync(file, JSON.stringify(copy));
     try { return verify({scopePath: file}); } finally { fs.rmSync(dir, {recursive: true, force: true}); }

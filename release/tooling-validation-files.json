@@ -1,0 +1,10 @@
+{
+  "status": "ISOLATED_TOOLING_NOT_PRODUCTION",
+  "hash_basis": "SHA256 of UTF-8 file bytes after CRLF to LF normalization",
+  "file_sha256": {
+    "scripts/render-console-bootstrap.js": "06159702cb3a311f911ef252fe97be55ad533b6ec89e474fa780b75441754a6e",
+    "scripts/sample-core-tushare.py": "1874b790df0830e786f9bda564542f6327157dcb5fa49293c5a3487c66f4b3aa",
+    "scripts/verify-core-tushare.js": "43e47c747bf0bc09cde4014341ee303ca61d7bac635c9cd379c85f2e6f027ae7",
+    "scripts/verify-deployment-scope.js": "8511dada67d4a7490de4bbfc7d7152cef7c462791159d2d8ef66de891d56dbdf"
+  }
+}

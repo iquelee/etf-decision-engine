@@ -1,4 +1,4 @@
-import calendar from '../../../../src/common/data/cn-trading-calendar.v1.json' with { type: 'json' };
+import calendar from './trading-calendar.js';
 
 const holidays = new Set(calendar.holidays);
 const specialTradingDays = new Set(calendar.special_trading_days);

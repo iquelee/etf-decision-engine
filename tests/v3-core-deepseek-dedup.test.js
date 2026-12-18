@@ -6,6 +6,7 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const constants = require('../src/common/constants');
+const { cloneJson } = require('./lib/clone-json');
 const fund = require('../src/common/utils/fundamental');
 const { COLLECTIONS: C } = constants;
 
@@ -21,12 +22,12 @@ function fixture() {
   });
   const update = (table, where, patch) => {
     const selected = rows(table).filter((row) => matches(row, where));
-    selected.forEach((row) => Object.assign(row, structuredClone(patch)));
+    selected.forEach((row) => Object.assign(row, cloneJson(patch)));
     return selected.length;
   };
   const add = (table, doc) => {
     const id = doc._id || String(++nextId);
-    rows(table).push({ ...structuredClone(doc), _id: id });
+    rows(table).push({ ...cloneJson(doc), _id: id });
     return { id };
   };
   const db = {
@@ -38,7 +39,7 @@ function fixture() {
         }
         return 0;
       });
-      return structuredClone(found.slice(0, options.limit || found.length));
+      return cloneJson(found.slice(0, options.limit || found.length));
     },
     upsert: async (table, doc, key) => {
       if (table === C.FUNDAMENTAL_EVIDENCE && interruptedEvidenceWrite) {

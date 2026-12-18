@@ -1,0 +1,207 @@
+# deploy.yml — ETF 决策引擎自动部署（v1）
+#
+# 前端：push 到 master 且改动 web/** 时自动部署（先跑发布门禁，再构建、再上静态托管）；
+#       也可 workflow_dispatch 手动触发（target=frontend）。
+# 后端：只接受 workflow_dispatch（target=backend），第一次默认 dry_run=true，只打印计划不真部署；
+#       看过计划、确认无误后，把 dry_run 设为 false 再跑一次。
+#
+# 【与本地发布流程的差异，如实说明】
+# 本地发布走 scripts/release-preflight.js --apply，它硬性要求 --baseline（已核验的线上函数
+# ZIP 快照目录 D:/AI-Projects/Codex/etf-decision-engine/_gen2-online-baseline），CI 拿不到
+# 这个目录，所以 CI 不走 release-preflight.js --apply，改走下面这条等价路径：
+#   发布门禁（与 preflight --apply 相同的四道门）→ node scripts/build-cloudfunctions.js
+#   → 各函数 npm install --omit=dev（依赖只来自各自 package.json：@cloudbase/node-sdk + axios）
+#   → 生成最小 cloudbaserc.json → tcb fn deploy。
+# 本地基线路径（公司电脑）仍是参照路径；CI 路径与本地路径的唯一实质差异是依赖来源
+# （线上快照恢复 → package.json 新装），config.json 不恢复、环境变量与定时触发器不覆盖、
+# 云端现状保持不变——与 prepare-deploy.py 生成的 cloudbaserc 行为一致。
+# 唯一未验证的假设：tcb fn deploy 在函数目录里没有 config.json 时，沿用云端现有触发器与
+# 环境变量（与本地流程的假设相同）。第一次真部署前，先用 dry_run 看计划，部署后逐个核对
+# 函数详情页的触发器与环境变量。
+#
+# 【凭证】只用一个 GitHub Secret：TCB_CLOUDBASE_API_KEY。
+# 在 CloudBase 控制台给 tradingview-etf-d0fa42yy57cbc11b 这个环境创建一个环境 API 密钥
+# （环境级，只授这一个环境），把值存为仓库 Secret TCB_CLOUDBASE_API_KEY。
+# 绝不把密钥写进仓库、写进 workflow 文件、打进日志。
+#
+# 【红线】静态托管部署绝不用 --prune：同一个桶根目录下还有 /kindle/（Kindle 任务看板），
+# --prune 会删掉本次发布之外的远端文件。改用 --verify + --safe（先备份，失败自动回滚）。
+#
+# 前端构建不消耗任何 build-time 环境变量（web/src 里没有 import.meta.env.VITE_*），
+# 所以构建步骤不需要 Secret.
+
+name: deploy
+
+on:
+  push:
+    branches: [master]
+    paths: ['web/**']
+  pull_request:
+    paths:
+      - 'web/**'
+      - '.github/workflows/deploy.yml'
+      - 'scripts/build-cloudfunctions.js'
+      - 'cloudfunctions/**'
+      - 'src/common/**'
+      - 'ml/manifests/**'
+      - 'release/**'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Deploy target'
+        type: choice
+        options: [frontend, backend]
+        default: frontend
+      functions:
+        description: 'Backend only: comma-separated function names, e.g. apiGateway,runDecisionEngine'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Backend only: print the plan without deploying'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# 串行部署：一次只发一个，后到的排队等，不取消正在发的。
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  TCB_ENV_ID: tradingview-etf-d0fa42yy57cbc11b
+  NODE_VERSION: '22'
+  TCB_CLI_VERSION: '3.8.7'
+
+jobs:
+  gates:
+    name: Release gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Python deps (numpy/pandas)
+        run: pip install numpy pandas
+      - name: Run release gates
+        env:
+          TCB_PYTHON: python
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          node scripts/test-all.js --portable
+          node scripts/verify-v365-candidate-manifest.js
+          node scripts/v365-reader-migration-gate.js
+          node release/verify-legacy-divergence.js --selftest
+          node release/verify-legacy-divergence.js
+
+  frontend:
+    name: Deploy frontend
+    needs: gates
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.target == 'frontend')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build frontend
+        working-directory: web
+        run: |
+          npm ci
+          node tests/run-rewrite-tests.js
+          npm run build
+      - name: Install CloudBase CLI
+        if: github.event_name != 'pull_request'
+        run: npm install -g @cloudbase/cli@${{ env.TCB_CLI_VERSION }}
+      - name: Deploy to static hosting
+        if: github.event_name != 'pull_request'
+        env:
+          TCB_CLOUDBASE_API_KEY: ${{ secrets.TCB_CLOUDBASE_API_KEY }}
+        run: |
+          tcb login --cloudbase-api-key "$TCB_CLOUDBASE_API_KEY" -e "$TCB_ENV_ID"
+          tcb hosting deploy web/dist / -e "$TCB_ENV_ID" --verify --safe
+
+  backend:
+    name: Deploy backend (manual)
+    needs: gates
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'backend'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Validate function list
+        id: fns
+        run: |
+          ALLOWED="runGen2ShadowEod runGen1ShadowEod runDecisionEngine adminGateway apiGateway extractFundamental fetchDailyData fetchFundamentalNews fetchRealtimeData materializeIndicators runIntegratedShadowEod"
+          FNS="$(echo "${{ inputs.functions }}" | tr -d ' ')"
+          if [ -z "$FNS" ]; then echo "functions input is empty" >&2; exit 1; fi
+          for fn in $(echo "$FNS" | tr ',' ' '); do
+            case " $ALLOWED " in *" $fn "*) ;; *) echo "Unknown function: $fn" >&2; exit 1;; esac
+          done
+          if [ -n "$(echo "$FNS" | tr ',' '\n' | sort | uniq -d)" ]; then echo "Duplicate function in list" >&2; exit 1; fi
+          echo "functions=$FNS" >> "$GITHUB_OUTPUT"
+          echo "Deploying: $FNS"
+      - name: Build function bundles
+        run: node scripts/build-cloudfunctions.js
+      - name: Install function dependencies
+        run: |
+          for fn in $(echo "${{ steps.fns.outputs.functions }}" | tr ',' ' '); do
+            echo "--- npm install: $fn"
+            (cd "dist-functions/$fn" && npm install --omit=dev --no-audit --no-fund)
+          done
+      - name: Generate cloudbaserc.json (CI)
+        env:
+          FUNCTIONS: ${{ steps.fns.outputs.functions }}
+        run: |
+          node <<'EOF'
+          const fs = require('fs');
+          // 超时与 cloudbaserc.example.json 一致；只写部署必需字段，
+          // 环境变量与触发器不在此文件里，云端现状保持不变。
+          const TIMEOUTS = {
+            fetchDailyData: 120, fetchRealtimeData: 60, materializeIndicators: 120,
+            runDecisionEngine: 120, runGen1ShadowEod: 300, runGen2ShadowEod: 300,
+            runIntegratedShadowEod: 120, apiGateway: 30, adminGateway: 60,
+            fetchFundamentalNews: 180, extractFundamental: 180,
+          };
+          const fns = process.env.FUNCTIONS.split(',').map(s => s.trim()).filter(Boolean);
+          const cloudbaserc = {
+            version: '2.0',
+            envId: process.env.TCB_ENV_ID,
+            functionRoot: './dist-functions',
+            functions: fns.map(fn => ({
+              name: fn, runtime: 'Nodejs16.13', timeout: TIMEOUTS[fn],
+              handler: 'index.main', installDependency: false,
+            })),
+          };
+          fs.writeFileSync('cloudbaserc.json', JSON.stringify(cloudbaserc, null, 2) + '\n');
+          console.log('cloudbaserc.json written for:', fns.join(', '));
+          EOF
+      - name: Install CloudBase CLI
+        run: npm install -g @cloudbase/cli@${{ env.TCB_CLI_VERSION }}
+      - name: Deploy functions (or dry-run)
+        env:
+          TCB_CLOUDBASE_API_KEY: ${{ secrets.TCB_CLOUDBASE_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          FUNCTIONS: ${{ steps.fns.outputs.functions }}
+        run: |
+          tcb login --cloudbase-api-key "$TCB_CLOUDBASE_API_KEY" -e "$TCB_ENV_ID"
+          for fn in $(echo "$FUNCTIONS" | tr ',' ' '); do
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "[DRY RUN] tcb fn deploy $fn --dir dist-functions/$fn --config-file cloudbaserc.json --force --install-dependency false -e $TCB_ENV_ID"
+            else
+              tcb fn deploy "$fn" --dir "dist-functions/$fn" --config-file cloudbaserc.json --force --install-dependency false -e "$TCB_ENV_ID"
+            fi
+          done

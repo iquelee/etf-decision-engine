@@ -42,6 +42,8 @@ const QUALIFIED_FILES = [
   '.github/workflows/test.yml',
   'src/common/schema.js',
   'src/common/account-position.js',
+  // —— V3.6.2 锁升级（2026-12-17）：decision-v3.js 修复 patchRunStateMachine params 解构缺陷 ——
+  'src/common/utils/decision-v3.js',
   // —— B0：身份与契约 ——
   'src/common/utils/v365-contracts.js',
 

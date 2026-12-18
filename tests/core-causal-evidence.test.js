@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('assert');
+const {cloneJson} = require('./lib/clone-json');
 const {evaluate} = require('../probes/v3-core-platform/causal-evidence');
 const time = '2026-11-12T07:42:00.000Z';
 function row(id, timer, marker) {
@@ -14,11 +15,11 @@ const input = {before: row('before', false, null), native: row('native', true, '
   prepared: {schedule: {scheduled_for: time}}, provider: {complete: true, requests: ['before', 'native', 'after'].map((id, i) =>
     ({request_id: id, source: i === 1 ? 'TRIGGER_TIMER' : 'API', terminal: true, status: 200, ret: 0}))}};
 assert.strictEqual(evaluate(input).status, 'CAUSAL_MODEL_CANDIDATE_ONLY');
-const tcbInput = structuredClone(input);
+const tcbInput = cloneJson(input);
 tcbInput.provider.requests[0].source = 'TCB_API';
 tcbInput.provider.requests[2].source = 'TCB_API';
 assert.strictEqual(evaluate(tcbInput).status, 'CAUSAL_MODEL_CANDIDATE_ONLY');
-function reject(change) {const x = structuredClone(input); change(x); assert.strictEqual(evaluate(x).status, 'NOT_QUALIFIED');}
+function reject(change) {const x = cloneJson(input); change(x); assert.strictEqual(evaluate(x).status, 'NOT_QUALIFIED');}
 reject(x => x.after.causal.timer_request_id = null);
 reject(x => x.after.causal.ambiguous = true);
 reject(x => x.before.causal.timer_request_id = 'native');

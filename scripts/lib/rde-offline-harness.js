@@ -91,7 +91,7 @@ function createHarness(root, options = {}) {
     if (file.endsWith('.json')) module.exports = JSON.parse(fs.readFileSync(file, 'utf8'));
     else {
       const box = {module, exports: module.exports, require: req => load(req, file), __filename: file,
-        __dirname: path.dirname(file), Date: Clock, Buffer, process: {env: {}},
+        __dirname: path.dirname(file), Date: Clock, Buffer, process: {env: {...options.env}},
         console: {log() {}, warn() {}, error: (...args) => diagnostics.push(args.map(String).join(' '))}};
       vm.runInNewContext(fs.readFileSync(file, 'utf8'), box, {filename: file, timeout: 10000});
     }

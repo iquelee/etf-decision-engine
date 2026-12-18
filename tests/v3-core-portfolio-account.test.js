@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const { COLLECTIONS } = require('../src/common/constants');
+const { cloneJson } = require('./lib/clone-json');
 const { readAccountSnapshots, readAccountLedger, readAccountOverview } = require('../src/common/utils/portfolio-account');
 
 const CODE = '513310';
@@ -31,12 +32,12 @@ function fixture({ snapshots = [], trades = [], positions = [], prices = { [CODE
         rows.sort((a, b) => (direction === 'desc' ? -1 : 1)
           * String(a[field] ?? '').localeCompare(String(b[field] ?? '')));
       }
-      return structuredClone(rows.slice(offset, limit == null ? undefined : offset + limit));
+      return cloneJson(rows.slice(offset, limit == null ? undefined : offset + limit));
     },
     async getEtf(code) { return { code }; },
     async getEtfList() { return [CODE, OTHER].map((code) => ({ code })); },
-    async getPosition(code) { return structuredClone(positions.find((p) => p.code === code)); },
-    async getById(table, id) { return structuredClone(tables[table].find((r) => r._id === id)); },
+    async getPosition(code) { return cloneJson(positions.find((p) => p.code === code)); },
+    async getById(table, id) { return cloneJson(tables[table].find((r) => r._id === id)); },
     async updateById(table, id, data) {
       const row = tables[table].find((r) => r._id === id);
       if (!row) return 0;
