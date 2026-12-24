@@ -1,9 +1,9 @@
 {
   "artifact_type": "cn_trading_calendar",
   "calendar_expiry_warning_days": 30,
-  "calendar_version": "cn-a-share-2026.1",
+  "calendar_version": "cn-a-share-2027.1",
   "coverage": {
-    "end": "2026-12-31",
+    "end": "2027-12-31",
     "seeded": true,
     "start": "2026-01-01"
   },
@@ -30,7 +30,25 @@
     "2026-10-02",
     "2026-10-05",
     "2026-10-06",
-    "2026-10-07"
+    "2026-10-07",
+    "2027-01-01",
+    "2027-02-05",
+    "2027-02-08",
+    "2027-02-09",
+    "2027-02-10",
+    "2027-02-11",
+    "2027-02-12",
+    "2027-04-05",
+    "2027-05-03",
+    "2027-05-04",
+    "2027-05-05",
+    "2027-06-09",
+    "2027-09-15",
+    "2027-10-01",
+    "2027-10-04",
+    "2027-10-05",
+    "2027-10-06",
+    "2027-10-07"
   ],
   "market": "CN_A_SHARE",
   "notes": [
@@ -43,7 +61,9 @@
   ],
   "provenance": {
     "confirming_notice_identifiers": [
-      "上证公告〔2026〕22号"
+      "上证公告〔2025〕45号",
+      "上证公告〔2026〕22号",
+      "深证会〔2025〕481号"
     ],
     "generation_method": "expand_official_closure_ranges -> derive_weekday_closures -> cross_check_exchanges",
     "source_authorities": [
@@ -51,18 +71,18 @@
       "SZSE"
     ],
     "source_file": "src/common/data/sources/cn-trading-calendar.source.v1.json",
-    "source_file_sha256": "edd5147283ba22a3d271856ff0a0f1f67b1e63c6119c1193528154eb90ef6f6b",
+    "source_file_sha256": "b53bfeab4539bdeb7ee9ff908133c751b7797084cb0ba8ccea72fef9d2fc0a63",
     "source_notice_dates": [
-      "2025-12-22",
-      "2025-12-22"
+      "2026-12-23",
+      "2026-12-23"
     ],
     "source_notice_identifiers": [
-      "上证公告〔2025〕45号",
-      "深证会〔2025〕481号"
+      "上证函〔2026〕4229号",
+      "深证会〔2026〕492号"
     ],
     "source_notice_urls": [
-      "https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml",
-      "https://www.szse.cn/www/disclosure/notice/general/t20251222_618087.html"
+      "https://www.sse.com.cn/disclosure/announcement/general/c/c_20261223_10841920.shtml",
+      "https://www.szse.cn/www/disclosure/notice/general/t20261223_624535.html"
     ]
   },
   "schema_version": "1.0",
@@ -93,6 +113,22 @@
     "2026-09-27",
     "2026-10-03",
     "2026-10-04",
-    "2026-10-10"
+    "2026-10-10",
+    "2027-01-02",
+    "2027-01-03",
+    "2027-01-31",
+    "2027-02-06",
+    "2027-02-07",
+    "2027-02-13",
+    "2027-02-14",
+    "2027-04-03",
+    "2027-04-04",
+    "2027-05-01",
+    "2027-05-02",
+    "2027-05-08",
+    "2027-09-26",
+    "2027-10-02",
+    "2027-10-03",
+    "2027-10-09"
   ]
 }

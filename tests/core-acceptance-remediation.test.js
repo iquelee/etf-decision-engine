@@ -402,8 +402,8 @@ test('public reads disclose market fields only and the account API requires a se
 
 test('calendar expiry stays fail-closed and partial business completion stays distinct', () => {
   const calendar = loadRepoCalendar();
-  assert.equal(calendarExpiryStatus('2026-12-01T09:00:00+08:00', calendar).status, 'WARNING');
-  assert.equal(calendarExpiryStatus('2027-01-04T22:00:00+08:00', calendar).reason, 'CALENDAR_OUT_OF_RANGE');
+  assert.equal(calendarExpiryStatus('2027-12-01T09:00:00+08:00', calendar).status, 'WARNING');
+  assert.equal(calendarExpiryStatus('2028-01-04T22:00:00+08:00', calendar).reason, 'CALENDAR_OUT_OF_RANGE');
   const binding = { environment: 'tradingview-etf-d0fa42yy57cbc11b', scope: 'production/fetchFundamentalNews' };
   const id = { request_id: 'fixture:coverage', token: 'fixture', owner: 'new', epoch: 1 };
   const partial = create(binding, id, { ok: true, errors: ['CONNECT_TIMEOUT'], total_fetched: 90 });

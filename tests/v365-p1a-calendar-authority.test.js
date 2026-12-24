@@ -6,7 +6,7 @@
  * 运行：node tests/v365-p1a-calendar-authority.test.js
  *
  * ⚠️ 只读：不联网、不部署、不写库。
- * ⚠️ 本测试使用**已播种**的官方 artifact（SSE 上证公告〔2025〕45号 + SZSE 深证会〔2025〕481号）。
+ * ⚠️ 本测试使用**已播种**的官方 artifact（SSE 上证函〔2026〕4229号 + SZSE 深证会〔2026〕492号，2027 年安排；2026 年安排留档）。
  */
 'use strict';
 
@@ -72,9 +72,9 @@ test('A.1 CALENDAR_SEEDED = true / CALENDAR_SYNTHETIC = false', () => {
 test('A.2 OFFICIAL_SOURCE_TRACEABLE：公告标识 / 日期 / 来源机构可追溯', () => {
   const p = CAL.provenance;
   assert.deepStrictEqual(p.source_authorities, ['SSE', 'SZSE']);
-  assert.ok(p.source_notice_identifiers.includes('上证公告〔2025〕45号'), '必须记录上交所公告号');
-  assert.ok(p.source_notice_identifiers.includes('深证会〔2025〕481号'), '必须记录深交所公告号');
-  assert.ok(p.source_notice_dates.includes('2025-12-22'), '必须记录公告日期');
+  assert.ok(p.source_notice_identifiers.includes('上证函〔2026〕4229号'), '必须记录上交所公告号');
+  assert.ok(p.source_notice_identifiers.includes('深证会〔2026〕492号'), '必须记录深交所公告号');
+  assert.ok(p.source_notice_dates.includes('2026-12-23'), '必须记录公告日期');
   // 注意：上交所域名是 sse.com.cn，深交所域名是 szse.cn（不是 szse.com.cn）
   assert.ok(p.source_notice_urls.every((u) => /^https?:\/\/(www\.)?(sse\.com\.cn|szse\.cn)\//.test(u)),
     `来源 URL 必须来自 sse.com.cn / szse.cn，实际: ${JSON.stringify(p.source_notice_urls)}`);
@@ -86,12 +86,12 @@ test('A.2 OFFICIAL_SOURCE_TRACEABLE：公告标识 / 日期 / 来源机构可追
 
 test('A.3 coverage 与到期预警参数已固化', () => {
   assert.strictEqual(CAL.coverage.start, '2026-01-01');
-  assert.strictEqual(CAL.coverage.end, '2026-12-31');
+  assert.strictEqual(CAL.coverage.end, '2027-12-31');
   assert.strictEqual(CAL.calendar_expiry_warning_days, 30);
-  assert.strictEqual(MANIFEST.calendar_version, 'cn-a-share-2026.1');
+  assert.strictEqual(MANIFEST.calendar_version, 'cn-a-share-2027.1');
   assert.strictEqual(MANIFEST.market, 'CN_A_SHARE');
   assert.strictEqual(MANIFEST.coverage_start, '2026-01-01');
-  assert.strictEqual(MANIFEST.coverage_end, '2026-12-31');
+  assert.strictEqual(MANIFEST.coverage_end, '2027-12-31');
   assert.strictEqual(MANIFEST.seeded, true);
   assert.strictEqual(MANIFEST.synthetic, false);
 });
@@ -188,24 +188,47 @@ test('B.5 holidays 全部不是周末（工作日休市与周末休市不混放�
   assert.strictEqual(CAL.special_trading_days.length, 0, '2026 官方安排中无「周末调休开市」');
 });
 
-test('B.6 全年逐日自检：holidays 与 weekdays 互补且无重复', () => {
+test('B.6 全年逐日自检：holidays 与 weekdays 互补且无重复（2026 / 2027 分年核对）', () => {
   const dup = CAL.holidays.filter((d) => CAL.weekend_closures.includes(d));
   assert.deepStrictEqual(dup, [], 'holidays 与 weekend_closures 不得重叠');
-  // coverage 内的工作日 = holidays ∪ 交易日
-  let cur = CAL.coverage.start;
-  let workdays = 0;
-  let holidays = 0;
-  let guard = 0;
-  while (cur <= CAL.coverage.end && guard++ < 400) {
-    const w = new Date(`${cur}T00:00:00Z`).getUTCDay();
-    if (w !== 0 && w !== 6) {
-      workdays += 1;
-      if (CAL.holidays.includes(cur)) holidays += 1;
+  function countYear(start, end) {
+    let cur = start;
+    let workdays = 0;
+    let holidays = 0;
+    let guard = 0;
+    while (cur <= end && guard++ < 400) {
+      const w = new Date(`${cur}T00:00:00Z`).getUTCDay();
+      if (w !== 0 && w !== 6) {
+        workdays += 1;
+        if (CAL.holidays.includes(cur)) holidays += 1;
+      }
+      cur = new Date(Date.parse(`${cur}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
     }
-    cur = new Date(Date.parse(`${cur}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+    return { workdays, holidays };
   }
-  assert.strictEqual(workdays, 261, '2026 年工作日总数应为 261（1/1~12/31）');
-  assert.strictEqual(holidays, 19, '工作日休市应为 19 天');
+  assert.deepStrictEqual(countYear('2026-01-01', '2026-12-31'), { workdays: 261, holidays: 19 },
+    '2026 年：工作日 261 / 工作日休市 19');
+  assert.deepStrictEqual(countYear('2027-01-01', '2027-12-31'), { workdays: 261, holidays: 18 },
+    '2027 年：工作日 261 / 工作日休市 18');
+});
+
+test('B.7 2027 官方安排：全部 7 个休市区间起始日 CLOSED、复市日 OPEN', () => {
+  const closures2027 = SOURCE.authorities[0].closures.filter((c) => c.start.startsWith('2027-'));
+  assert.strictEqual(closures2027.length, 7, '2027 应有 7 个节假日休市区间');
+  closures2027.forEach((c) => {
+    assert.strictEqual(isTradingDay(c.start, CAL), false, `2027 ${c.holiday} 起始日 ${c.start} 应休市`);
+    assert.strictEqual(isTradingDay(c.resume, CAL), true, `2027 ${c.holiday} 复市日 ${c.resume} 应开市`);
+  });
+  assert.strictEqual(isTradingDay('2027-01-04', CAL), true, '2027-01-04 元旦后复市');
+  assert.strictEqual(isTradingDay('2027-02-15', CAL), true, '2027-02-15 春节后复市');
+  assert.strictEqual(isTradingDay('2027-10-08', CAL), true, '2027-10-08 国庆后复市');
+});
+
+test('B.8 2027 周末休市日（公告点名）全部在 weekend_closures 且非交易日', () => {
+  ['2027-01-31', '2027-02-14', '2027-05-08', '2027-09-26', '2027-10-09'].forEach((d) => {
+    assert.ok(CAL.weekend_closures.includes(d), `${d} 应在 weekend_closures`);
+    assert.strictEqual(isTradingDay(d, CAL), false, `${d} 应休市`);
+  });
 });
 
 /* ================================================================== *
@@ -268,30 +291,30 @@ test('D.1 覆盖期内（距 end > 30 天）→ OK', () => {
   const s = calendarExpiryStatus(bj('2026-06-01', '12:00'), CAL);
   assert.strictEqual(s.status, 'OK');
   assert.strictEqual(s.reason, 'COVERAGE_OK');
-  assert.strictEqual(s.coverage_end, '2026-12-31');
+  assert.strictEqual(s.coverage_end, '2027-12-31');
   assert.strictEqual(s.warning_days, 30);
   assert.strictEqual(s.auto_update, false, '⛔ 只告警，绝不自动联网更新');
 });
 
 test('D.2 距 end ≤ 30 天 → WARNING（只告警）', () => {
-  const s = calendarExpiryStatus(bj('2026-12-15', '12:00'), CAL);
+  const s = calendarExpiryStatus(bj('2027-12-15', '12:00'), CAL);
   assert.strictEqual(s.status, 'WARNING');
   assert.strictEqual(s.reason, 'COVERAGE_EXPIRING_SOON');
   assert.strictEqual(s.days_remaining, 16);
   assert.strictEqual(s.auto_update, false);
   // 边界：恰好 30 天
-  assert.strictEqual(calendarExpiryStatus(bj('2026-12-01', '12:00'), CAL).status, 'WARNING');
+  assert.strictEqual(calendarExpiryStatus(bj('2027-12-01', '12:00'), CAL).status, 'WARNING');
   // 边界：31 天 → OK
-  assert.strictEqual(calendarExpiryStatus(bj('2026-11-30', '12:00'), CAL).status, 'OK');
+  assert.strictEqual(calendarExpiryStatus(bj('2027-11-30', '12:00'), CAL).status, 'OK');
 });
 
 test('D.3 超出 coverage → EXPIRED，且 resolve 返回 CALENDAR_OUT_OF_RANGE', () => {
-  const s = calendarExpiryStatus(bj('2027-01-05', '12:00'), CAL);
+  const s = calendarExpiryStatus(bj('2028-01-05', '12:00'), CAL);
   assert.strictEqual(s.status, 'EXPIRED');
   assert.strictEqual(s.reason, 'CALENDAR_OUT_OF_RANGE');
   assert.ok(s.days_remaining < 0);
 
-  const r = resolveExpectedTradeDate(bj('2027-01-05', '16:30'), CAL);
+  const r = resolveExpectedTradeDate(bj('2028-01-05', '16:30'), CAL);
   assert.strictEqual(r.status, STATUS.BLOCKED);
   assert.strictEqual(r.fail_closed_code, 'CALENDAR_OUT_OF_RANGE');
   assert.strictEqual(r.expected_trade_date, null, '⛔ 不得 fallback 为 weekday-only');
@@ -335,7 +358,7 @@ test('E.1 09-23 22:00（真实当前日）→ expected = 2026-09-23，5/5 对齐
   });
   assert.strictEqual(ctx.date_alignment.case, 'CASE_A_ALL_EXPECTED');
   assert.strictEqual(ctx.input_health.status, 'OK');
-  assert.strictEqual(ctx.expected_trade_date_authority.calendar_version, 'cn-a-share-2026.1');
+  assert.strictEqual(ctx.expected_trade_date_authority.calendar_version, 'cn-a-share-2027.1');
 });
 
 test('E.2 中秋前夜 09-24 22:00 → expected = 09-24；09-25 全天非交易日', () => {

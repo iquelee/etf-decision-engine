@@ -56,9 +56,9 @@ const urlOk = Array.isArray(p.source_notice_urls)
   && p.source_notice_urls.length >= 2
   && p.source_notice_urls.every((u) => /^https?:\/\/(www\.)?(sse\.com\.cn|szse\.cn)\//.test(u));
 const idOk = Array.isArray(p.source_notice_identifiers)
-  && p.source_notice_identifiers.includes('上证公告〔2025〕45号')
-  && p.source_notice_identifiers.includes('深证会〔2025〕481号');
-const dateOk = Array.isArray(p.source_notice_dates) && p.source_notice_dates.includes('2025-12-22');
+  && p.source_notice_identifiers.includes('上证函〔2026〕4229号')
+  && p.source_notice_identifiers.includes('深证会〔2026〕492号');
+const dateOk = Array.isArray(p.source_notice_dates) && p.source_notice_dates.includes('2026-12-23');
 check('OFFICIAL_SOURCE_TRACEABLE = PASS',
   urlOk && idOk && dateOk && !!(p.generation_method && p.source_file_sha256),
   `authorities=${JSON.stringify(p.source_authorities)} notices=${JSON.stringify(p.source_notice_identifiers)}`);
@@ -111,16 +111,18 @@ try {
 check('ARTIFACT_SHA_STABLE = PASS', shaOk, shaDetail);
 
 /* ---- 7. HOLIDAY_CASES ---- */
-const OPEN_CASES = ['2026-09-23', '2026-09-24', '2026-09-28', '2026-10-08'];
+const OPEN_CASES = ['2026-09-23', '2026-09-24', '2026-09-28', '2026-10-08',
+  '2027-01-04', '2027-02-15', '2027-10-08'];
 const CLOSED_CASES = ['2026-09-25', '2026-09-26', '2026-09-27', '2026-10-01', '2026-10-02',
-  '2026-10-03', '2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-10'];
+  '2026-10-03', '2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-10',
+  '2027-01-01', '2027-02-05', '2027-02-12', '2027-06-09', '2027-10-01', '2027-10-07'];
 const badOpen = OPEN_CASES.filter((d) => isTradingDay(d, cal) !== true);
 const badClosed = CLOSED_CASES.filter((d) => isTradingDay(d, cal) !== false);
 check('HOLIDAY_CASES = PASS', badOpen.length === 0 && badClosed.length === 0,
   `OPEN 用例 ${OPEN_CASES.length} / CLOSED 用例 ${CLOSED_CASES.length}；异常 open=${JSON.stringify(badOpen)} closed=${JSON.stringify(badClosed)}`);
 
 /* ---- 8. OUT_OF_RANGE_FAIL_CLOSED ---- */
-const outOfRange = resolveExpectedTradeDate(bj('2027-03-01', '16:30'), cal);
+const outOfRange = resolveExpectedTradeDate(bj('2028-03-01', '16:30'), cal);
 const beforeRange = resolveExpectedTradeDate(bj('2025-06-01', '16:30'), cal);
 const failClosedOk = outOfRange.status === 'BLOCKED'
   && outOfRange.fail_closed_code === 'CALENDAR_OUT_OF_RANGE'

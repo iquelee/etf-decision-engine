@@ -7,7 +7,7 @@
   "required_frontend_ancestor": "f30d918",
   "build_source_commit": "5aa1ad100443f45ec2b690ff6bba73b85a19e04b",
   "runtime_observed": "Nodejs16.13",
-  "calendar_coverage_end": "2026-12-31",
+  "calendar_coverage_end": "2027-12-31",
   "functions": {
     "runDecisionEngine": { "modified_at": "2026-10-08 11:39:46", "code_size": 4470485, "common_files_matched": 87 },
     "adminGateway": { "modified_at": "2026-10-08 11:40:48", "code_size": 4453461 },

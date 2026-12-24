@@ -1,13 +1,13 @@
 {
   "artifact": "src/common/data/cn-trading-calendar.v1.json",
-  "artifact_sha256": "5edb6d4a0a9d7361d2794399a64f5882a7970a14ce4581aae05addb3c6eef786",
+  "artifact_sha256": "1094f8ef18aa507fc0f2b46cd1bd604bf5961bf61e6cdc73a57c5c187af7f048",
   "artifact_sha256_basis": "sha256(artifact 文件的 UTF-8 字节，含末尾换行；稳定键序序列化)",
-  "calendar_version": "cn-a-share-2026.1",
-  "coverage_end": "2026-12-31",
+  "calendar_version": "cn-a-share-2027.1",
+  "coverage_end": "2027-12-31",
   "coverage_start": "2026-01-01",
   "generated_by": "scripts/gen-cn-trading-calendar.js",
   "generation_method": "expand_official_closure_ranges -> derive_weekday_closures -> cross_check_exchanges",
-  "holiday_count": 19,
+  "holiday_count": 37,
   "manifest_type": "cn_trading_calendar_manifest",
   "market": "CN_A_SHARE",
   "schema_version": "1.0",
@@ -17,16 +17,16 @@
     "SZSE"
   ],
   "source_file": "src/common/data/sources/cn-trading-calendar.source.v1.json",
-  "source_file_sha256": "edd5147283ba22a3d271856ff0a0f1f67b1e63c6119c1193528154eb90ef6f6b",
+  "source_file_sha256": "b53bfeab4539bdeb7ee9ff908133c751b7797084cb0ba8ccea72fef9d2fc0a63",
   "source_notice_dates": [
-    "2025-12-22",
-    "2025-12-22"
+    "2026-12-23",
+    "2026-12-23"
   ],
   "source_notice_identifiers": [
-    "上证公告〔2025〕45号",
-    "深证会〔2025〕481号"
+    "上证函〔2026〕4229号",
+    "深证会〔2026〕492号"
   ],
   "special_trading_day_count": 0,
   "synthetic": false,
-  "weekend_closure_count": 20
+  "weekend_closure_count": 36
 }

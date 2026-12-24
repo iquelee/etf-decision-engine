@@ -1,9 +1,9 @@
 {
   "source_schema": "cn-trading-calendar-source/1.0",
   "market": "CN_A_SHARE",
-  "calendar_version": "cn-a-share-2026.1",
+  "calendar_version": "cn-a-share-2027.1",
   "coverage_start": "2026-01-01",
-  "coverage_end": "2026-12-31",
+  "coverage_end": "2027-12-31",
   "generation_method": "expand_official_closure_ranges -> derive_weekday_closures -> cross_check_exchanges",
   "authority_policy": {
     "cn_trading_day_definition": "Monday-Friday AND NOT official exchange closure",
@@ -24,10 +24,10 @@
   "authorities": [
     {
       "exchange": "SSE",
-      "notice_title": "关于上海证券交易所2026年部分节假日休市安排的通知",
-      "notice_identifier": "上证公告〔2025〕45号",
-      "notice_date": "2025-12-22",
-      "notice_url": "https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml",
+      "notice_title": "关于上海证券交易所2027年部分节假日休市安排的通知",
+      "notice_identifier": "上证函〔2026〕4229号",
+      "notice_date": "2026-12-23",
+      "notice_url": "https://www.sse.com.cn/disclosure/announcement/general/c/c_20261223_10841920.shtml",
       "notice_basis": "根据中国证监会有关通知要求",
       "closures": [
         { "holiday": "元旦", "start": "2026-01-01", "end": "2026-01-03", "resume": "2026-01-05" },
@@ -36,19 +36,27 @@
         { "holiday": "劳动节", "start": "2026-05-01", "end": "2026-05-05", "resume": "2026-05-06" },
         { "holiday": "端午节", "start": "2026-06-19", "end": "2026-06-21", "resume": "2026-06-22" },
         { "holiday": "中秋节", "start": "2026-09-25", "end": "2026-09-27", "resume": "2026-09-28" },
-        { "holiday": "国庆节", "start": "2026-10-01", "end": "2026-10-07", "resume": "2026-10-08" }
+        { "holiday": "国庆节", "start": "2026-10-01", "end": "2026-10-07", "resume": "2026-10-08" },
+        { "holiday": "元旦", "start": "2027-01-01", "end": "2027-01-03", "resume": "2027-01-04" },
+        { "holiday": "春节", "start": "2027-02-05", "end": "2027-02-13", "resume": "2027-02-15" },
+        { "holiday": "清明节", "start": "2027-04-03", "end": "2027-04-05", "resume": "2027-04-06" },
+        { "holiday": "劳动节", "start": "2027-05-01", "end": "2027-05-05", "resume": "2027-05-06" },
+        { "holiday": "端午节", "start": "2027-06-09", "end": "2027-06-09", "resume": "2027-06-10" },
+        { "holiday": "中秋节", "start": "2027-09-15", "end": "2027-09-15", "resume": "2027-09-16" },
+        { "holiday": "国庆节", "start": "2027-10-01", "end": "2027-10-07", "resume": "2027-10-08" }
       ],
       "weekend_closures": [
-        "2026-01-04", "2026-02-14", "2026-02-28", "2026-05-09", "2026-09-20", "2026-10-10"
+        "2026-01-04", "2026-02-14", "2026-02-28", "2026-05-09", "2026-09-20", "2026-10-10",
+        "2027-01-31", "2027-02-14", "2027-05-08", "2027-09-26", "2027-10-09"
       ]
     },
     {
       "exchange": "SZSE",
-      "notice_title": "关于2026年部分节假日休市安排的通知",
-      "notice_identifier": "深证会〔2025〕481号",
-      "notice_date": "2025-12-22",
-      "notice_url": "https://www.szse.cn/www/disclosure/notice/general/t20251222_618087.html",
-      "notice_basis": "根据中国证监会《关于2026年部分节假日放假和休市安排的通知》(证监办发〔2025〕130号)",
+      "notice_title": "关于2027年部分节假日休市安排的通知",
+      "notice_identifier": "深证会〔2026〕492号",
+      "notice_date": "2026-12-23",
+      "notice_url": "https://www.szse.cn/www/disclosure/notice/general/t20261223_624535.html",
+      "notice_basis": "根据中国证监会《关于2027年部分节假日放假调休和休市安排的通知》（证监办发〔2026〕105号）",
       "closures": [
         { "holiday": "元旦", "start": "2026-01-01", "end": "2026-01-03", "resume": "2026-01-05" },
         { "holiday": "春节", "start": "2026-02-15", "end": "2026-02-23", "resume": "2026-02-24" },
@@ -56,14 +64,38 @@
         { "holiday": "劳动节", "start": "2026-05-01", "end": "2026-05-05", "resume": "2026-05-06" },
         { "holiday": "端午节", "start": "2026-06-19", "end": "2026-06-21", "resume": "2026-06-22" },
         { "holiday": "中秋节", "start": "2026-09-25", "end": "2026-09-27", "resume": "2026-09-28" },
-        { "holiday": "国庆节", "start": "2026-10-01", "end": "2026-10-07", "resume": "2026-10-08" }
+        { "holiday": "国庆节", "start": "2026-10-01", "end": "2026-10-07", "resume": "2026-10-08" },
+        { "holiday": "元旦", "start": "2027-01-01", "end": "2027-01-03", "resume": "2027-01-04" },
+        { "holiday": "春节", "start": "2027-02-05", "end": "2027-02-13", "resume": "2027-02-15" },
+        { "holiday": "清明节", "start": "2027-04-03", "end": "2027-04-05", "resume": "2027-04-06" },
+        { "holiday": "劳动节", "start": "2027-05-01", "end": "2027-05-05", "resume": "2027-05-06" },
+        { "holiday": "端午节", "start": "2027-06-09", "end": "2027-06-09", "resume": "2027-06-10" },
+        { "holiday": "中秋节", "start": "2027-09-15", "end": "2027-09-15", "resume": "2027-09-16" },
+        { "holiday": "国庆节", "start": "2027-10-01", "end": "2027-10-07", "resume": "2027-10-08" }
       ],
       "weekend_closures": [
-        "2026-01-04", "2026-02-14", "2026-02-28", "2026-05-09", "2026-09-20", "2026-10-10"
+        "2026-01-04", "2026-02-14", "2026-02-28", "2026-05-09", "2026-09-20", "2026-10-10",
+        "2027-01-31", "2027-02-14", "2027-05-08", "2027-09-26", "2027-10-09"
       ]
     }
   ],
   "confirming_notices": [
+    {
+      "exchange": "SSE",
+      "notice_title": "关于上海证券交易所2026年部分节假日休市安排的通知",
+      "notice_identifier": "上证公告〔2025〕45号",
+      "notice_date": "2025-12-22",
+      "notice_url": "https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml",
+      "confirms": "2026 年元旦至国庆节休市安排（2026 closures 留档确认）"
+    },
+    {
+      "exchange": "SZSE",
+      "notice_title": "关于2026年部分节假日休市安排的通知",
+      "notice_identifier": "深证会〔2025〕481号",
+      "notice_date": "2025-12-22",
+      "notice_url": "https://www.szse.cn/www/disclosure/notice/general/t20251222_618087.html",
+      "confirms": "2026 年元旦至国庆节休市安排（2026 closures 留档确认）"
+    },
     {
       "exchange": "SSE",
       "notice_title": "关于2026年中秋节、国庆节休市安排的公告",
