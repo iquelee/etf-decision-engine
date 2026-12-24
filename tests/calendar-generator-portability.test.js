@@ -27,13 +27,13 @@ try {
   assert.strictEqual(run(false).status, 0);
   assert.strictEqual(fs.readFileSync(artifact, 'utf8'), canonicalArtifact);
   assert.strictEqual(fs.readFileSync(manifest, 'utf8'), canonicalManifest);
-  fs.writeFileSync(artifact, canonicalArtifact.replace('cn-a-share-2026.1', 'tampered'));
+  fs.writeFileSync(artifact, canonicalArtifact.replace('cn-a-share-2027.1', 'tampered'));
   assert.notStrictEqual(run(true).status, 0, 'artifact content tampering must fail');
   fs.writeFileSync(artifact, canonicalArtifact);
-  fs.writeFileSync(manifest, canonicalManifest.replace('cn-a-share-2026.1', 'tampered'));
+  fs.writeFileSync(manifest, canonicalManifest.replace('cn-a-share-2027.1', 'tampered'));
   assert.notStrictEqual(run(true).status, 0, 'manifest content tampering must fail');
   fs.writeFileSync(manifest, canonicalManifest);
-  fs.writeFileSync(source, original.replace('cn-a-share-2026.1', 'cn-a-share-2026.changed'));
+  fs.writeFileSync(source, original.replace('cn-a-share-2027.1', 'cn-a-share-2027.changed'));
   assert.notStrictEqual(run(true).status, 0, 'source content changes must fail');
   console.log('Calendar LF/CRLF regeneration, read-only check and content tamper rejection passed');
 } finally {

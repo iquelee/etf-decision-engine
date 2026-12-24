@@ -32,7 +32,7 @@ const INPUT_CONTRACT_VERSION = 'live-31-v1';
 const INPUT_CONTRACT_FIELD_COUNT = 31;
 const INPUT_CONTRACT_EXCLUDED_FIELDS = Object.freeze(['breakout_nd']);
 
-const CALENDAR_VERSION = 'cn-a-share-2026.1';
+const CALENDAR_VERSION = 'cn-a-share-2027.1';
 const CALENDAR_MARKET = 'CN_A_SHARE';
 const CALENDAR_ARTIFACT_PATH = 'src/common/data/cn-trading-calendar.v1.json';
 const CALENDAR_MANIFEST_PATH = 'src/common/data/cn-trading-calendar.v1.manifest.json';

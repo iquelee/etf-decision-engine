@@ -71,7 +71,7 @@ function envFor(calcDates, expectedTradeDate) {
     expected_trade_date: expectedTradeDate,
     expected_trade_date_authority: {
       status: 'OK', calendar_version: contracts.CALENDAR_VERSION,
-      calendar_coverage: { start: '2026-01-01', end: '2026-12-31' },
+      calendar_coverage: { start: '2026-01-01', end: '2027-12-31' },
       resolution_reason: 'TRADING_DAY_AFTER_CUTOFF'
     },
     market_env_date: null,
