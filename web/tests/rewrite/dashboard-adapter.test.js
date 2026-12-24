@@ -303,7 +303,7 @@ t.ok('周一和节后上午以最近已完成的交易日核对数据', () => {
   data.authority.expected_trade_date = '2026-09-30';
   const holiday = adaptDashboard(data, null, { retrievedAt: '2026-10-08T09:30:00+08:00' });
   assert.equal(holiday.freshness.overall.level, 'FRESH');
-  const noCalendar = adaptDashboard(data, null, { retrievedAt: '2027-01-04T09:30:00+08:00' });
+  const noCalendar = adaptDashboard(data, null, { retrievedAt: '2028-01-03T09:30:00+08:00' });
   assert.equal(noCalendar.freshness.overall.level, 'UNKNOWN');
 });
 
