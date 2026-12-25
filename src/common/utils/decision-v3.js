@@ -4,6 +4,9 @@
  */
 'use strict';
 
+// V3.6.3 锁升级（2026-12-25）：合入 654b370 正式决策原因输出与黄金横盘试探收紧，消除 decision-v3-core.js 分叉。
+const STRATEGY_REVISION = 'v3.6.3';
+
 const base = require('./decision.js');
 const { DEFAULT_PARAMS, TECH_SECTORS, ADD_THRESHOLD_PCT, ADD_STEP_PCT, ADD_TREND_STEP_PCT, ADD_BREAKOUT_MAX_PCT, BUILD_FIRST_LOT_PCT, TREND_CONTEXTS } = require('../constants.js');
 const {
@@ -925,6 +928,11 @@ function patchRunStateMachine(ctx) {
   // 此前漏写 params，导致下方宏驱动分支引用 resolveV3BuildFirstLot(params) 时抛出
   // ReferenceError: params is not defined（仅 518880 等宏驱动标的在特定空仓条件命中）。
   const { snapshot = {}, fundamental = {}, risk = {}, crowding = {}, positions = {}, etf = {}, params = {} } = ctx;
+  const withReason = (action, code, text, values = {}) => {
+    ctx.actionReason = { code, text, ...values };
+    return action;
+  };
+  const holdOrWait = (current) => current > 0 ? 'HOLD' : 'WAIT';
   const profile = ctx.etfProfile != null ? ctx.etfProfile : resolveProfile(etf);
   const w = snapshot.w_state || 'W3';
   const f = fundamental.f_state || 'F3';
@@ -936,13 +944,17 @@ function patchRunStateMachine(ctx) {
   const premiumTier = classifyPremiumTier(snapshot.premium_rate);
 
   if (risk.risk_override === true || risk.risk_flag === 'RED') {
-    return f === 'F5' ? (current > 0 ? 'EXIT' : 'WAIT') : (current > 0 ? 'STRATEGIC_REDUCE' : 'WAIT');
+    const action = current > 0 ? (f === 'F5' ? 'EXIT' : 'STRATEGIC_REDUCE') : 'WAIT';
+    return withReason(action, 'RISK_OVERRIDE', '硬风险保护生效');
   }
-  if (f === 'F5') return current > 0 ? 'EXIT' : 'WAIT';
-  if (w === 'W5') return bullPullbackHoldOr(current > 0 ? 'STRATEGIC_REDUCE' : 'WAIT', ctx, current);
+  if (f === 'F5') return withReason(current > 0 ? 'EXIT' : 'WAIT', 'FUNDAMENTAL_FALSIFIED', '基本面证伪');
+  if (w === 'W5') return withReason(
+    bullPullbackHoldOr(current > 0 ? 'STRATEGIC_REDUCE' : 'WAIT', ctx, current),
+    'WEEKLY_BREAK', '周线结构破坏');
   if (w === 'W4' && stage !== 'S2') {
-    if (isMacroDriven(profile) && !shouldStrategicReduce(profile) && current > 0) return 'HOLD';
-    return bullPullbackHoldOr(current > 0 ? 'STRATEGIC_REDUCE' : 'WAIT', ctx, current);
+    const action = isMacroDriven(profile) && !shouldStrategicReduce(profile) && current > 0
+      ? 'HOLD' : bullPullbackHoldOr(current > 0 ? 'STRATEGIC_REDUCE' : 'WAIT', ctx, current);
+    return withReason(action, 'WEEKLY_WEAK', '周线趋势偏弱');
   }
   if (f === 'F4') {
     if (isMacroDriven(profile) && !shouldStrategicReduce(profile) && current > 0) return 'HOLD';
@@ -1014,14 +1026,24 @@ function patchRunStateMachine(ctx) {
     if (bullMode.active && (bullMode.breakoutPrimary || bullMode.floorActive)) {
       return current <= 0 ? 'BUILD' : 'ADD';
     }
-    if (isMacroDriven(profile) && addMode === '横盘加仓' && current <= 0 && gap >= resolveV3BuildFirstLot(params) * 0.5) {
-      return 'BUILD';
+    // A gold probe may bypass soft setup checks only. Keep risk, chasing,
+    // cooldown, regime and position limits binding for this exception.
+    const probeEligibility = ctx.addEligibility;
+    if (isMacroDriven(profile) && addMode === '横盘加仓' && current <= 0
+      && eligibilityOverall === 'pause' && probeEligibility
+      && ['fund', 'chase', 'limit', 'sector', 'risk', 'cooldown', 'regime'].every(key => probeEligibility[key] === 'ok')
+      && gap >= resolveV3BuildFirstLot(params) * 0.5) {
+      return withReason('BUILD', 'GOLD_CONSOLIDATION_PROBE', '黄金横盘试探建仓条件满足');
     }
-    return current > 0 ? 'HOLD' : 'WAIT';
+    return withReason(holdOrWait(current), 'ADD_GATE', '本批加仓条件尚未满足');
   }
 
   const overStatus = ctx.overAllocStatus || base.computeOverAllocStatus(gap);
-  if (overStatus === 'normal' || overStatus === '轻度') return 'HOLD';
+  if (overStatus === 'normal' || overStatus === '轻度') {
+    if (gap > 0) return withReason('HOLD', 'ADD_GAP_BELOW_THRESHOLD',
+      '策略目标差距低于常规加仓门槛', { gap_pp: gap, threshold_pp: addTh });
+    return 'HOLD';
+  }
   if (stage === 'S5' && (w === 'W1' || w === 'W2' || (isMacroDriven(profile) && w === 'W3')) && (overStatus === '中度' || overStatus === '明显')) return 'HOLD';
   if ((stage === 'S5' || w === 'W1' || w === 'W2') && overStatus === '中度') return 'HOLD';
   if (isMacroDriven(profile) && overStatus !== '极端') return 'HOLD';
@@ -1234,7 +1256,7 @@ function runDecisionV3(etf, snapshot, positions, params, extra) {
 
   const eligibility = patchCheckAddEligibility(ctx);
   const overAllocStatus = base.computeOverAllocStatus(target.gap);
-  ctx = { ...ctx, eligibilityOverall: eligibility.overall, overAllocStatus };
+  ctx = { ...ctx, addEligibility: eligibility, eligibilityOverall: eligibility.overall, overAllocStatus };
 
   const ruleHits = base.applyHardRules(ctx);
   let finalAction = patchRunStateMachine(ctx);
@@ -1243,6 +1265,7 @@ function runDecisionV3(etf, snapshot, positions, params, extra) {
   if (sectorCap.hit) {
     finalAction = sectorCap.action;
     suggestedPosition = sectorCap.suggested;
+    ctx.actionReason = { code: 'SECTOR_CAP', text: '赛道额度限制本次建议仓位' };
   }
 
   // V3.6.1：S5 Pullback/Risk 禁止激进加仓
@@ -1250,10 +1273,12 @@ function runDecisionV3(etf, snapshot, positions, params, extra) {
     && (finalAction === 'ADD' || finalAction === 'BUILD')) {
     finalAction = 'HOLD';
     suggestedPosition = currentPos;
+    ctx.actionReason = { code: 'S5_ADD_BLOCK', text: '主升阶段的回撤保护暂停激进加仓' };
   }
 
   const explainChain = base.buildExplainChain(ctx, finalAction, suggestedPosition);
-  const nextAddCondition = base.buildNextAddCondition(ctx);
+  const noIncrease = finalAction === 'WAIT' || finalAction === 'HOLD';
+  const nextAddCondition = noIncrease && ctx.actionReason ? ctx.actionReason.text : null;
   const maxPosition = positions.max_strategic_position != null ? positions.max_strategic_position
     : (positions.max_position != null ? positions.max_position : (params.single_etf_max != null ? params.single_etf_max : DEFAULT_PARAMS.single_etf_max));
 
@@ -1318,6 +1343,8 @@ function runDecisionV3(etf, snapshot, positions, params, extra) {
     final_action: finalAction,
     target_position: target.finalTarget,
     next_add_condition: nextAddCondition,
+    decision_reason: ctx.actionReason || null,
+    strategy_revision: STRATEGY_REVISION,
     explain_chain: explainChain,
     rule_hits: ruleHitsArr,
     trend_stage: displayStage,
@@ -1380,6 +1407,7 @@ module.exports = function createV3Decision() {
   patched.runStateMachine = patchRunStateMachine;
   patched.computeTargetPosition = patchComputeTargetPosition;
   patched.runDecision = runDecisionV3;
+  patched.strategyRevision = STRATEGY_REVISION;
   patched.resolveTrendStage = resolveTrendStage;
   patched.resolveV3BullParams = resolveV3BullParams;
   patched.isFirstLotBreakoutV3 = isFirstLotBreakoutV3;

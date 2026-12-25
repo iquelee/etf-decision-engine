@@ -126,6 +126,7 @@ function computeFinality(input) {
  *   - manifest {object}  run manifest（含 run_id / revision / expected_trade_date）
  *   - decisions {object[]} 逐票 candidate（**由调用方写入 store 或在此写入**）
  *   - portfolio {object|null}
+ *   - expected_pointer {object|null} optional pointer pinned with strategy inputs
  *   - allowPromotion {boolean} 默认由 promotionAllowed() 决定
  * @returns {object} 结构化结果（含 promotion_skipped_reason）
  */
@@ -200,7 +201,8 @@ async function publishCandidateFirst(input) {
     }
   }
 
-  const currentPointer = await store.getPointer(scope);
+  const hasExpectedPointer = Object.prototype.hasOwnProperty.call(i, 'expected_pointer');
+  const currentPointer = hasExpectedPointer ? i.expected_pointer : await store.getPointer(scope);
   const plan = planPointerPromotion({
     finality, validation, manifest, current_pointer: currentPointer
   });

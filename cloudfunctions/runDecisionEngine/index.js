@@ -14,6 +14,7 @@ const path = require('path');
 const db = require('./common/utils/db');
 const decision = require('./common/utils/decision');
 const decisionV3 = require('./common/utils/decision-v3.js')();
+const { extractPositionState, readPublishedPositionState } = require('./common/utils/run-position-state');
 const { deriveMarketEnvironmentForPortfolio } = require('./common/utils/market-env-v3.js');
 const {
   diagnoseRegimeDivergence,
@@ -568,6 +569,30 @@ async function computeAutoPnl(etfs) {
   return { total_pnl: Math.round(totalPnl * 100) / 100, perEtf, total_value: Math.round(totalValue * 100) / 100 };
 }
 
+// Allocation and adaptive cooldown use these three legacy-derived inputs.
+// They do not require executing the legacy action state machine.
+function prepareAllocationProbe(etf, snapshot, positions, params, { fundamental, risk, portfolio }) {
+  const crowding = decision.computeCrowding({ etf, snapshot, params });
+  const scores = {
+    trend: decision.scoreTrend(snapshot.w_state || 'W3'),
+    volume: decision.scoreVolume(snapshot.h_state || 'H3', snapshot.v_state || 'V3', snapshot),
+    fundamental: decision.scoreFundamental(fundamental.f_state || 'F3'),
+    crowding: decision.scoreCrowding(crowding.c_state || 'C1'),
+    risk: decision.scoreRisk(risk.risk_flag, risk.risk_override === true)
+  };
+  scores.total = Object.values(scores).reduce((sum, points) => sum + points, 0);
+  const opportunityScore = decision.calcOpportunityScore(scores, params.opportunity_weights, risk.risk_override === true);
+  const ctx = {
+    etf, snapshot, positions, params, fundamental, risk, portfolio, crowding, scores, opportunityScore,
+    cooldownDays: 0, sectorRemainingLimit: null, consolidationGrade: decision.gradeConsolidation(snapshot)
+  };
+  return {
+    opportunity_score: opportunityScore,
+    add_mode: decision.determineAddMode(ctx),
+    final_target: decision.generateTargetPosition(ctx).finalTarget
+  };
+}
+
 exports.main = async (event = {}, context = {}) => {
   const startedAt = Date.now();
   try {
@@ -585,6 +610,9 @@ exports.main = async (event = {}, context = {}) => {
     const marketRegime = await deriveMarketRegime(globalSignals, marketInputs);
     // <<< v365-orch-zone: lifecycle_writer
     const portfolio = await getPortfolioSummary(etfs, positions, marketRegime, globalSignals, merged);
+    if (merged.v365_integrity_mode !== 'LEGACY' && merged.trend_stage_enabled !== true) {
+      throw new Error('Formal policy requires the V3 trend-stage engine');
+    }
     const trendStageEnabled = merged.trend_stage_enabled === true;
     // V3.6.1 Shadow：总闸开启且 shadow 标记时强制并行；否则沿用 v3_shadow_enabled
     const shadowEnabled = merged.v3_6_1_enabled === true && merged.v3_6_1_shadow === true
@@ -599,6 +627,9 @@ exports.main = async (event = {}, context = {}) => {
     const v365Mode = merged.v365_integrity_mode === 'LEGACY' ? 'LEGACY' : 'ENFORCE';
     const v365Inbound = runIntegrity.readInbound(event);
     const v365Store = v365Mode === 'ENFORCE' ? publishStore.createCloudbaseStore({ db }) : null;
+    const v365PinnedScope = publishStore.POINTER_SCOPE_PRODUCTION;
+    const v365PinnedPointer = v365Store ? await v365Store.getPointer(v365PinnedScope) : null;
+    const publishedPositionState = await readPublishedPositionState(v365Store, v365PinnedPointer);
     // >>> v365-orch-zone: lifecycle_writer
     const v365Calendar = runIntegrity.loadRepoCalendar();
     const v365ExpectedAuthority = runIntegrity.resolveExpectedTradeDate(new Date(startedAt), v365Calendar);
@@ -675,10 +706,11 @@ exports.main = async (event = {}, context = {}) => {
         const fundamental = await computeFundamentalState(etf.code, fundamentalInputs);
         // <<< v365-orch-zone: lifecycle_writer
         const risk = await getRiskSummary(etf.code);
-        const position = positions.find((p) => p.code === etf.code) || {
+        const registered = positions.find((p) => p.code === etf.code) || {
           code: etf.code, current_position: 0, target_std: etf.target_position || 0,
           target_max: etf.max_position || 30, max_strategic_position: etf.max_position || 30
         };
+        const position = { ...registered, ...publishedPositionState.get(String(etf.code)) };
 
         // 慢变量：解析核心仓等级（连续 20 个交易日同等级才调整）
         const coreResolved = await resolveCoreRatioGrade(position, fundamental.f_state, today);
@@ -686,7 +718,7 @@ exports.main = async (event = {}, context = {}) => {
         const posWithCore = { ...position, core_ratio_grade: coreResolved.core_ratio_grade, trade_ratio_grade: coreResolved.trade_ratio_grade };
 
         // 预计算机会分（不落库，仅用于赛道分配排序）+ 探针 add_mode（B6 冷静期自适应用）
-        const probe = decision.runDecision(etf, snapshot, posWithCore, merged, { fundamental, risk, portfolio });
+        const probe = prepareAllocationProbe(etf, snapshot, posWithCore, merged, { fundamental, risk, portfolio });
 
         prepared.push({
           // >>> v365-orch-zone: lifecycle_writer
@@ -911,6 +943,7 @@ exports.main = async (event = {}, context = {}) => {
       console.warn(`[SECURITY] ${gen1Execution.audit.code}: ${gen1Execution.audit.message}`);
     }
 
+    const nextPositionState = [];
     for (const p of ordered) {
       try {
         if (p.error) { results.push({ code: p.etf.code, ok: false, error: p.error }); continue; }
@@ -945,13 +978,20 @@ exports.main = async (event = {}, context = {}) => {
           continue;
         }
 
-        const v38Result = decision.runDecision(etf, p.snapshot, p.posWithCore, merged, {
-          fundamental: p.fundamental,
-          risk: p.risk,
-          portfolio,
-          cooldownDays,
-          sectorRemainingLimit
-        });
+        const shadowContext = { fundamental: p.fundamental, risk: p.risk, portfolio, cooldownDays, sectorRemainingLimit };
+        let v38Result = null;
+        let v38Status = 'DISABLED';
+        if (!trendStageEnabled || shadowEnabled) {
+          try {
+            v38Result = decision.runDecision(etf, p.snapshot, p.posWithCore, merged, shadowContext);
+            v38Status = 'AVAILABLE';
+          } catch (error) {
+            if (!trendStageEnabled) throw error;
+            console.warn('[V38_SHADOW_FAILED]', etf.code, error.name);
+            v38Result = null;
+            v38Status = 'FAILED';
+          }
+        }
 
         let result = v38Result;
         let v3SlowBreakHistory = p.position.slow_break_history || [];
@@ -1209,7 +1249,7 @@ exports.main = async (event = {}, context = {}) => {
             sector_remaining_limit: sectorRemainingLimit,
             v361_context: canaryCtx ? { ...canaryCtx, bars: undefined } : null
           }));
-          if (trendStageEnabled && runV3Path) {
+          if (trendStageEnabled && v38Result) {
             result = { ...result, v38_execution: {
               suggested_position: v38Result.suggested_position ?? null,
               position_gap: v38Result.position_gap ?? null,
@@ -1219,6 +1259,7 @@ exports.main = async (event = {}, context = {}) => {
             } };
           }
         }
+        result.v38_shadow_status = v38Status;
         await v365WriteDecision(result, etf.code);
         // <<< v365-orch-zone: lifecycle_writer
 
@@ -1230,7 +1271,7 @@ exports.main = async (event = {}, context = {}) => {
 
         // >>> v365-orch-zone: account_state
         // Store the decision and slow state without writing account-owned fields.
-        await db.upsert(COLLECTIONS.PORTFOLIO_POSITION, {
+        const positionStateWrite = {
           code: etf.code,
           suggested_core: result.core_position,
           suggested_trade: result.trade_position,
@@ -1244,12 +1285,16 @@ exports.main = async (event = {}, context = {}) => {
           trade_changed_at: p.coreResolved.trade_changed_at,
           trend_stage_state: p.position.trend_stage_state || null,
           shock_state: p.position.shock_state || null,
-          slow_break_history: p.position.slow_break_history || [],
-          updated_at: new Date()
-        }, { code: etf.code });
+          slow_break_history: p.position.slow_break_history || []
+        };
+        if (v365Mode === 'LEGACY') {
+          await db.upsert(COLLECTIONS.PORTFOLIO_POSITION, { ...positionStateWrite, updated_at: new Date() }, { code: etf.code });
+        } else {
+          nextPositionState.push({ code: String(etf.code), state: extractPositionState(positionStateWrite) });
+        }
         // <<< v365-orch-zone: account_state
 
-        if (runV3Path && result.shadow_targets) {
+        if (runV3Path && v38Result && result.shadow_targets) {
           shadowItems.push({
             code: etf.code,
             decision: result,
@@ -1435,7 +1480,7 @@ exports.main = async (event = {}, context = {}) => {
       v3_6_1_enabled: merged.v3_6_1_enabled === true,
       v3_6_1_shadow: merged.v3_6_1_shadow === true,
       production_engine: trendStageEnabled ? shadowEngineVer : 'v3.8',
-      shadow_engine: runV3Path ? (trendStageEnabled ? 'v3.8' : shadowEngineVer) : null,
+      shadow_engine: (trendStageEnabled ? (shadowEnabled ? 'v3.8' : null) : (runV3Path ? shadowEngineVer : null)),
       config_version: merged.config_version || null,
       ml_shadow_observe: merged.ml_shadow_observe === true,
       ml_fast_path_enabled: false,
@@ -1495,22 +1540,29 @@ exports.main = async (event = {}, context = {}) => {
     if (v365Mode === 'ENFORCE') {
       const v365Scope = publishStore.POINTER_SCOPE_PRODUCTION;
       // revision = **逻辑单调时钟**（promotion **前** pointer.revision + 1）⇒ 过 NON_MONOTONIC_REVISION 门
-      const v365PointerBefore = await v365Store.getPointer(v365Scope).catch(() => null);
-      const v365Revision = (v365PointerBefore && Number.isFinite(Number(v365PointerBefore.revision))
-        ? Number(v365PointerBefore.revision) : 0) + 1;
+      const v365Revision = (v365PinnedPointer && Number.isFinite(Number(v365PinnedPointer.revision))
+        ? Number(v365PinnedPointer.revision) : 0) + 1;
       let v365BuildSource = null;
       try { v365BuildSource = JSON.parse(fs.readFileSync(path.join(__dirname,'RELEASE_SOURCE.json'),'utf8')); }
       catch (e) { /* source-only packages report unknown commit, never a guessed one */ }
       // DEFAULT_PARAMS is the strategy allowlist. Admin sessions and passwords share param_config.
-      const strategyParams = Object.fromEntries(Object.keys(DEFAULT_PARAMS).filter((key) => Object.hasOwn(merged, key))
-        .map((key) => [key, merged[key]]));
+      const strategyParams = Object.fromEntries(
+        Object.keys(DEFAULT_PARAMS)
+          .filter((key) => Object.prototype.hasOwnProperty.call(merged, key))
+          .map((key) => [key, merged[key]])
+      );
       const replay = JSON.stringify({
-        schema: 1, basis: 'CORE_STRATEGY_INPUTS', captured_at: new Date(startedAt).toISOString(),
+        schema: 1, basis: 'CORE_STRATEGY_INPUTS', strategy_revision: decisionV3.strategyRevision, captured_at: new Date(startedAt).toISOString(),
         expected_trade_date: v365ExpectedDate, config_version: version, strategy_params: strategyParams,
         global_signals: globalSignals, global_source_windows: globalInputs,
         market: v3MarketEnv, market_sources: marketInputs,
         series_columns: ['trade_date', 'source', 'open', 'high', 'low', 'close', 'volume'],
         series: Object.fromEntries([...v365DailyInputs].map(([code, input]) => [code, input.bars.map(dailyBarValues)])),
+        engine_position_state: {
+          version: 1,
+          parent_run_id: v365PinnedPointer ? v365PinnedPointer.run_id : null,
+          rows: nextPositionState
+        },
         decisions: v365ReplayByCode
       });
       const v365Manifest = {
@@ -1524,6 +1576,7 @@ exports.main = async (event = {}, context = {}) => {
         input_context_sha256: v365Envelope.input_hash,
         core_replay_ref: replayRecordId(v365EngineRunIdBase),
         core_replay_sha256: dailySha(replay),
+        strategy_revision: decisionV3.strategyRevision,
         engine_version: runIntegrity.ENGINE_VERSION,
         strategy_version: trendStageEnabled ? resolveShadowEngineVersion(merged) : 'v3.8',
         source_commit: v365BuildSource && !v365BuildSource.source_dirty && /^[a-f0-9]{40}$/.test(v365BuildSource.source_commit || '') ? v365BuildSource.source_commit : null,
@@ -1538,7 +1591,9 @@ exports.main = async (event = {}, context = {}) => {
           expected_codes: v365Codes.slice(),
           decisions: v365CandidateDocs,
           replay_json: replay,
-          portfolio: v365PublishPortfolioDoc
+          portfolio: v365Finality.publishable ? v365PublishPortfolioDoc : null,
+          expected_pointer: v365PinnedPointer,
+          allowPromotion: v365Finality.publishable && runIntegrity.promotionAllowed()
         });
       } catch (e) {
         v365PublishResult = { promoted: false, cas_reason: null, publish_error: String(e.message || e) };
@@ -1616,7 +1671,7 @@ exports.main = async (event = {}, context = {}) => {
           // 三个版本概念严格区分（杜绝 shadow log 各说一套）：
           //   production_engine = 生产引擎；shadow_engine = 影子引擎；decision_engine = V3 决策引擎
           production_engine: trendStageEnabled ? shadowEngineVer : 'v3.8',
-          shadow_engine: runV3Path ? (trendStageEnabled ? 'v3.8' : shadowEngineVer) : null,
+          shadow_engine: (trendStageEnabled ? (shadowEnabled ? 'v3.8' : null) : (runV3Path ? shadowEngineVer : null)),
           decision_engine: shadowEngineVer,
           config_version: merged.config_version || null,
           stage_engine: merged.v3_6_persistence ? 'v3.6' : (merged.v3_5_enabled ? 'v3.5' : 'v3'),
@@ -1625,7 +1680,11 @@ exports.main = async (event = {}, context = {}) => {
             || merged.v3_6_3_adaptive_post_s5_grace === true
         }
       });
-      await db.upsert(COLLECTIONS.SHADOW_V3_LOG, shadowLog, { snap_date: shadowLog.snap_date });
+      try {
+        await db.upsert(COLLECTIONS.SHADOW_V3_LOG, { ...shadowLog, run_id: v365EngineRunIdBase }, { snap_date: shadowLog.snap_date });
+      } catch (error) {
+        console.warn('[V38_SHADOW_LOG_FAILED]', error.name);
+      }
     }
 
     // V4.0 ML Gen-1：仅观察元数据。Fast Path 硬关，不得改 final_target。
@@ -1633,7 +1692,7 @@ exports.main = async (event = {}, context = {}) => {
     const mlFastPathEnabled = merged.ml_fast_path_enabled === true;
     const mlModelId = merged.ml_challenger_model_id || 'HVT-A-ET-20260830';
     const productionEngine = trendStageEnabled ? shadowEngineVer : 'v3.8';
-    const shadowEngine = runV3Path ? (trendStageEnabled ? 'v3.8' : shadowEngineVer) : null;
+    const shadowEngine = (trendStageEnabled ? (shadowEnabled ? 'v3.8' : null) : (runV3Path ? shadowEngineVer : null));
     // ---- GE-03（§0.2.1）shadow 计数器不变量（正常态）----
     //   eligible_count >= shadow_invocations >= 0
     // 结构保证：shadow_invocations 只在 eligibility 成立**且**该次 S4 rerun 确实执行时 +1

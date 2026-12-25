@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 // Preserve V364's lock, verifier, 61-entry acknowledgement and permanent seven
-// forbidden errors. This candidate has a separate, hash-bound nine-file delta
-// (V3.6.2 lock upgrade adds src/common/utils/decision-v3.js).
+// forbidden errors. This candidate has a separate, hash-bound ten-file delta
+// (V3.6.2 lock upgrade adds src/common/utils/decision-v3.js; V3.6.3 closure adds
+// src/common/utils/run-position-state.js).
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const base=require('../scripts/v364-legacy-ack-gate');
 const verifier=require('../scripts/verify-v364-immutable');
@@ -17,7 +18,8 @@ const EXTENSION=Object.freeze({
   'src/common/utils/core-daily-input.js':'V364_UNEXPECTED_SURFACE_FILE',
   'src/common/utils/portfolio-account.js':'V364_UNEXPECTED_SURFACE_FILE',
   'src/common/utils/production-history.js':'V364_UNEXPECTED_SURFACE_FILE',
-  'src/common/utils/release-identity.js':'V364_UNEXPECTED_SURFACE_FILE'
+  'src/common/utils/release-identity.js':'V364_UNEXPECTED_SURFACE_FILE',
+  'src/common/utils/run-position-state.js':'V364_UNEXPECTED_SURFACE_FILE'
 });
 // Separate validation tooling acknowledgement. The frozen verifier/base61 and
 // permanent forbidden errors stay unchanged; every exact new script is hashed.

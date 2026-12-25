@@ -90,18 +90,18 @@ const count = (src, re) => (src.match(re) || []).length;
   assert.strictEqual(count(RDE_CODE, /decisionV3\.runDecision\(/g), 2,
     '★ census：immutable V3 调用点必须恰 2 处（① baseline + ② Canary S4 rerun）');
 
-  /* G1c. 非 V3 引擎调用点恒 2 处（probe 预计算 / v38Result 基线），⛔ 不得被误算进 census */
-  assert.strictEqual(count(RDE_CODE, /decision\.runDecision\(/g), 2,
-    '★ census：legacy（V3.8）调用点必须恰 2 处（probe + v38Result）');
+  /* G1c. 非 V3 引擎调用点恒 1 处（v38Result；probe 已收敛为 prepareAllocationProbe 以隔离影子故障） */
+  assert.strictEqual(count(RDE_CODE, /decision\.runDecision\(/g), 1,
+    '★ census：legacy（V3.8）调用点必须恰 1 处（v38Result）');
 
-  /* G1d. 全量分类恒 4 处（2 + 2）——总数变化即 census 失效，必须重写 */
-  assert.strictEqual(count(RDE_CODE, /runDecision\(/g), 4,
-    '★ census：runDecision( 调用点总数必须恰 4（2 × immutable V3 + 2 × legacy）');
+  /* G1d. 全量分类恒 3 处（2 + 1）——总数变化即 census 失效，必须重写 */
+  assert.strictEqual(count(RDE_CODE, /runDecision\(/g), 3,
+    '★ census：runDecision( 调用点总数必须恰 3（2 × immutable V3 + 1 × legacy）');
 
   /* G1e. 逐调用点归属变量名（防「悄悄换了引擎」） */
   const SITES = [
-    ['const probe = decision.runDecision(', 'legacy probe（预计算机会分，不落库）'],
-    ['const v38Result = decision.runDecision(', 'legacy v38 baseline（V3.6.1 基线）'],
+    ['const probe = prepareAllocationProbe(', 'legacy probe（预计算机会分，不落库，不跑旧状态机）'],
+    ['v38Result = decision.runDecision(', 'legacy v38 baseline（V3.6.1 基线）'],
     ['const v3Result = decisionV3.runDecision(', '① immutable V3 baseline'],
     ['const c = decisionV3.runDecision(', '② 既有 Canary S4 rerun']
   ];

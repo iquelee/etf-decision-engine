@@ -31,6 +31,13 @@ function chain() {
     }
   });
   harness.setRows('active_run_pointer', [previous]);
+  harness.setRows('run_manifest', [{
+    run_id: previous.run_id,
+    revision: previous.revision,
+    expected_trade_date: previous.expected_trade_date,
+    status: 'COMPLETE',
+    validation_passed: true
+  }]);
   return { harness, chainCalls: () => calls,
     materialize: () => harness.load(path.join(fn('materializeIndicators'), 'index.js')).main() };
 }
@@ -263,6 +270,13 @@ function recoveryFixture({ failed = [], retryOnce, promote = true, clock = dateF
         ? { ...row, source: 'realtime', is_final: false } : row));
   }
   harness.setRows('active_run_pointer', [previous]);
+  harness.setRows('run_manifest', [{
+    run_id: previous.run_id,
+    revision: previous.revision,
+    expected_trade_date: previous.expected_trade_date,
+    status: 'COMPLETE',
+    validation_passed: true
+  }]);
   const file = path.join(fn('fetchDailyData'), 'index.js');
   const module = { exports: {} };
   const Clock = harness.load('./common/utils/fetch-guard').beijingNow().constructor;

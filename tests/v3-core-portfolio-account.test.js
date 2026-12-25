@@ -263,6 +263,7 @@ test('引擎写建议时不回写旧实仓，快照读取最新已登记仓位',
   const stale = { code: CODE, current_position: 15, shares: 300, core_position: 9, trade_position: 6 };
   const writes = [];
   await vm.runInNewContext('(async () => {' + write + '})()', {
+    v365Mode: 'LEGACY',
     db: { upsert: async (collection, data) => { writes.push({ collection, data }); } },
     COLLECTIONS,
     etf: { code: CODE },
@@ -276,6 +277,22 @@ test('引擎写建议时不回写旧实仓，快照读取最新已登记仓位',
   for (const key of ['shares', 'current_position', 'avg_cost', 'core_position', 'trade_position', 'split_status']) {
     assert.equal(Object.hasOwn(writes[0].data, key), false, key);
   }
+
+  const enforceWrites = [];
+  const nextPositionState = [];
+  await vm.runInNewContext('(async () => {' + write + '})()', {
+    v365Mode: 'ENFORCE',
+    db: { upsert: async (collection, data) => { enforceWrites.push({ collection, data }); } },
+    COLLECTIONS,
+    etf: { code: CODE },
+    result: { core_position: 9, trade_position: 6 },
+    p: { position: stale, coreResolved: {} },
+    nextPositionState,
+    extractPositionState: require('../src/common/utils/run-position-state').extractPositionState
+  });
+  assert.equal(enforceWrites.length, 0);
+  assert.equal(nextPositionState.length, 1);
+  assert.equal(nextPositionState[0].state.suggested_core, 9);
 
   const snapshotRows = vm.runInNewContext('({' + snapshot + '}).positions', {
     freshByCode: new Map([
