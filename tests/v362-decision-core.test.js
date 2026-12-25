@@ -42,6 +42,7 @@ function macroCtx(overrides) {
     finalTarget: 10,
     gap: 6,
     eligibilityOverall: 'pause',
+    addEligibility: { structure: 'pause', fund: 'ok', chase: 'ok', limit: 'ok', sector: 'ok', risk: 'ok', cooldown: 'ok', regime: 'ok' },
     addMode: '横盘加仓',
     trendStage: 'S2',
     bullModeAction: { active: false },
@@ -90,9 +91,9 @@ test('4. 对照：eligibilityOverall=allow 时宏驱动与趋势驱动均返回 
   assert.strictEqual(v3.runStateMachine(trendCtx({ eligibilityOverall: 'pause' })), 'WAIT');
 });
 
-test('5. V361 锁已显式升级至 V3.6.2，且锁内 SHA 与磁盘文件逐位一致（LF 归一化）', () => {
+test('5. V361 锁已显式升级至 V3.6.3，且锁内 SHA 与磁盘文件逐位一致（LF 归一化）', () => {
   const lock = JSON.parse(fs.readFileSync(path.join(REPO, 'ml', 'manifests', 'V361_IMMUTABLE_LOCK.json'), 'utf8'));
-  assert.strictEqual(lock.engine_version, 'v3.6.2');
+  assert.strictEqual(lock.engine_version, 'v3.6.3');
   const sha256lf = (rel) => crypto.createHash('sha256')
     .update(fs.readFileSync(path.join(REPO, rel), 'utf8').replace(/\r\n/g, '\n'), 'utf8')
     .digest('hex');

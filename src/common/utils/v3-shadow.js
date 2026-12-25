@@ -84,10 +84,10 @@ function resolveShadowEngineVersion(params) {
  * 合并 V3.8 与 V3 决策结果；trend_stage_enabled 时 final 走 V3。
  */
 function mergeShadowOutputs(v38Result, v3Result, params, trendStageEnabled) {
-  const v38Target = v38Result.final_target;
+  const v38Target = v38Result?.final_target ?? null;
   const v3Target = v3Result.final_target != null ? v3Result.final_target : v3Result.risk_adjusted_target;
   const targetDelta = (v38Target != null && v3Target != null) ? round1(v3Target - v38Target) : null;
-  const actionDelta = (v38Result.final_action && v3Result.final_action
+  const actionDelta = (v38Result?.final_action && v3Result.final_action
     && v38Result.final_action !== v3Result.final_action)
     ? `${v38Result.final_action}->${v3Result.final_action}`
     : null;
@@ -136,13 +136,13 @@ function mergeShadowOutputs(v38Result, v3Result, params, trendStageEnabled) {
     // 双结果（生产复盘 / Shadow Diff）
     v38_target: v38Target,
     v361_target: shadowEngine === 'v3.6.1' ? v3Target : null,
-    v38_action: v38Result.final_action,
+    v38_action: v38Result?.final_action ?? null,
     v361_action: shadowEngine === 'v3.6.1' ? v3Result.final_action : null,
     target_delta: targetDelta,
     action_delta: actionDelta,
     aggressive_divergence: aggressiveDivergence,
     v38_final_target: v38Target,
-    v38_final_action: v38Result.final_action,
+    v38_final_action: v38Result?.final_action ?? null,
     v3_final_target: v3Result.final_target,
     v3_final_action: v3Result.final_action,
     trend_stage: v3Result.trend_stage,
@@ -164,7 +164,7 @@ function mergeShadowOutputs(v38Result, v3Result, params, trendStageEnabled) {
     main_rally_utilization: v3Result.main_rally_utilization,
     momentum_acceleration: v3Result.momentum_acceleration === true,
     profile_type: v3Result.profile_type,
-    _shadow_secondary_action: secondary.final_action
+    _shadow_secondary_action: secondary?.final_action ?? null
   };
 }
 

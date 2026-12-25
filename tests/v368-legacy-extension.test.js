@@ -3,7 +3,7 @@ const assert=require('assert'),crypto=require('crypto');
 const {evaluate,EXTENSION}=require('../release/verify-legacy-divergence');
 const bytes=Buffer.from('reviewed bytes\n');
 const sha=crypto.createHash('sha256').update(bytes).digest('hex');
-assert.strictEqual(Object.keys(EXTENSION).length,9);
+assert.strictEqual(Object.keys(EXTENSION).length,10);
 const error={code:'V364_CODE_HASH_MISMATCH',detail:'scripts/test-all.js'};
 let r=evaluate([error],{'scripts/test-all.js':sha},()=>bytes);
 assert.strictEqual(r.violations.length,0);assert.strictEqual(r.acknowledged_v368.length,1);

@@ -48,6 +48,8 @@ async function run(now, options = {}) {
     v365SnapshotDoc: portfolio, v365Finality: integrity.computeFinality({ expected_codes: codes,
       results: Object.fromEntries(codes.map(code => [code, { ok: true }])) }),
     trendStageEnabled: true, merged: {}, resolveShadowEngineVersion: () => 'v3.6.1',
+    v365PinnedPointer: previous, nextPositionState: [],
+    decisionV3: require('../src/common/utils/decision-v3')(),
     inputDecisions: decisions, v365Codes: codes, v365ExpectedDate: expected, v365ReplayByCode: {},
     dailySha, dailyBarValues, replayRecordId, version: 1, globalSignals: [], v3MarketEnv: null,
     globalInputs: {}, marketInputs: {},

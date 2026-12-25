@@ -168,7 +168,7 @@ const VI_REL = 'scripts/verify-immutable.js';
     'ml/manifests/GEN1_IMMUTABLE_LOCK.json':
       '138fe886a9f50440f717eaa0739d3144fd5e6418fc8d3d2ad03d1643320501c0',
     'ml/manifests/V361_IMMUTABLE_LOCK.json':
-      'a389e58011fba8f9240b277bebd52ec744c45746f8db600d12bf44bb79323c6f',
+      'eef8df9546a0f7949f77f119dfb72a6cf8659d1ac0f0a787ca2e05b98f52e6bb',
     'ml/gen2/manifests/GEN2_RULE_V2_LOCK.json':
       'd3d40f99dd3d766bd326bf11cc81dcc1168fde4d59693187f1154b2a9e7b2d9c'
   };

@@ -32,12 +32,22 @@ async function replay(rootPath = root, commonPath = common) {
   assert.strictEqual(fixture.rows('run_candidate_portfolio').length, 1);
   assert.strictEqual(fixture.rows('run_history')[0].promoted, true);
   assert(fixture.writes.some(row => row.collection === 'fundamental_config'));
-  assert(fixture.writes.some(row => row.collection === 'portfolio_position'));
+  assert(!fixture.writes.some(row => row.collection === 'portfolio_position'), 'account-owned rows stay outside strategy publication');
   assert(fixture.writes.some(row => row.collection === 'runtime_status'));
   const after = fixture.writes.length;
   const repeated = await g.execute(store, binding, {...identity, revision: (await store.read()).revision}, () => fixture.run());
   assert.strictEqual(repeated.admission, 'ALREADY_COMPLETE');
   assert.strictEqual(fixture.writes.length, after, 'duplicate cannot rewrite state or publish another run');
+  const isolated = createHarness(rootPath, {common: commonPath});
+  isolated.load('./common/utils/decision').runDecision = () => { throw new Error('shadow unavailable'); };
+  const isolatedResult = await isolated.run();
+  assert.strictEqual(isolatedResult.ok, true, JSON.stringify(isolatedResult));
+  const formalFields = rows => rows.map(({ code, final_action, final_target, suggested_position }) =>
+    ({ code, final_action, final_target, suggested_position }));
+  const candidates = isolated.rows('run_candidate_decision');
+  assert.deepStrictEqual(formalFields(candidates), formalFields(fixture.rows('run_candidate_decision')));
+  assert(candidates.every(row => row.v38_shadow_status === 'FAILED' && row.v38_execution == null));
+  assert.strictEqual(isolated.rows('run_history')[0].promoted, true);
   // Pause the REAL entry at its first config write, while its execution slot is
   // occupied. An overlapping request and owner switch may not enter/write.
   const concurrentFixture = createHarness(rootPath, {common: commonPath});
@@ -66,7 +76,7 @@ async function replay(rootPath = root, commonPath = common) {
   return {whole_entry: true, synthetic_fixture: true, sdk_boundary: 'MEMORY_ONLY', writes: after,
     collections: [...new Set(fixture.writes.map(row => row.collection))],
     candidates: 5, portfolios: 1, promoted: true, expected_trade_date: fixture.date,
-    full_response_and_all_written_payloads_match_baseline: true, real_first_write_concurrency_and_drain: true};
+    full_response_and_all_written_payloads_match_baseline: true, real_first_write_concurrency_and_drain: true, shadow_failure_isolated: true};
 }
 module.exports = {replay};
 if (require.main === module) replay().then(result => console.log(JSON.stringify(result)))
