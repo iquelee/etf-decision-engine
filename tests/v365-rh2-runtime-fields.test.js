@@ -168,8 +168,9 @@ const ok = (n, d) => console.log(`[PASS] ${n}${d ? ' — ' + d : ''}`);
   assert.ok(passesManifest, 'R2-c：必须传 manifest');
 
   // revision = 逻辑单调时钟（promotion **前** pointer.revision + 1）
-  const monotonicRev = /getPointer\(v365Scope\)[\s\S]{0,200}?revision[\s\S]{0,60}?\+\s*1/.test(code);
-  assert.ok(monotonicRev, 'R2-c：revision 必须由 promotion 前 pointer.revision + 1 派生（过 NON_MONOTONIC_REVISION）');
+  const pinnedRead = /const v365PinnedPointer = v365Store \? await v365Store\.getPointer\(v365PinnedScope\) : null;/.test(code);
+  const monotonicRev = /const v365Revision = \(v365PinnedPointer &&[\s\S]{0,120}?Number\(v365PinnedPointer\.revision\)[\s\S]{0,40}?\+\s*1/.test(code);
+  assert.ok(pinnedRead && monotonicRev, 'R2-c：revision 必须由 promotion 前 pointer.revision + 1 派生（过 NON_MONOTONIC_REVISION）');
 
   // ⛔ R2-d 时序：CAS 提升**先于** run_history 写入（禁止 append → promote）
   const iPromote = code.indexOf('publishCandidateFirst({');

@@ -627,7 +627,8 @@ exports.main = async (event = {}, context = {}) => {
     const v365Mode = merged.v365_integrity_mode === 'LEGACY' ? 'LEGACY' : 'ENFORCE';
     const v365Inbound = runIntegrity.readInbound(event);
     const v365Store = v365Mode === 'ENFORCE' ? publishStore.createCloudbaseStore({ db }) : null;
-    const v365PinnedPointer = v365Store ? await v365Store.getPointer(publishStore.POINTER_SCOPE_PRODUCTION) : null;
+    const v365PinnedScope = publishStore.POINTER_SCOPE_PRODUCTION;
+    const v365PinnedPointer = v365Store ? await v365Store.getPointer(v365PinnedScope) : null;
     const publishedPositionState = await readPublishedPositionState(v365Store, v365PinnedPointer);
     // >>> v365-orch-zone: lifecycle_writer
     const v365Calendar = runIntegrity.loadRepoCalendar();
@@ -980,14 +981,12 @@ exports.main = async (event = {}, context = {}) => {
         const shadowContext = { fundamental: p.fundamental, risk: p.risk, portfolio, cooldownDays, sectorRemainingLimit };
         let v38Result = null;
         let v38Status = 'DISABLED';
-        if (!trendStageEnabled) {
-          v38Result = decision.runDecision(etf, p.snapshot, p.posWithCore, merged, shadowContext);
-          v38Status = 'AVAILABLE';
-        } else if (shadowEnabled) {
+        if (!trendStageEnabled || shadowEnabled) {
           try {
             v38Result = decision.runDecision(etf, p.snapshot, p.posWithCore, merged, shadowContext);
             v38Status = 'AVAILABLE';
           } catch (error) {
+            if (!trendStageEnabled) throw error;
             console.warn('[V38_SHADOW_FAILED]', etf.code, error.name);
             v38Result = null;
             v38Status = 'FAILED';
