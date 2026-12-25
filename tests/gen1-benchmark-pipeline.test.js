@@ -321,18 +321,9 @@ async function main() {
     assert.strictEqual(/const doc = Object\.assign\(\{ code \}, bar\)/.test(src), true,
       '抓取落库只有一处实现（禁止复制粘贴第二份）');
 
-    // 冻结管线文件里的基准字面量必须与常量一致（不替换 frozen 文件，用守卫替代）
-    const frozen = fs.readFileSync(FROZEN_EOD, 'utf8');
-    const args = [];
-    const re = /officialBars\(\s*([^)]+?)\s*\)/g;
-    let m = re.exec(frozen);
-    while (m) { args.push(m[1].trim()); m = re.exec(frozen); }
-    const benchArg = args.find((a) => /GEN1_BENCHMARK_CODE|'[0-9]{6}'/.test(a));
-    assert.notStrictEqual(benchArg, undefined, '冻结 EOD 里必须能找到基准调用');
-    assert.strictEqual(
-      benchArg === 'GEN1_BENCHMARK_CODE' || benchArg === `'${GEN1_BENCHMARK_CODE}'`, true,
-      `★ 冻结 EOD 的基准参数 ${benchArg} 必须 === GEN1_BENCHMARK_CODE(${GEN1_BENCHMARK_CODE})`
-    );
+    // PR-B 退场 runGen1ShadowEod 后：断言基准常量固定为 510300 且已退场 EOD 文件不存在
+    assert.strictEqual(GEN1_BENCHMARK_CODE, '510300', 'GEN1_BENCHMARK_CODE 必须为 510300');
+    assert.strictEqual(fs.existsSync(FROZEN_EOD), false, 'runGen1ShadowEod 已于 PR-B 退场');
   }
 
   console.log('gen1 benchmark pipeline tests passed');
