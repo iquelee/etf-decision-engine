@@ -185,14 +185,14 @@ function stageF() {
   report('F', 'WP-G2-04 构建产物 vs 冻结锁逐位一致（云函数 bundle + index.js）', aOk);
 }
 
-/* ---------- Stage G: Gen-1 Production Gates（WP-G1 / G1-11） ---------- */
+/* ---------- Stage G: V3 Production Gates（PR-A 门禁拆分） ---------- */
 function stageG() {
-  console.log('\n== Stage G: Gen-1 Production Gates（G1-A ~ G1-AF）==');
-  const r = spawnSync(NODE, [path.join(REPO, 'scripts', 'gen1-production-gates.js')], { cwd: REPO, encoding: 'utf8' });
+  console.log('\n== Stage G: V3 Production Gates（PROD-A ~ PROD-E）==');
+  const r = spawnSync(NODE, [path.join(REPO, 'scripts', 'v3-production-gates.js')], { cwd: REPO, encoding: 'utf8' });
   const ok = r.status === 0;
   const lines = outText(r).split('\n').filter(Boolean);
   lines.forEach((l) => console.log('  ' + l));
-  report('G', 'Gen-1 Production Gates G1-A~AF（含 Model Candidate/Sector Contract/Persistent Latch/Economic Health/Canary Portfolio/Health Single Truth/Fail-Closed/Context Parity/Event Contract/Benchmark Pipeline/Daily Finality/Guarded Effective Authority+Gates+Selector No-op+Frozen Param + GE-03 Shadow Eligibility/Rerun/Counters/Replay/Selector Security/Regression Guard/S4 Invocation Census）', ok);
+  report('G', 'V3 Production Gates PROD-A~E（Immutable SHA/Schema Parity/Benchmark Pipeline/Daily Finality/V3 Core Lock & Isolation Regression Guard）', ok);
 }
 
 /* ---------- 主流程 ---------- */

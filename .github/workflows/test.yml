@@ -41,7 +41,7 @@ jobs:
       #   Stage D  Cross-language Parity（Gen-2）
       #   Stage E  Secret scan
       #   Stage F  Build Common Parity（src/common → 11 云函数 + SHA 校验）
-      #   Stage G  Gen-1 Production Gates G1-A~H（Frozen/Pipeline/Parity/Permission/Domain/Circuit/Execution/No-op）
+      #   Stage G  V3 Production Gates PROD-A~E（Immutable SHA/Schema Parity/Benchmark Pipeline/Daily Finality/V3 Core Lock & Isolation）
       # Private historical archives are intentionally absent in GitHub. The
       # default local/release gate remains full; portable mode reports NOT_RUN
       # historical receipts and never claims historical replay qualification.
@@ -55,9 +55,9 @@ jobs:
       - name: Gate 6 — Immutable SHA (Gen-1 / V3.6.1 / GEN2 bundle)
         run: node scripts/verify-immutable.js
 
-      # WP-G1 显式命名门禁：G1-A ~ G1-H（Frozen / Pipeline / Golden Parity / Permission / Domain / Circuit / Execution / No-op）
-      - name: Gate G1-A~H — Gen-1 Production Gates
-        run: node scripts/gen1-production-gates.js
+      # PR-A 门禁拆分：独立 V3 生产门禁入口（PROD-A ~ PROD-E）
+      - name: Gate PROD — V3 Production Gates (PROD-A ~ PROD-E)
+        run: node scripts/v3-production-gates.js
 
       # WP-V365（B0 §18）：V3.6.5 合格面校验。
       # ⚠️ V364 lock 的历史缺陷 = **声明了 file hash 却无人消费**；

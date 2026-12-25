@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 // Preserve V364's lock, verifier, 61-entry acknowledgement and permanent seven
-// forbidden errors. This candidate has a separate, hash-bound ten-file delta
+// forbidden errors. This candidate has a separate, hash-bound eleven-file delta
 // (V3.6.2 lock upgrade adds src/common/utils/decision-v3.js; V3.6.3 closure adds
-// src/common/utils/run-position-state.js).
+// src/common/utils/run-position-state.js; PR-A gate split adds
+// scripts/v3-production-gates.js).
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const base=require('../scripts/v364-legacy-ack-gate');
 const verifier=require('../scripts/verify-v364-immutable');
@@ -11,6 +12,7 @@ const candidate=require('../scripts/verify-v365-candidate-manifest');
 const ROOT=path.resolve(__dirname,'..');
 const EXTENSION=Object.freeze({
   'scripts/test-all.js':'V364_CODE_HASH_MISMATCH',
+  'scripts/v3-production-gates.js':'V364_UNEXPECTED_SURFACE_FILE',
   'src/common/utils/decision-v3.js':'V364_CODE_HASH_MISMATCH',
   'scripts/release-preflight.js':'V364_UNEXPECTED_SURFACE_FILE',
   'scripts/tools/reader-source-audit.js':'V364_UNEXPECTED_SURFACE_FILE',

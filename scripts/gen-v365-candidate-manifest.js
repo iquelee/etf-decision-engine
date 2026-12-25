@@ -33,6 +33,7 @@ const OUT = path.join(REPO, CONTRACTS.CANDIDATE_MANIFEST_PATH);
  */
 const QUALIFIED_FILES = [
   'scripts/test-all.js',
+  'scripts/v3-production-gates.js',
   'scripts/build-cloudfunctions.js',
   'scripts/prepare-deploy.py',
   'scripts/release-preflight.js',
