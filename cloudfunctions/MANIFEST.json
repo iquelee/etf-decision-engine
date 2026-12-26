@@ -4,10 +4,6 @@
     "files": 48
   },
   {
-    "functionName": "runGen1ShadowEod",
-    "files": 54
-  },
-  {
     "functionName": "runDecisionEngine",
     "files": 48
   },

@@ -17,7 +17,7 @@ ENV_ID = "tradingview-etf-d0fa42yy57cbc11b"
 
 # 线上函数（与 MCP listFunctions 一致）+ 新增 runIntegratedShadowEod（Integrated Shadow，只读反事实）
 FUNCTIONS = [
-    "runGen2ShadowEod", "runGen1ShadowEod", "runDecisionEngine",
+    "runGen2ShadowEod", "runDecisionEngine",
     "adminGateway", "apiGateway", "extractFundamental",
     "fetchDailyData", "fetchFundamentalNews", "fetchRealtimeData",
     "materializeIndicators", "runIntegratedShadowEod",
@@ -33,12 +33,6 @@ DEFAULT_CONFIGS = {
             {"name": "http", "type": "http",
              "config": "{\"path\":\"/adminGateway\",\"method\":[\"GET\",\"POST\"]}"}
         ],
-    },
-    "runGen1ShadowEod": {
-        "permissions": {"openapi": []},
-        "timeout": 300,
-        "envVariables": {},
-        "triggers": [],  # timer 触发器已在云端（工作日 22:20），部署代码不动它
     },
     "runIntegratedShadowEod": {
         "permissions": {"openapi": []},

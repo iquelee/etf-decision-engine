@@ -171,23 +171,6 @@ const CLASS_C_READ_POINTS = Object.freeze([
     run_axis_target: 'run_history（latest-by-trade-date）',
     migrated: true,
     note: 'V3.6.1 基线**落后度判定**（gate 语义）—— 用 latest 是**原语义**，非"猜权威结果"'
-  },
-  {
-    id: 'runGen1ShadowEod.latestMarketRegime',
-    file: 'cloudfunctions/runGen1ShadowEod/index.js',
-    collection: 'portfolio_snapshot',
-    range: false,
-    run_axis_target: '（不需要：影子观察域诊断值，⛔ 不参与 run 轴迁移）',
-    migrated: true,
-    // ⛔⛔ **Gen-1 Feature Pipeline Lock 冻结文件**（`GEN1_FEATURE_PIPELINE_LOCK.json`
-    //    role = `feature_builder_and_params`，**字节级** SHA 冻结）。
-    //    ⇒ RH4 **不得**改（连注释都不行，注释也会使 SHA 失配）。
-    //    ⇒ 迁移状态只能**带外登记**。
-    in_file_marker_allowed: false,
-    marker_style: 'OUT_OF_BAND_REGISTRY_ONLY',
-    frozen_by: 'GEN1_FEATURE_PIPELINE_LOCK.json#feature_builder_and_params',
-    note: '⚠️ 仅取 `market_regime`；缺失不阻断 EOD ⇒ 影子观察域诊断值。'
-      + '⛔ Gen-1 Lock 字节级冻结 ⇒ 零改动；其"非权威"性质以本表带外声明'
   }
 ]);
 

@@ -25,7 +25,7 @@ const DIST = path.join(REPO, 'dist-functions');
 
 // 线上 10 个函数（与 MCP listFunctions / prepare-deploy.py 一致）+ runIntegratedShadowEod（WP7）
 const FUNCTIONS = [
-  'runGen2ShadowEod', 'runGen1ShadowEod', 'runDecisionEngine',
+  'runGen2ShadowEod', 'runDecisionEngine',
   'adminGateway', 'apiGateway', 'extractFundamental',
   'fetchDailyData', 'fetchFundamentalNews', 'fetchRealtimeData',
   'materializeIndicators', 'runIntegratedShadowEod',

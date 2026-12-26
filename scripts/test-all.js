@@ -120,25 +120,18 @@ function stageB() {
   report('B', 'unittest discover ml/gen2/tests', ok, ok ? undefined : tail);
 }
 
-/* ---------- Stage C: Immutable Checks（真 SHA 锁，P0-A） ---------- */
+/* ---------- Stage C: Immutable Checks（真 SHA 锁，P0-A / PR-B 退场 Gen-1 锁） ---------- */
 function stageC() {
-  console.log('\n== Stage C: Immutable Checks（Gen-1 frozen + V3.6.1 + GEN2 bundle + Gen-1 pipeline）==');
+  console.log('\n== Stage C: Immutable Checks（V3.6.3 + GEN2 bundle）==');
   // P0-A：不再用 `git diff --quiet HEAD`（CI 干净 checkout 恒 PASS 的假锁）。
-  // 改为实际文件 SHA256 vs lock 文件 expected（GEN1/V361/GEN2_RULE_V2 lock）。
+  // 改为实际文件 SHA256 vs lock 文件 expected（V361/GEN2_RULE_V2 lock）。
   const r = spawnSync(NODE, [path.join(REPO, 'scripts', 'verify-immutable.js')], { cwd: REPO, encoding: 'utf8' });
   const ok = r.status === 0;
   const lines = outText(r).split('\n').filter(Boolean);
   lines.forEach((l) => console.log('  ' + l));
-  report('C', 'Immutable SHA lock（23 项：Gen-1 frozen×3 + model_id + V3.6.1×2 + GEN2 bundle/version/role_thresholds/legacy + '
+  report('C', 'Immutable SHA lock（18 项：V3.6.3×2 + GEN2 bundle/version/role_thresholds/legacy + '
     + 'immutable_set 条目数 + id 必需集合 + 8 项实现（bundle·JS·Python 规则/候选/防守·阈值契约 role_thresholds.py'
-    + '·显式 Alpha selection_scores.py·统一 regime regime.py）+ 3 lock root-of-trust）', ok);
-
-  // G1-11 Gate G1-B：Gen-1 Feature Pipeline Lock（指标/阶段/PARAMS/特征构建/RS20/schema/sector/健康/域策略）
-  const p = spawnSync(NODE, [path.join(REPO, 'scripts', 'verify-gen1-pipeline.js')], { cwd: REPO, encoding: 'utf8' });
-  const pOk = p.status === 0;
-  const pLines = outText(p).split('\n').filter(Boolean);
-  pLines.forEach((l) => console.log('  ' + l));
-  report('C', 'Gen-1 Feature Pipeline Lock（Gate G1-B，10 项；改一行指标实现或阈值不一致即 FAIL）', pOk);
+    + '·显式 Alpha selection_scores.py·统一 regime regime.py）+ 2 lock root-of-trust）', ok);
 }
 
 /* ---------- Stage D: Cross-language Parity ---------- */
@@ -173,7 +166,7 @@ function stageF() {
   const r = spawnSync(NODE, [path.join(REPO, 'scripts', 'build-cloudfunctions.js')], { cwd: REPO, encoding: 'utf8' });
   const ok = r.status === 0;
   const tail = outText(r).split('\n').filter(Boolean).slice(-3).join(' | ').slice(0, 200);
-  report('F', 'build-cloudfunctions（11 函数 common SHA parity）', ok, ok ? undefined : tail);
+  report('F', 'build-cloudfunctions（10 函数 common SHA parity）', ok, ok ? undefined : tail);
 
   // WP-G2-04：构建产物（云函数实际加载的 GEN2 bundle / index.js）必须与冻结锁**逐位一致**。
   // 必须在 build 之后跑：dist-functions/ 是构建产物，不入库。

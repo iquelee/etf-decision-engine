@@ -56,8 +56,7 @@ const ok = (n, d) => { pass++; console.log(`[PASS] ${n}${d ? ' — ' + d : ''}`)
     'apiGateway.getReview.decisions',
     'apiGateway.getReview.snapshots',
     'cooldown.resolveLastBuyAddMode',
-    'runIntegratedShadowEod.baselineLatest',
-    'runGen1ShadowEod.latestMarketRegime'
+    'runIntegratedShadowEod.baselineLatest'
   ];
   for (const r of REQUIRED) {
     assert.ok(ids.includes(r), `冻结读点必须登记：${r}`);
@@ -111,10 +110,10 @@ const ok = (n, d) => { pass++; console.log(`[PASS] ${n}${d ? ' — ' + d : ''}`)
         `${p.id}.frozen_by 必须指向真实的冻结锁文件`);
     }
   }
-  assert.strictEqual(outOfBand.length, 2,
-    `带外登记读点应恰为 2 个（cooldown=CALC · runGen1ShadowEod=Gen-1 Lock）；实测 ${outOfBand.length}`);
+  assert.strictEqual(outOfBand.length, 1,
+    `带外登记读点应恰为 1 个（cooldown=CALC）；实测 ${outOfBand.length}`);
   ok('H-03 读点可见性（文件内标记 ∨ 带外登记）',
-    `文件内标记 ${needsInFile.length} 项 · 带外登记 ${outOfBand.length} 项（CALC / Gen-1 Lock）`);
+    `文件内标记 ${needsInFile.length} 项 · 带外登记 ${outOfBand.length} 项（CALC）`);
 }
 
 /* ================= H-03b ⛔ 不可改文件零改动（RH4 硬边界）================= */
@@ -134,22 +133,20 @@ const ok = (n, d) => { pass++; console.log(`[PASS] ${n}${d ? ' — ' + d : ''}`)
   //    故 verifier 自洽输出为 11/11；本守卫的本意是「锁自洽」（分子 == 分母），
   //    与历史条目数无关 ⇒ 改为计数无关的自洽校验。
   //    ⛔ 未放宽为「存在数字」；⛔ 未绕过 verifier；⛔ 未改 verifier 输出；⛔ 未改 production semantics。
-  const g = spawnSync('node', ['scripts/verify-gen1-pipeline.js'], { cwd: REPO, encoding: 'utf8' });
-  const mPip = /(\d+)\/(\d+) 项通过/.exec(String(g.stdout));
-  assert.ok(mPip !== null && mPip[1] === mPip[2],
-    '⛔ 冲突：Gen-1 Feature Pipeline Lock 必须 N/N 全通过（verifier 输出须自洽）'
-    + ` ⇒ 实测 ${mPip ? mPip[1] + '/' + mPip[2] : '无 N/N 项通过 输出'}`);
-  ok('H-03b 不可改文件零改动（cooldown + runGen1ShadowEod）',
-    outOfBand.map((p) => p.file).join(', ') + ` · Gen-1 Lock ${mPip[1]}/${mPip[2]}`);
+  const g = spawnSync('node', ['scripts/verify-immutable.js'], { cwd: REPO, encoding: 'utf8' });
+  const mPip = /(\d+)\/(\d+) 项锁定/.exec(String(g.stdout));
+  assert.ok(g.status === 0 && mPip !== null && mPip[1] === mPip[2],
+    '⛔ 冲突：Immutable SHA Lock 必须 N/N 全通过（verifier 输出须自洽）'
+    + ` ⇒ 实测 ${mPip ? mPip[1] + '/' + mPip[2] : '无 N/N 项锁定 输出'}`);
+  ok('H-03b 不可改文件零改动（cooldown）',
+    outOfBand.map((p) => p.file).join(', ') + ` · Immutable Lock ${mPip[1]}/${mPip[2]}`);
 }
 
-/* ================= H-04 runGen1ShadowEod 不得被误标为 history-deferred ================= */
+/* ================= H-04 runGen1ShadowEod 已于 PR-B 退场 ================= */
 {
-  const s = read(SHADOW_GEN1);
-  assert.ok(!/v365-reader-allow:history-deferred/.test(s),
-    '⛔ runGen1ShadowEod 是**影子观察域诊断值** ⇒ 必须标 non-authoritative-diagnostic，'
-    + '⛔ 不得借用 history-deferred（会掩盖"它不参与历史区间读取"的事实）');
-  ok('H-04 runGen1ShadowEod 轴标注正确', 'non-authoritative-diagnostic');
+  assert.strictEqual(fs.existsSync(path.join(REPO, SHADOW_GEN1)), false,
+    'runGen1ShadowEod/index.js 已于 PR-B 退场，不应存在于仓库中');
+  ok('H-04 runGen1ShadowEod 已退场', 'absent after PR-B');
 }
 
 /* ================= H-05 双源 provenance 构造器存在且 additive ================= */
@@ -231,7 +228,7 @@ const ok = (n, d) => { pass++; console.log(`[PASS] ${n}${d ? ' — ' + d : ''}`)
 {
   assert.strictEqual(typeof AR.scanForbiddenReadsDetailed, 'function',
     '必须提供 scanForbiddenReadsDetailed（标记感知扫描）');
-  const files = [API_GW, PORTFOLIO_ACCOUNT, COOLDOWN, SHADOW_INT, SHADOW_GEN1];
+  const files = [API_GW, PORTFOLIO_ACCOUNT, COOLDOWN, SHADOW_INT];
   const accountScan = AR.scanForbiddenReadsDetailed(read(PORTFOLIO_ACCOUNT), PORTFOLIO_ACCOUNT);
   assert.strictEqual(accountScan.declared_ignored, 1, '首页和组合页共用同一个带可变轴标记的现金基准读点');
 
@@ -254,7 +251,7 @@ const ok = (n, d) => { pass++; console.log(`[PASS] ${n}${d ? ' — ' + d : ''}`)
       `⛔ ${f} 必须零**未声明**违规（同行标记 ∨ 带外登记）：`
       + real.map((h) => `L${h.line} ${h.pattern}`).join(', '));
   }
-  assert.ok(declared + outOfBandCovered >= 4,
+  assert.ok(declared + outOfBandCovered >= 3,
     `⚠️ 豁免数必须如实统计（⛔ 防"静默豁免"）；实测 同行标记=${declared} 带外登记=${outOfBandCovered}`);
   ok('H-09 标记感知扫描零未声明违规',
     `违规=0 · 同行标记=${declared} · 带外登记=${outOfBandCovered}`);
@@ -300,11 +297,11 @@ const ok = (n, d) => { pass++; console.log(`[PASS] ${n}${d ? ' — ' + d : ''}`)
       `⛔ ${f} 不得属 CALC（RH4 触碰了它）`);
   }
 
-  // ⛔ 两个不可改文件必须零改动
-  for (const f of [COOLDOWN, SHADOW_GEN1]) {
+  // ⛔ 不可改文件必须零改动（runGen1ShadowEod 已于 PR-B 退场）
+  for (const f of [COOLDOWN]) {
     const r = spawnSync('git', ['diff', '--name-only', 'HEAD', '--', f], { cwd: REPO, encoding: 'utf8' });
     assert.strictEqual(String(r.stdout).trim(), '',
-      `⛔ ${f} 必须零改动（CALC 绝对保护 / Gen-1 Lock 字节级冻结）`);
+      `⛔ ${f} 必须零改动（CALC 绝对保护）`);
   }
 
   // apiGateway / active-read 在 20 文件合格面内 ⇒ 必须重算 manifest（由 gate 保证）
@@ -314,11 +311,11 @@ const ok = (n, d) => { pass++; console.log(`[PASS] ${n}${d ? ' — ' + d : ''}`)
   assert.strictEqual(inGate.length, 2,
     `apiGateway 与 v365-active-read 必须在 20 文件合格面内（实测命中 ${inGate.length}）`);
   // 其余不在合格面（冻结文档 §4 已列）
-  for (const f of [COOLDOWN, SHADOW_INT, SHADOW_GEN1]) {
+  for (const f of [COOLDOWN, SHADOW_INT]) {
     assert.ok(!members.includes(f), `${f} 不应在合格面内（冻结文档 §4）`);
   }
   ok('H-12 未触碰不可改文件 · 合格面归属正确',
-    `合格面内 2 个 · 面外 3 个 · cooldown+runGen1ShadowEod 零改动`);
+    `合格面内 2 个 · 面外 2 个 · cooldown 零改动`);
 }
 
 console.log(`\nWP-RH4 Historical Reader Migration 专项测试：H-01 ~ H-12 全部 PASS`);

@@ -7,8 +7,7 @@
  * 「工作区无未提交改动」，不是「冻结引擎未被修改」。
  *
  * 本脚本改为「实际文件 SHA256 == lock 文件 expected SHA256」：
- *   - Gen-1 frozen：  ml/manifests/GEN1_IMMUTABLE_LOCK.json
- *   - V3.6.1 决策核心： ml/manifests/V361_IMMUTABLE_LOCK.json
+ *   - V3.6.3 决策核心： ml/manifests/V361_IMMUTABLE_LOCK.json
  *   - GEN2 Rule V2：  ml/gen2/manifests/GEN2_RULE_V2_LOCK.json
  *
  * 任意 mismatch → exit 1。升级冻结对象必须显式新 bundle/version/lock，不允许静默改旧。
@@ -34,7 +33,6 @@ function sha256File(file) {
   return crypto.createHash('sha256').update(normalized).digest('hex');
 }
 
-const GEN1 = 'cloudfunctions/runGen1ShadowEod/';
 const CHECKS = [];
 
 function addLock(lockRel, entries) {
@@ -50,22 +48,7 @@ function addLock(lockRel, entries) {
   return lock;
 }
 
-// Gen-1 frozen（3 文件 + model_id）
-const gen1Lock = addLock('ml/manifests/GEN1_IMMUTABLE_LOCK.json', [
-  ['model_sha256', `${GEN1}frozen-model.json`],
-  ['freeze_manifest_sha256', `${GEN1}frozen-manifest.json`],
-  ['inference_sha256', `${GEN1}frozen-node-inference.js`],
-]);
-{
-  const manifest = JSON.parse(fs.readFileSync(path.join(REPO, `${GEN1}frozen-manifest.json`), 'utf8'));
-  CHECKS.push({
-    name: `frozen-manifest.model_id == lock.model_id`,
-    expected: gen1Lock.model_id,
-    actual: manifest.model_id,
-  });
-}
-
-// V3.6.1 决策核心（2 文件）
+// V3.6.3 决策核心（2 文件）
 addLock('ml/manifests/V361_IMMUTABLE_LOCK.json', [
   ['decision_v3_sha256', 'src/common/utils/decision-v3.js'],
   ['decision_sha256', 'src/common/utils/decision.js'],
@@ -154,7 +137,6 @@ const G2_REQUIRED_IDS = [
 // 校验顺序：① lock 文件 SHA == 本 ROOT_ANCHORS；② lock 内 expected == frozen 文件实际 SHA。
 // 合法升级（新版本 freeze / 重新封印）必须显式同步修改本数组（PR diff 醒目，等同显式审批动作）。
 const ROOT_ANCHORS = [
-  { lock: 'ml/manifests/GEN1_IMMUTABLE_LOCK.json', sha256: '138fe886a9f50440f717eaa0739d3144fd5e6418fc8d3d2ad03d1643320501c0' },
   { lock: 'ml/manifests/V361_IMMUTABLE_LOCK.json', sha256: 'eef8df9546a0f7949f77f119dfb72a6cf8659d1ac0f0a787ca2e05b98f52e6bb' },
   { lock: 'ml/gen2/manifests/GEN2_RULE_V2_LOCK.json', sha256: 'd3d40f99dd3d766bd326bf11cc81dcc1168fde4d59693187f1154b2a9e7b2d9c' },
 ];
