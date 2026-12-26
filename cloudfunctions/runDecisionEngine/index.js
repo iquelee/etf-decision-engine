@@ -50,65 +50,10 @@ const { inspectAccountPosition } = require('./common/account-position');
 const { snapshotHoldingsMv, resolveCashYuan, liveTotalAsset } = require('./common/utils/live-asset');
 const { indicatorSignal, layerOf, syncFundamentalConfigs, pickLatestSeries } = require('./common/utils/fundamental');
 const { computeCooldownDays } = require('./common/utils/cooldown');
-// WP-G1（G1-01/02/03）：Gen-1 Authority 状态机 + Safety Core Permission + Canary 反事实链
-const { resolveAuthority, authorityAllows } = require('./common/utils/gen1-authority');
-const { evaluateGen1Permission } = require('./common/utils/gen1-safety-permission');
-const {
-  buildCanaryCounterfactual, sectorOccupation,
-  counterfactualSectorRemaining, stepCounterfactualLedger
-} = require('./common/utils/gen1-canary');
-const { applyGen1Overlay, verifyProductionNoop } = require('./common/utils/gen1-overlay');
-// WP-G1-GE-02：守卫封印（Key 2/3）+ baseline-authoritative 选择器（休眠）
-const {
-  readProductionSeals, GUARDED_CONTRACT_VERSION, GUARDED_THRESHOLD_VERSION, ARTIFACT_PATHS
-} = require('./common/utils/gen1-guarded-seal');
-
-// ---- D2-G1 / D2-G2：Guarded Effective 封印绑定的**运行期可观测源** ----
-// ⛔ 只提供「确实观测到」的绑定值；缺项一律**不注入** ⇒ evaluateGuardedSeal 判为 UNVERIFIABLE（fail-closed）。
-/**
- * `source_sha256` = C1（`src/common/utils/gen1-*.js`，17 文件）聚合值。
- * 算法 = `scripts/gen-gen1-source-sha.js`（POSIX 路径升序；逐条 update(rel)+0x00+update(hex(sha256lf))+\n 后整体取 sha256）。
- * ⭐ 可独立复现本常量：`node scripts/gen-gen1-source-sha.js`。
- */
-const GUARDED_SOURCE_SHA256 = '06356740e80f2808288807cc35e08d9830800e42cb67cf95b5b9b1850bb619e3';
-
-/** sidecar 候选路径（与 gen1-guarded-seal::candidatesFor 同序：env → 随包副本 → 仓库根；基准为 rde 自身 __dirname）。 */
-function modelObservationCandidates() {
-  const out = [];
-  const envPath = process.env.GEN1_MODEL_SHA_PATH;
-  if (envPath) out.push(envPath);
-  out.push(path.join(__dirname, path.basename(ARTIFACT_PATHS.modelObservation)));
-  out.push(path.join(__dirname, '..', '..', ARTIFACT_PATHS.modelObservation));
-  return out;
-}
-
-/** 运行期实读 sidecar 的 `model_sha256`；任何异常/缺失 ⇒ null（⛔ 绝不回退为猜测值）。 */
-function readModelObservationSha256() {
-  for (const p of modelObservationCandidates()) {
-    try {
-      if (!p || !fs.existsSync(p)) continue;
-      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
-      const v = parsed && parsed.model_sha256 != null ? String(parsed.model_sha256).trim() : '';
-      if (v) return v;
-    } catch (e) { /* 解析/读取失败不视为「已找到」：继续尝试，最终 fail-closed */ }
-  }
-  return null;
-}
-
-/** 组装运行期绑定：只含**已观测到**的项（缺项保持缺省）。 */
-function observedGuardedBindings() {
-  const bindings = {};
-  const modelSha = readModelObservationSha256();
-  if (modelSha) bindings.model_sha256 = modelSha;
-  if (GUARDED_SOURCE_SHA256) bindings.source_sha256 = GUARDED_SOURCE_SHA256;
-  return bindings;
-}
-const { selectGuardedResult, buildGuardedAudit, SELECTOR_SOURCE } = require('./common/utils/gen1-guarded-selector');
-// WP-G1-GE-03（设计 Gate §0.3）：P3-only guardedShadowEligible 派生（唯一输入 = permission 信封）
-const { deriveGuardedShadowEligibility, claimGuardedShadowResult } = require('./common/utils/gen1-shadow-eligibility');
-const { evaluateDomainPermission } = require('./common/utils/gen1-domain-permission');
+// PR-C 退场：runDecisionEngine 仅保留最小 Gen-1 兼容读层（authority 恒 OFF、sectorOccupation 生产额度计算、health latch 只读兼容）。
+const { resolveAuthority } = require('./common/utils/gen1-authority');
+const { sectorOccupation } = require('./common/utils/gen1-canary');
 const { readHealthState, healthStateToGate, defaultHealthState } = require('./common/utils/gen1-health-state');
-const { resolveExecution } = require('./common/utils/gen1-execution-boundary');
 const {
   COLLECTIONS, DEFAULT_PARAMS, TECH_SECTORS, SEMI_SECTORS,
   GRADE_SCORES, METRIC_TYPES, METRIC_LAYERS, LAYER_WEIGHTS,
@@ -869,79 +814,20 @@ exports.main = async (event = {}, context = {}) => {
     const effectiveTechMax = portfolio.effective_tech_cap != null ? portfolio.effective_tech_cap : techMax;
     let sectorUsed = portfolio.tech_position != null ? portfolio.tech_position : 0;
 
-    // ---- WP-G1 G1-01/G1-02：Gen-1 权限状态机 + 当日信号 ----
-    // 权限一律 fail-closed：未知/非法取值不得获得高于 ADVISORY 的权限；
-    // production_write / auto_execution 恒 false（见 gen1-authority）。
-    const gen1Authority = resolveAuthority(merged);
-    // ---- WP-G1-GE-02 + D2-G1/D2-G2：Guarded Effective 封印读取（Key 2 Freeze Seal + Key 3 Evidence Seal）----
-    // fail-closed：读不到 / 解析失败 / 状态非 APPROVED(PASS) / 绑定缺失或不一致 → 一律 false。
-    // 生产制品当前为 PENDING（见 ml/manifests/GEN1_GUARDED_EFFECTIVE_*.json）→ 本值恒 false；
-    // 但 binding 的 source_sha256 / model_sha256 已由 D2-G1 / D2-G2 补上**可观测源**：
-    //   · source_sha256 = C1 聚合（`scripts/gen-gen1-source-sha.js` 的可复现输出，见模块顶部常量）
-    //   · model_sha256  = 随包 sidecar GEN1_MODEL_SHA.json 运行期实读（缺失 → 不注入）
-    // ⛔ 观测不到者一律**不注入**（保持缺省 → UNVERIFIABLE），绝不「假设通过」。
-    // ⛔ 不引入运行时网络 / DB / 子进程调用。
-    const guardedSeal = readProductionSeals(Object.assign({
-      contract_version: GUARDED_CONTRACT_VERSION,
-      threshold_version: GUARDED_THRESHOLD_VERSION
-    }, observedGuardedBindings()));
-    // WP-G1-GE-02 复审 P1：本计数器语义 = **真实采纳次数**（selector 采用 guarded 结果），
-    // **不是**「资格成立次数」（effective_guarded === true）。两者是**不同**的事：
-    // 封印全部满足但 selector 仍处 BASELINE 时，「有资格」成立而「被采纳」为 0。
-    // GE-02 selector 恒 BASELINE ⇒ 本计数器**结构性恒为 0**。
-    // GE-03 若需统计 shadow 重跑 / eligibility 触发次数，必须**另开**字段
-    // （如 gen1_guarded_shadow_invocations / gen1_guarded_eligible_count），不得复用本计数器。
-    let guardedEffectiveInvocations = 0;
-    let guardedEffectiveActive = false;
-    // GE-03（§0.3）：本轮满足 guardedShadowEligible 的次数。
-    // ⛔ 与「真实采纳次数」（gen1_guarded_effective_invocations）及 Evidence 独立事件**无关**。
-    let guardedShadowEligibleCount = 0;
-    // GE-03（§0.2）：本轮**实际完成**Guarded Shadow V3 rerun 的次数。
-    // 三个计数器互不推导（§0.2.1 / §3.3）：
-    //   eligible_count  = 资格成立次数（能不能算）
-    //   shadow_invocations（本对象）= 实际完成 shadow rerun 次数
-    //   effective_invocations = 真实采纳且落库成功次数（§0.2.1 正常态恒 0）
-    // ⛔ 本对象**不读、不写** `guardedEffectiveInvocations`（D5）。
-    let guardedShadowInvocations = 0;
-    const gen1SignalByCode = {};
-    try {
-      const sigRows = await db.query(COLLECTIONS.ML_SHADOW_SIGNAL, { date: latestDate });
-      for (const s of (sigRows || [])) gen1SignalByCode[String(s.code)] = s;
-    } catch (e) {
-      // 信号缺失不阻断生产决策；Safety 会按「不可用」fail-closed 处理
-    }
-    // canary 重算所需的 V3.6.1 上下文（仅 authority>=CANARY 时才真正调用）
-    // G1.1-05 / WP-G1.2 G1.2-03 / G1.3-01：Canary 组合平价 —— 科技额度按**组合总仓位**顺序累计，
-    // 种子 = portfolio.tech_position（与生产 sectorUsed 完全同构），保证聚合不破 tech cap。
-    // G1.3-01：**所有**科技 ETF 都推进本账本（非 Candidate 按 baseline 推进）。
-    let canarySectorUsed = portfolio.tech_position != null ? portfolio.tech_position : 0;
-    // G1.3-07：本轮真正执行了几次 Gen-1 反事实重算（S4 rerun）—— 用于对外状态字段
-    let canaryInvocationCount = 0;
-    // G1.3-11：Σ 反事实**战略目标**（信息性；**不受** cap 约束，见步进函数注释）
-    let counterfactualTargetSum = 0;
-    // G1.2-01/02：健康状态唯一真相 = 持久化 latch（三态读取，异常一律 fail-closed）
+    // ---- PR-C 退场：Gen-1 已永久关闭，仅保留 runtime_status 只读兼容契约 ----
+    const gen1Authority = resolveAuthority({ ml_shadow_observe: false, gen1_authority: 'OFF' });
+    // 健康状态 latch 仍只读透传，供 adminGateway/apiGateway/web 兼容展示。
     let gen1GlobalGate;
     let gen1HealthState;
     try {
       gen1HealthState = await readHealthState(db, COLLECTIONS);
     } catch (e) {
-      // 防御性兜底：readHealthState 内部已 fail-closed，此处同样不得返回 OK
       gen1HealthState = Object.assign(defaultHealthState(), {
         read_status: 'READ_ERROR', read_reason_code: 'HEALTH_STATE_READ_ERROR'
       });
     }
     gen1GlobalGate = healthStateToGate(gen1HealthState);
     const gen1GlobalHealth = gen1GlobalGate.latched_health;
-    if (gen1GlobalGate.gate_status !== 'ACTIVE') {
-      console.warn(`[GEN1-HEALTH] gate_status=${gen1GlobalGate.gate_status}`
-        + ` reason=${gen1GlobalGate.read_reason_code} → allow_advisory=${gen1GlobalGate.allow_advisory}`
-        + ` allow_canary=${gen1GlobalGate.allow_canary}`);
-    }
-    // G1-09：执行边界（恒 false；配置试图开启时产生审计记录）
-    const gen1Execution = resolveExecution(merged);
-    if (gen1Execution.audit) {
-      console.warn(`[SECURITY] ${gen1Execution.audit.code}: ${gen1Execution.audit.message}`);
-    }
 
     const nextPositionState = [];
     for (const p of ordered) {
@@ -995,9 +881,7 @@ exports.main = async (event = {}, context = {}) => {
 
         let result = v38Result;
         let v3SlowBreakHistory = p.position.slow_break_history || [];
-        // WP-G1.2 G1.2-03：Canary A/B 必须「输入完全相同，只有 advisoryStageOverride 不同」。
-        // 这里在生产调用发生的那一刻把**全部**上下文冻结下来，供 canary 重算逐字段复用。
-        let canaryCtx = null;
+        let v361Context = null;
 
         if (runV3Path) {
           const etfBars = barsCache ? barsCache[etf.code] : null;
@@ -1005,16 +889,9 @@ exports.main = async (event = {}, context = {}) => {
           const v3TrendStagePersisted = p.position.trend_stage_state || {};
           const v3ShockState = p.position.shock_state || null;
           // V3.6.1 R1（缺陷 #1）：同一 trade_date 无论运行多少次，只能贡献一个交易日。
-          // 受冻结锁限制，trend-stage.js（Gen-1 pipeline lock）与 decision-v3.js（V361 lock）
-          // 都不得改动 ⇒ 在**未上锁的调用侧**做「按交易日幂等重放」：
-          //   今日已评估过 ⇒ 把「当日起点计数器」交给引擎，重放出与当日首次运行逐字段一致的结果。
-          // 变量名保持 v3TrendStageState：它必须**恰好等于**交给引擎/传给 canary 的那份状态
-          // （Gen-1 census 守卫要求 canary 与生产输入同源）。
           const stagePlan = planTrendStageRunInput(v3TrendStagePersisted, p.snapshot.calc_date);
           const v3TrendStageState = stagePlan.engine_state;
-          // WP-G1：缓存 canary 重算上下文（避免重复 build）
-          // 注意：canary 必须与生产**输入完全相同**，故两者都使用同一个 v3TrendStageState。
-          canaryCtx = {
+          v361Context = {
             portfolio: v3Portfolio,
             bars: etfBars,
             trendStageState: v3TrendStageState,
@@ -1058,186 +935,7 @@ exports.main = async (event = {}, context = {}) => {
         // 注入阶段通俗概括（来自 indicator_snapshot，供前端直接展示）
         if (p.snapshot.stage_summary) result.stage_summary = p.snapshot.stage_summary;
 
-        // ---- WP-G1 G1-02/G1-03：Safety Core Permission（source=SAFETY_CORE）+ Canary 反事实 ----
-        // 硬边界：以下字段**绝不**改写 result.final_target / final_action（生产仍为 V3.6.1）。
-        const gen1Signal = gen1SignalByCode[String(etf.code)] || null;
-        const baselineTarget = result.final_target;
-        const baselineAction = result.final_action;
-        const baselineStage = result.v361_baseline_stage || result.trend_stage_primary
-          || p.snapshot.trend_stage_primary || p.snapshot.stage || null;
-        // G1-06：域许可（有约束力；OUT_OF_DOMAIN → 禁止 Canary）
-        const gen1Domain = evaluateDomainPermission(etf.sector, etf.code);
-        // G1-05：数据健康（沿用 runGen1ShadowEod 计算的当日结果；缺失 → fail-closed）
-        const gen1DataHealth = gen1Signal && gen1Signal.data_health_status
-          ? { status: gen1Signal.data_health_status, reason_code: gen1Signal.data_health_reason_code || null }
-          : null;
-        // G1-07 / G1.2-01：运行时熔断门 —— **唯一真相**是持久化 latch（gen1GlobalGate）。
-        // 绝不再用 gen1Signal.gen1_health_status 重新推导权限（那会造成「信号快照 ≫ 实时 latch」的越权）。
-        const gen1SignalHealthSnapshot = gen1Signal ? (gen1Signal.gen1_health_status || null) : null;
-        const gen1Gate = gen1GlobalGate;
-        const gen1Params = gen1Gate.allow_gen1_timing
-          ? merged
-          : Object.assign({}, merged, { ml_shadow_observe: false }); // 强制 OFF → Safety 一律 BLOCK
-        const gen1Permission = evaluateGen1Permission({
-          params: gen1Params,
-          signal: gen1Signal,
-          baseline: { trend_stage_primary: baselineStage, v361_baseline_target: baselineTarget },
-          risk: p.risk,
-          fundamental: p.fundamental,
-          snapshot: { structural_break: p.snapshot.structural_break, hard_break: p.snapshot.hard_break },
-          today,
-          dataHealth: gen1DataHealth,
-          domainPermission: gen1Domain,
-          healthGate: gen1Gate,
-          signalHealthSnapshot: gen1SignalHealthSnapshot,
-          // WP-G1-GE-02：Key 2/3（缺失 ⇒ effective_guarded 恒 false）
-          guardedSeal
-        });
-        result.gen1_canary_source = 'V361_RERUN_S4';
-
-        // ---- GE-03（设计 Gate §0.3）：P3-only guardedShadowEligible 派生 ----
-        // 唯一来源 = 上面的 permission 信封（⇒ 零改动 evaluator、天然同源）。
-        // ⛔ 不属于 effective_guarded 的组成项（8 项表达式不增减）；
-        // ⛔ 绝不传给 Guarded Selector（其入参语义是**采纳资格**）；
-        // ⛔ 不得据以推导 gen1_adopted；⛔ 不得增加 gen1_guarded_effective_invocations。
-        const shadowEligibility = deriveGuardedShadowEligibility(gen1Permission);
-        if (shadowEligibility.eligible) guardedShadowEligibleCount += 1;
-
-        // ---- WP-G1-GE-02：Guarded 选择器（dormant）→ GE-03 下移 ----
-        // ⚠️ GE-03：本块**下移**至"Canary 反事实（S4 rerun）"之后 —— 因为拓扑 ④（guarded V3 重跑）
-        //   必须先于 ⑥（显式选择器）；而 §2.1 要求 shadow rerun **共享**既有 Canary 的 S4 rerun
-        //   结果。选择器本身仍是纯函数、语义不变。见下方
-        //   `const guardedSelection = selectGuardedResult({ guarded: guardedShadowResult, ... })`。
-        // Canary 反事实：authority < CANARY（默认 ADVISORY）时不重算 → 生产零成本/零风险。
-        // G1.2-03：必须继承生产调用的**完整** Safety context（含 slowBreak、trendStage、shock、bars、portfolio）。
-        // G1.3-01：**完整组合反事实** —— 所有科技 ETF 共享同一 canary 账本与 cap（cap 优先）。
-        const isTechEtf = TECH_SECTORS.indexOf(etf.sector) >= 0;
-        const currentPos = p.position.current_position || 0;
-        const canarySectorRemaining = counterfactualSectorRemaining({
-          isTech: isTechEtf, sectorUsed: canarySectorUsed, currentPosition: currentPos,
-          effectiveTechMax
-        });
-        let canarySuggestedPosition = null;
-        // GE-03：本次 Canary 重算**实际执行的那一次 S4 rerun** 的完整结果。
-        // §2.1：Guarded Shadow 与既有 Canary rerun 的 V3 输入逐项相同 ⇒ **共享**该结果，
-        // ⛔ 不得为 shadow 再算第二遍（不得复制 / 改写 V3）。
-        let canaryS4Rerun = null;
-        const canary = buildCanaryCounterfactual({
-          permission: gen1Permission,
-          baseline: { stage: baselineStage, target: baselineTarget, action: baselineAction },
-          recomputeCanaryTarget: (stage) => {
-            if (!canaryCtx) return { target: baselineTarget, action: baselineAction };
-            const c = decisionV3.runDecision(etf, p.snapshot, p.posWithCore, merged, {
-              fundamental: p.fundamental, risk: p.risk, portfolio: canaryCtx.portfolio,
-              cooldownDays,
-              sectorRemainingLimit: canarySectorRemaining,
-              trendStageState: canaryCtx.trendStageState,
-              shockState: canaryCtx.shockState,
-              recentSlowBreakScores: canaryCtx.slowBreakScores,
-              riskEvents: p.risk.events || [], bars: canaryCtx.bars,
-              advisoryStageOverride: stage
-            });
-            canarySuggestedPosition = c.suggested_position != null ? c.suggested_position : null;
-            // GE-03：把这一次 S4 rerun 的结果留给 Guarded Shadow 共享（同一 immutable V3）
-            // stage 取回调实参（= canary 的 advisoryStageOverride，当前恒为 'S4'），
-            // ⛔ 不写死字面量，保证 shadow 与 canary 永远指向**同一次**重跑。
-            canaryS4Rerun = { target: c.final_target, action: c.final_action, stage: stage };
-            return { target: c.final_target, action: c.final_action, suggested_position: canarySuggestedPosition };
-          }
-        });
-        canary.gen1_canary_sector_remaining = canarySectorRemaining;
-
-        // G1.3-01：账本单步推进 —— **每个科技 ETF 都推进**（非 Candidate 按 baseline 推进）。
-        // 这是复审 P0 的修复点：上一版只推进 gen1_canary_effective=true 的 ETF，
-        // 导致「baseline 自加仓但无 Gen-1」的科技 ETF 漏记，后续 Candidate 获得虚假额度。
-        const cfStep = stepCounterfactualLedger({
-          isTech: isTechEtf,
-          sectorUsed: canarySectorUsed,
-          currentPosition: currentPos,
-          effectiveTechMax,
-          baselineTarget,
-          baselineSuggested: result.suggested_position,
-          canaryEffective: canary.gen1_canary_effective === true,
-          canaryTarget: canary.gen1_canary_target,
-          canarySuggested: canarySuggestedPosition,
-          sectorRemainingLimit: canarySectorRemaining
-        });
-        canarySectorUsed = cfStep.nextSectorUsed;
-        canary.gen1_counterfactual_target = cfStep.counterfactualTarget;
-        canary.gen1_counterfactual_delta = cfStep.counterfactualDelta;
-        canary.gen1_counterfactual_suggested_position = cfStep.counterfactualSuggestedPosition;
-        canary.gen1_counterfactual_clamped = cfStep.clamped;
-        canary.gen1_counterfactual_baseline_floor_breached = cfStep.baselineFloorBreached;
-        canary.gen1_counterfactual_sector_remaining = cfStep.sectorRemainingLimit;
-        canary.gen1_counterfactual_stage_changed = canary.gen1_canary_effective === true;
-        if (isTechEtf) counterfactualTargetSum += cfStep.counterfactualTarget;
-        if (canary.gen1_canary_effective === true) canaryInvocationCount += 1;
-        if (cfStep.baselineFloorBreached) {
-          console.warn(`[GEN1-CF] ${etf.code} 反事实目标 ${cfStep.counterfactualTarget}`
-            + ` 低于 baseline ${baselineTarget}（共享 tech cap 优先，组合约束所致，非模型降级）`);
-        }
-        // ---- WP-G1-GE-02：Guarded 选择器（dormant）+ GE-03 Guarded Shadow result ----
-        // 章程 §4 拓扑：① baseline V3 → ② Gen-1 合成门 → ③ effective_guarded →
-        //   ④ guarded V3 重跑（GE-03）→ ⑤ V3 自算 → ⑥ 显式选择器 → ⑦ 唯一落库。
-        // GE-02 只落地 ③ 与 ⑥ 的**休眠版**（guarded 结果为 null、选择器无条件返回 baseline）。
-        // GE-03 补上 ④：把 guarded shadow result 交给**同一个**选择器。
-        //   ⛔ 传入的是 **shadow 结果对象**，**不是** shadow 资格（设计 Gate §0.3 禁令 ③）；
-        //   `effectiveGuarded` 入参语义仍是**采纳资格**（P3 恒 false ⇒ 权威来源仍为 BASELINE）。
-        // §2.1 同形关系：shadow 的 S4 rerun 与既有 Canary rerun 的 V3 输入**逐项相同**
-        //   （同一个 immutable V3 / 同一 stage=S4 / 同一 canaryCtx / 同一 sectorRemainingLimit）
-        //   ⇒ 必须**共享同一 rerun result**，⛔ 不得重复计算两次。
-        // 仅在 shadow eligibility 成立、且该次 S4 rerun 确实执行过时才认领（否则保持 null）。
-        // ⛔ 不在此重算：`claimGuardedShadowResult` 只**认领**上面已算出的那一次 S4 rerun
-        //   （`eligibility.eligible !== true` 或 rerun 未执行 ⇒ null，双向 fail-closed）。
-        const guardedShadowResult = claimGuardedShadowResult(shadowEligibility, canaryS4Rerun);
-        // GE-03（§0.2）：只有**真的认领到**那一次 S4 rerun 结果，才算一次 shadow invocation。
-        // ⛔ 与 gen1_guarded_effective_invocations（真实采纳）无关；
-        // ⛔ eligible 成立但 rerun 未执行 ⇒ **不**计数（与 §0.2.1 “eligible 增、invocation 不增”一致）。
-        if (guardedShadowResult != null) guardedShadowInvocations += 1;
-        const guardedSelection = selectGuardedResult({
-          baseline: { target: baselineTarget, action: baselineAction, stage: baselineStage },
-          guarded: guardedShadowResult,
-          effectiveGuarded: gen1Permission.effective_guarded === true
-        });
-        const guardedAudit = buildGuardedAudit({
-          permission: gen1Permission,
-          signal: gen1Signal,
-          code: etf.code,
-          baseline: { target: baselineTarget, action: baselineAction, stage: baselineStage },
-          selection: guardedSelection
-        });
-        if (guardedSelection.authoritative_source !== 'BASELINE') {
-          throw new Error('[SECURITY] GE-02 selector 必须 baseline-authoritative');
-        }
-        if (guardedAudit.gen1_adopted === true) {
-          throw new Error('[SECURITY] GE-02 不得采纳 Gen-1 候选（dormant）');
-        }
-        if (gen1Permission.effective_guarded === true) {
-          guardedEffectiveActive = true;
-          console.warn(`[GEN1-GUARDED] ${etf.code} effective_guarded=true`
-            + ` selector=${guardedSelection.authoritative_source}`
-            + '（GE-02 selector 休眠 ⇒ 仍按 baseline 落库；本处**不**计入采纳次数）');
-        }
-        // WP-G1-GE-02 复审 P1：**只有真实采纳**才 +1（selector 采用 guarded 结果且已通过
-        // 上方两条 dormant 断言）。GE-02 中 `gen1_adopted` 被硬断言为 false ⇒ 本分支**不可达**，
-        // 因此 `guardedEffectiveInvocations` 结构性恒为 0 —— 即使将来两把 Seal 全部满足，
-        // 只要 selector 仍是 BASELINE，就不会产生「adopted=false 但 invocations=1」的审计矛盾。
-        // ⛔ GE-03 的 shadow 通道**不**触碰本计数器（§0.2 / Q1 硬裁定）。
-        // 采用 guarded 结果后，还须等 decision_result 成功落库才算一次真实采纳（GE-03 落实）。
-        if (guardedSelection.authoritative_source === SELECTOR_SOURCE.GUARDED
-          && guardedAudit.gen1_adopted === true) {
-          guardedEffectiveInvocations += 1;
-        }
-
-        // G1-11 No-op 不变量：overlay 前后 final_target / final_action 必须逐字段一致
-        // WP-G1-GE-02：第 4 参只带**审计字段**，硬还原与运行期断言原样保留（不得削弱）
-        const noopBefore = { final_target: result.final_target, final_action: result.final_action };
-        Object.assign(result, applyGen1Overlay(result, gen1Permission, canary, guardedAudit));
-        const noopCheck = verifyProductionNoop(noopBefore, result);
-        if (!noopCheck.ok) {
-          throw new Error(`Gen-1 overlay violated production No-op: ${noopCheck.diffs.join(', ')}`);
-        }
-
+        // PR-C 退场：已移除 Gen-1 permission / canary S4 rerun / guarded selector / overlay 链路。
         // V3.6.5 (B1)：经发布路由器写（ENFORCE ⇒ candidate；LEGACY ⇒ 旧行为）
         if (p.position.split_revision > 0) result.account_split_revision = p.position.split_revision;
         // >>> v365-orch-zone: lifecycle_writer
@@ -1247,7 +945,7 @@ exports.main = async (event = {}, context = {}) => {
             fundamental: p.fundamental, fundamental_sources: p.fundamentalInputs, risk: p.risk,
             portfolio, cooldown_days: cooldownDays,
             sector_remaining_limit: sectorRemainingLimit,
-            v361_context: canaryCtx ? { ...canaryCtx, bars: undefined } : null
+            v361_context: v361Context ? { ...v361Context, bars: undefined } : null
           }));
           if (trendStageEnabled && v38Result) {
             result = { ...result, v38_execution: {
@@ -1328,42 +1026,8 @@ exports.main = async (event = {}, context = {}) => {
       }, {})
     });
 
-    // ---- WP-G1.3 G1.3-06/11：反事实组合账本终局断言 ----
-    // 两个并行账本：productionSectorUsed（生产）vs canarySectorUsed（完整组合反事实）。
-    // ★ 本账本是 **execution / intended ledger**：占用按**建议执行仓**计
-    //   （occupation = max(0, min(suggested, target) - current)，与生产完全一致），
-    //   因此被约束的是「建议执行到的仓位」，**不是** Σ final_target（后者可远超 cap，
-    //   例：4 只各 current 10 / target 30 / suggested 15 → 账本 60 ≤ 65 而 Σ target = 105）。
-    // 精确不变量：
-    //   ① counterfactual_intended_tech_position <= max(起始科技仓位, cap)  —— 绝不制造**新的**超额；
-    //   ② 起始仓位 <= cap（正常情况）→ <= cap（复审要求的断言）。
-    // 违反即为实现缺陷：如实上报并 fail-closed（不把本轮反事实标为 active），绝不静默吞掉。
     const productionTechPosition = Math.round(sectorUsed * 1e6) / 1e6;
-    const counterfactualTechPosition = Math.round(canarySectorUsed * 1e6) / 1e6;
     const techPositionSeed = portfolio.tech_position != null ? portfolio.tech_position : 0;
-    const counterfactualLedgerOk = counterfactualTechPosition
-      <= Math.max(techPositionSeed, effectiveTechMax) + 1e-9;
-    if (!counterfactualLedgerOk) {
-      console.error(`[SECURITY] GEN1_COUNTERFACTUAL_LEDGER_OVERFLOW:`
-        + ` counterfactual_tech_position=${counterfactualTechPosition}`
-        + ` > max(seed=${techPositionSeed}, cap=${effectiveTechMax})`);
-    }
-    // G1.3-07：对外状态字段（替代旧 canary_enabled 硬编码）
-    const cfAuthorized = authorityAllows(gen1Authority.gen1_authority, 'CANARY_OVERRIDE');
-    const cfHealthAllowed = gen1GlobalGate.allow_canary === true;
-    const cfActive = cfAuthorized && cfHealthAllowed && counterfactualLedgerOk;
-
-    // ---- WP-G1-GE-02：Guarded Effective 运行期门 + 聚合（**dormant**）----
-    // 与 gen1-safety-permission 的合成**同源同规则**（health 必须显式 OK + ACTIVE），
-    // 此处只做进程级上报，不构成第二套判据。
-    const guardedHealthObserved = gen1GlobalGate.latched_health != null
-      ? gen1GlobalGate.latched_health : null;
-    const guardedEffectiveAuthorized = gen1Authority.guarded_effective_authorized === true;
-    const guardedEffectiveEvidenceAllowed = guardedSeal.evidence_seal_pass === true;
-    // WP-G1-GE-02 复审 P0-1：gate_status **缺失/空串/null 一律不视为 ACTIVE**（fail-closed），
-    // 与 gen1-safety-permission 的 `healthGateActive` 同规则。此处只上报，不构成第二套判据。
-    const guardedEffectiveHealthAllowed = String(guardedHealthObserved || '').toUpperCase() === 'OK'
-      && String(gen1GlobalGate.gate_status || '').toUpperCase() === 'ACTIVE';
 
     // 写组合快照：snapshot_date 统一用「今天」（北京时间，组合快照时刻），
     // 与 decision_result.decision_date（数据最新日）语义分离，避免快照日期分裂。
@@ -1687,73 +1351,52 @@ exports.main = async (event = {}, context = {}) => {
       }
     }
 
-    // V4.0 ML Gen-1：仅观察元数据。Fast Path 硬关，不得改 final_target。
-    const mlShadowObserve = merged.ml_shadow_observe === true;
-    const mlFastPathEnabled = merged.ml_fast_path_enabled === true;
+    // V4.0 ML Gen-1：PR-C 已退场。Fast Path 硬关，仅保留兼容元数据。
     const mlModelId = merged.ml_challenger_model_id || 'HVT-A-ET-20260830';
     const productionEngine = trendStageEnabled ? shadowEngineVer : 'v3.8';
     const shadowEngine = (trendStageEnabled ? (shadowEnabled ? 'v3.8' : null) : (runV3Path ? shadowEngineVer : null));
-    // ---- GE-03（§0.2.1）shadow 计数器不变量（正常态）----
-    //   eligible_count >= shadow_invocations >= 0
-    // 结构保证：shadow_invocations 只在 eligibility 成立**且**该次 S4 rerun 确实执行时 +1
-    //   ⇒ 每一次 invocation 必然先贡献 1 次 eligibility；
-    // ⛔ 反向不成立（允许 eligible 增而 invocation 不增：rerun 未执行 / fail-closed）。
-    // ⛔ 本断言**不涉及** gen1_guarded_effective_invocations（采纳口径，不得与 shadow 计数混用）。
-    if (!(guardedShadowInvocations >= 0 && guardedShadowEligibleCount >= guardedShadowInvocations)) {
-      throw new Error('[GEN1-SHADOW] shadow 计数不变量被破坏：'
-        + ` eligible_count=${guardedShadowEligibleCount} / shadow_invocations=${guardedShadowInvocations}`);
-    }
     const mlMeta = {
-      enabled: mlShadowObserve,          // Shadow 观察开
-      effective: false,                  // 明确：无生产写权限（即使误开 fast_path）
-      observe: mlShadowObserve,
-      fast_path_enabled: false,          // 强制 OFF
+      enabled: false,
+      effective: false,
+      observe: false,
+      fast_path_enabled: false,
       model_id: mlModelId,
       bundle_id: merged.ml_shadow_bundle_id || 'shadow-bundle-v1',
       gen1_frozen: merged.ml_gen1_frozen !== false,
-      engine_version: productionEngine,  // 与生产引擎同源，不再硬编码
-      // WP-G1：权限状态机 + Safety Core 许可来源 + Canary 通路状态（默认 path ready / off）
+      engine_version: productionEngine,
       gen1_authority: gen1Authority.gen1_authority,
       gen1_authority_label: gen1Authority.label,
       permission_source: 'SAFETY_CORE',
       production_write: false,
       auto_execution: false,
-      // G1.3-07：不再用含混的 canary_enabled / fast_path_enabled 表达反事实通路，拆成四个显式字段
-      counterfactual_canary_authorized: cfAuthorized,
-      counterfactual_canary_health_allowed: cfHealthAllowed,
-      counterfactual_canary_active: cfActive,
-      counterfactual_canary_invocations: canaryInvocationCount,
+      counterfactual_canary_authorized: false,
+      counterfactual_canary_health_allowed: false,
+      counterfactual_canary_active: false,
+      counterfactual_canary_invocations: 0,
       production_fast_path_enabled: false,
-      canary_path_ready: true,        // 代码层能力就绪（与权限状态解耦）
-    // G1.3-06：两条并行账本终局（cap 约束下的组合反事实）
-    // G1.3-11：命名精确化 —— `intended` 才是准确名称（账本按**建议执行仓**占用，
-    //   不是 Σ final_target）。旧名 gen1_counterfactual_tech_position 保留为等价别名（向后兼容）。
-    gen1_production_tech_position: productionTechPosition,
-    gen1_counterfactual_intended_tech_position: counterfactualTechPosition,
-    gen1_counterfactual_tech_position: counterfactualTechPosition,
-    gen1_counterfactual_tech_seed: techPositionSeed,
-    gen1_counterfactual_tech_cap: effectiveTechMax,
-    gen1_counterfactual_ledger_ok: counterfactualLedgerOk,
-    // 信息性：Σ 反事实战略目标（**不受 cap 约束**，不得用作 cap 合规证据）
-    gen1_counterfactual_target_sum: Math.round(counterfactualTargetSum * 1e6) / 1e6,
-    // WP-G1-GE-02：Guarded Effective（dormant）—— 审计字段；**不含**任何生产写权限语义
-    gen1_guarded_effective_authorized: guardedEffectiveAuthorized,
-    gen1_guarded_effective_evidence_allowed: guardedEffectiveEvidenceAllowed,
-    gen1_guarded_effective_health_allowed: guardedEffectiveHealthAllowed,
-    gen1_guarded_effective_active: guardedEffectiveActive,
-    gen1_guarded_effective_invocations: guardedEffectiveInvocations,
-    gen1_guarded_shadow_eligible_count: guardedShadowEligibleCount,
-    gen1_guarded_shadow_invocations: guardedShadowInvocations,
-    gen1_guarded_freeze_seal_status: guardedSeal.freeze_seal_status,
-    gen1_guarded_freeze_seal_reason_code: guardedSeal.freeze_seal_reason_code,
-    gen1_guarded_evidence_seal_status: guardedSeal.evidence_seal_status,
-    gen1_guarded_evidence_seal_reason_code: guardedSeal.evidence_seal_reason_code,
-    gen1_guarded_evidence_independent_events: guardedSeal.evidence_independent_events,
-    gen1_guarded_selector_source: 'BASELINE',
-    gen1_guarded_contract_version: guardedSeal.contract_version,
-      note: mlFastPathEnabled
-        ? 'ml_fast_path_enabled ignored while Gen-1 in SHADOW; production stays V3.6.1'
-        : 'ML observing only — no authority to change production decisions'
+      canary_path_ready: false,
+      gen1_production_tech_position: productionTechPosition,
+      gen1_counterfactual_intended_tech_position: productionTechPosition,
+      gen1_counterfactual_tech_position: productionTechPosition,
+      gen1_counterfactual_tech_seed: techPositionSeed,
+      gen1_counterfactual_tech_cap: effectiveTechMax,
+      gen1_counterfactual_ledger_ok: true,
+      gen1_counterfactual_target_sum: 0,
+      gen1_guarded_effective_authorized: false,
+      gen1_guarded_effective_evidence_allowed: false,
+      gen1_guarded_effective_health_allowed: false,
+      gen1_guarded_effective_active: false,
+      gen1_guarded_effective_invocations: 0,
+      gen1_guarded_shadow_eligible_count: 0,
+      gen1_guarded_shadow_invocations: 0,
+      gen1_guarded_freeze_seal_status: 'RETIRED',
+      gen1_guarded_freeze_seal_reason_code: 'GEN1_RETIRED',
+      gen1_guarded_evidence_seal_status: 'RETIRED',
+      gen1_guarded_evidence_seal_reason_code: 'GEN1_RETIRED',
+      gen1_guarded_evidence_independent_events: 0,
+      gen1_guarded_selector_source: 'BASELINE',
+      gen1_guarded_contract_version: null,
+      note: 'Gen-1 retired (PR-C); production stays V3 Core'
     };
 
     // 运行状态单一真相：前后端 / shadow log 统一读这个对象，禁止再凭 VERSION.txt / 硬编码各说一套。
@@ -1787,20 +1430,20 @@ exports.main = async (event = {}, context = {}) => {
       // WP-G1-GE-02（章程 §6.3）：`ml_effective` 降级为 legacy/summary alias，
       // **单向**派生自 gen1_guarded_effective_active；严禁反向派生。
       // GE-02 及线上现状下该值恒为 false（与旧硬编码 false 逐字节一致）。
-      ml_effective: guardedEffectiveActive,
-      ml_advisory_enabled: merged.ml_advisory_enabled !== false,
-      // G1-09：自动执行永久硬关 —— 即使数据库 ml_execution_enabled=true 亦不得开启
-      ml_execution_enabled: gen1Execution.execution_enabled,
-      gen1_execution_label: gen1Execution.label,
-      gen1_broker_wired: gen1Execution.broker_wired,
-      gen1_execution_audit: gen1Execution.audit || null,
-      // G1-01：Gen-1 权限状态机（单一真相；production_write / auto_execution 恒 false）
+      ml_effective: false,
+      ml_advisory_enabled: false,
+      // G1-09：自动执行永久硬关
+      ml_execution_enabled: false,
+      gen1_execution_label: '人工执行（永久关闭自动下单）',
+      gen1_broker_wired: false,
+      gen1_execution_audit: null,
+      // G1-01：Gen-1 权限状态机（PR-C 退场后恒 OFF；production_write / auto_execution 恒 false）
       gen1_authority: gen1Authority.gen1_authority,
       gen1_authority_label: gen1Authority.label,
       gen1_production_write: false,
       gen1_auto_execution: false,
       gen1_safety_source: 'SAFETY_CORE',
-      // G1-07 / WP-G1.2 G1.2-01/02：运行时健康状态 + 熔断门（唯一真相 = 持久化 latch）
+      // G1-07 / WP-G1.2 G1.2-01/02：运行时健康状态 + 熔断门（只读兼容持久化 latch）
       gen1_health_status: gen1GlobalHealth,
       gen1_health_label: gen1GlobalGate.label,
       gen1_health_source: gen1GlobalGate.source || 'GEN1_HEALTH_STATE_LATCH',
@@ -1808,43 +1451,38 @@ exports.main = async (event = {}, context = {}) => {
       gen1_health_read_reason_code: gen1GlobalGate.read_reason_code || null,
       gen1_health_manual_review_required: gen1GlobalGate.manual_review_required === true,
       gen1_health_economic_status: gen1GlobalGate.economic_health || 'PENDING',
-      gen1_allow_advisory: gen1GlobalGate.allow_advisory,
-      gen1_allow_canary: gen1GlobalGate.allow_canary,
-      // G1.3-06/07：反事实通路状态（拆成显式字段，替代含混的 canary_enabled）
-      gen1_counterfactual_canary_authorized: cfAuthorized,
-      gen1_counterfactual_canary_health_allowed: cfHealthAllowed,
-      gen1_counterfactual_canary_active: cfActive,
-      gen1_counterfactual_canary_invocations: canaryInvocationCount,
+      gen1_allow_advisory: false,
+      gen1_allow_canary: false,
+      // G1.3-06/07：反事实通路状态（PR-C 退场后恒关闭）
+      gen1_counterfactual_canary_authorized: false,
+      gen1_counterfactual_canary_health_allowed: false,
+      gen1_counterfactual_canary_active: false,
+      gen1_counterfactual_canary_invocations: 0,
       gen1_production_fast_path_enabled: false,
-      // G1.3-06/11：两条并行账本终局 —— intended 为精确名称（账本按建议执行仓占用）
       gen1_production_tech_position: productionTechPosition,
-      gen1_counterfactual_intended_tech_position: counterfactualTechPosition,
-      gen1_counterfactual_tech_position: counterfactualTechPosition,
+      gen1_counterfactual_intended_tech_position: productionTechPosition,
+      gen1_counterfactual_tech_position: productionTechPosition,
       gen1_counterfactual_tech_seed: techPositionSeed,
       gen1_counterfactual_tech_cap: effectiveTechMax,
-      gen1_counterfactual_ledger_ok: counterfactualLedgerOk,
-      gen1_counterfactual_target_sum: Math.round(counterfactualTargetSum * 1e6) / 1e6,
-      // WP-G1-GE-02：Guarded Effective 运行状态（章程 §6.2 五字段 + 封印可观测字段）
-      // ⚠️ 这些字段**不代表**生产写权限；`gen1_production_write` / `gen1_auto_execution` 仍恒 false。
-      gen1_guarded_effective_authorized: guardedEffectiveAuthorized,
-      gen1_guarded_effective_evidence_allowed: guardedEffectiveEvidenceAllowed,
-      gen1_guarded_effective_health_allowed: guardedEffectiveHealthAllowed,
-      gen1_guarded_effective_active: guardedEffectiveActive,
-      // 本轮真实采纳次数（GE-02 selector 休眠 ⇒ 恒 0；跨轮累计口径待 GE-03 落库）
-      gen1_guarded_effective_invocations: guardedEffectiveInvocations,
-      // GE-03：本轮 shadow eligibility 计数（⛔ 不是采纳次数 / 不是 evidence 事件）
-      gen1_guarded_shadow_eligible_count: guardedShadowEligibleCount,
-      // GE-03（§0.2.1）不变量：eligible_count >= shadow_invocations >= 0（下方有运行期硬断言）
-      gen1_guarded_shadow_invocations: guardedShadowInvocations,
-      gen1_guarded_freeze_seal_status: guardedSeal.freeze_seal_status,
-      gen1_guarded_freeze_seal_reason_code: guardedSeal.freeze_seal_reason_code,
-      gen1_guarded_evidence_seal_status: guardedSeal.evidence_seal_status,
-      gen1_guarded_evidence_seal_reason_code: guardedSeal.evidence_seal_reason_code,
-      gen1_guarded_evidence_independent_events: guardedSeal.evidence_independent_events,
+      gen1_counterfactual_ledger_ok: true,
+      gen1_counterfactual_target_sum: 0,
+      // WP-G1-GE-02：Guarded Effective 兼容字段（PR-C 退场）
+      gen1_guarded_effective_authorized: false,
+      gen1_guarded_effective_evidence_allowed: false,
+      gen1_guarded_effective_health_allowed: false,
+      gen1_guarded_effective_active: false,
+      gen1_guarded_effective_invocations: 0,
+      gen1_guarded_shadow_eligible_count: 0,
+      gen1_guarded_shadow_invocations: 0,
+      gen1_guarded_freeze_seal_status: 'RETIRED',
+      gen1_guarded_freeze_seal_reason_code: 'GEN1_RETIRED',
+      gen1_guarded_evidence_seal_status: 'RETIRED',
+      gen1_guarded_evidence_seal_reason_code: 'GEN1_RETIRED',
+      gen1_guarded_evidence_independent_events: 0,
       gen1_guarded_selector_source: 'BASELINE',
-      gen1_guarded_contract_version: guardedSeal.contract_version,
+      gen1_guarded_contract_version: null,
       ml_gen1_frozen: merged.ml_gen1_frozen !== false,
-      ml_shadow_observe: mlShadowObserve,
+      ml_shadow_observe: false,
       trend_stage_enabled: trendStageEnabled,
       v3_6_1_enabled: merged.v3_6_1_enabled === true,
       v3_6_1_shadow: merged.v3_6_1_shadow === true,
@@ -1958,8 +1596,7 @@ exports.main = async (event = {}, context = {}) => {
       v3_6_1_enabled: merged.v3_6_1_enabled === true,
       v3_6_1_shadow: merged.v3_6_1_shadow === true,
       ml_shadow: mlMeta,
-      // WP-G1-GE-02：legacy alias ← gen1_guarded_effective_active（单向派生，见章程 §6.3）
-      ml_effective: guardedEffectiveActive,
+      ml_effective: false,
       results,
       shadow_log: shadowLog ? {
         snap_date: shadowLog.snap_date,

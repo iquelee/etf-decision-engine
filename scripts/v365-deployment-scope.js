@@ -15,7 +15,7 @@
  *   · `scripts/build-cloudfunctions.js` ⇒ dist 由 3 部分构成：
  *       ① `cloudfunctions/runDecisionEngine/*`（自身源码 + 2 个 frozen artifact）
  *       ② `src/common/**`（canonical common，**整体**复制进每个函数包）
- *       ③ `EXTRA_FILES.runDecisionEngine` 指定的 `ml/manifests/GEN1_GUARDED_EFFECTIVE_*.json`
+ *       ③ `EXTRA_FILES.runDecisionEngine`（PR-C 退场 Gen-1 sidecar 后为空）
  *   · ⛔ `node_modules` / `config.json` 由 `prepare-deploy.py` 从快照恢复，不在本工具范围
  *
  * ⛔ 本脚本**只读**、⛔ 不 deploy、⛔ 不 build（只做静态闭包分析 + SHA 复算）。
@@ -59,11 +59,8 @@ function walk(dir) {
 const cloudbaserc = JSON.parse(fs.readFileSync(path.join(REPO, 'cloudbaserc.json'), 'utf8'));
 const fnCfg = (cloudbaserc.functions || []).find((f) => f.name === FN) || {};
 
-// build 脚本的 EXTRA_FILES（显式声明，非推断）
-const EXTRA_FILES_RDX = [
-  'ml/manifests/GEN1_GUARDED_EFFECTIVE_FREEZE.json',
-  'ml/manifests/GEN1_GUARDED_EFFECTIVE_EVIDENCE.json'
-];
+// build 脚本的 EXTRA_FILES（PR-C 已移除 Gen-1 Guarded Effective sidecar）
+const EXTRA_FILES_RDX = [];
 
 /* ---------- ② 计算 deploy package 的构成（三部分） ---------- */
 const parts = {};
