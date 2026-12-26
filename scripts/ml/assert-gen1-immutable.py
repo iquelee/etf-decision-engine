@@ -35,36 +35,30 @@ def main() -> int:
         "freeze_manifest_sha256": MODEL_DIR / "frozen-manifest.json",
         "inference_sha256": MODEL_DIR / "frozen-node-inference.js",
     }
+    present = [name for name, p in artifacts.items() if p.exists()]
     missing = [name for name, p in artifacts.items() if not p.exists()]
+
+    # PR-B retired state: all 3 EOD artifacts, MODEL_DIR, and LOCK are cleanly removed.
+    if not present and not MODEL_DIR.exists() and not LOCK.exists():
+        print("PASS: Gen-1 retired (PR-B: runGen1ShadowEod & GEN1_IMMUTABLE_LOCK removed; zero Gen-1 drift)")
+        return 0
+
     if missing:
-        print(f"FAIL: Gen-1 artifacts missing: {missing}", file=sys.stderr)
+        print(f"FAIL: partial Gen-1 artifacts present (present={present}, missing={missing})", file=sys.stderr)
+        return 2
+
+    if not LOCK.exists():
+        print("FAIL: Gen-1 artifacts present without GEN1_IMMUTABLE_LOCK.json (refusing to re-seed retired lock)", file=sys.stderr)
         return 2
 
     current = {"model_id": MODEL_ID}
     for name, p in artifacts.items():
         current[name] = sha256(p)
 
-    if not LOCK.exists():
-        payload = {
-            **current,
-            "sealed_at": "2026-08-30",
-            "rule": "Gen-2 must not modify these hashes. Challenge via new model_id only.",
-        }
-        LOCK.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-        print("SEED lock:", json.dumps(payload, indent=2, ensure_ascii=False))
-        return 0
-
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
-    # 兼容旧 LOCK（训练侧 ml/models 产物）→ 键集合不匹配时按需重 SEED
     if not all(k in lock for k in artifacts):
-        payload = {
-            **current,
-            "sealed_at": "2026-08-30",
-            "rule": "Gen-2 must not modify these hashes. Challenge via new model_id only.",
-        }
-        LOCK.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-        print("RESEED lock (Node-side frozen artifacts):", json.dumps(payload, indent=2, ensure_ascii=False))
-        return 0
+        print("FAIL: GEN1_IMMUTABLE_LOCK.json missing required artifact keys", file=sys.stderr)
+        return 2
 
     ok = True
     for key in artifacts:
