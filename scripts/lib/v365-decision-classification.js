@@ -99,20 +99,12 @@ const DECISION_CALCULATION_CORE = Object.freeze([
     coverage_gap: 'RPG-002'
   },
 
-  // ---- Gen-1 权限 / 健康 / 覆盖（可 gate 或 overlay 决策）----
-  { file: 'src/common/utils/gen1-authority.js', note: 'HD12-D9：权限阶梯决定 Gen-1 覆盖是否生效' },
-  { file: 'src/common/utils/gen1-safety-permission.js', note: 'Safety Core Permission —— 唯一裁决点（model_candidate/allow_advisory/allow_canary）' },
-  { file: 'src/common/utils/gen1-rule-permission.js', note: 'Fast Path rule permission（兼容薄适配层，指向 safety-permission）' },
-  { file: 'src/common/utils/gen1-domain-permission.js', note: 'Domain Permission —— 有约束力的权限判断（IN_DOMAIN 等）' },
-  { file: 'src/common/utils/gen1-circuit-breaker.js', note: 'Runtime Circuit Breaker —— 运行时门，允许/阻止 Advisory/Canary' },
-  { file: 'src/common/utils/gen1-data-health.js', note: 'Data Health Gate —— Fail Closed：核心特征缺失则关 advisory/canary' },
-  { file: 'src/common/utils/gen1-economic-health.js', note: '经济健康聚合 ⇒ 参与健康门判定' },
-  { file: 'src/common/utils/gen1-health-state.js', note: '持久化健康 latch（GATE_STATUS）⇒ 参与健康门判定' },
-  { file: 'src/common/utils/gen1-guarded-seal.js', note: 'Guarded Effective 封印（Freeze Seal / Evidence Seal）⇒ gate guarded 生效' },
-  { file: 'src/common/utils/gen1-guarded-selector.js', note: 'Guarded 权威选择器 —— 可改变决策来源（baseline vs guarded）' },
-  { file: 'src/common/utils/gen1-shadow-eligibility.js', note: 'Guarded Shadow Eligibility ⇒ 决定 shadow 是否计入' },
-  { file: 'src/common/utils/gen1-overlay.js', note: '决策结果装饰器 —— 把 Permission 与反事实字段附加到决策' },
-  { file: 'src/common/utils/gen1-execution-boundary.js', note: 'Execution Boundary —— 决定 execution_enabled（永久硬边界）' },
+  // ---- Gen-1 兼容保留（PR-C 已退场 9 个未使用模块，仅保留最小运行/展示契约）----
+  { file: 'src/common/utils/gen1-authority.js', note: 'HD12-D9：权限阶梯（PR-C 后生产恒 OFF）' },
+  { file: 'src/common/utils/gen1-domain-permission.js', note: 'Domain Permission（保留供 gen1-ui-view-model 只读兼容）' },
+  { file: 'src/common/utils/gen1-circuit-breaker.js', note: 'Runtime Circuit Breaker（保留供 adminGateway/gen1-health-state 兼容）' },
+  { file: 'src/common/utils/gen1-data-health.js', note: 'Data Health Gate（保留供基准健康校验）' },
+  { file: 'src/common/utils/gen1-health-state.js', note: '持久化健康 latch（保留供 runtime_status / adminGateway 只读兼容）' },
 
   // ---- 可达性受限于 RDE 的计算模块（⚠️ replay 覆盖缺口）----
   {
@@ -136,7 +128,6 @@ const DECISION_ORCHESTRATION = Object.freeze([
   { file: 'src/common/utils/gen1-canary.js', note: '反事实账本；assertProductionUntouched ⇒ 不参与生产决策' },
   { file: 'src/common/utils/portfolio-mode.js', note: 'diagnoseV3PortfolioMode：RDE:342-343 自述为诊断，不补字段改变生产行为' },
   { file: 'src/common/utils/gen1-capability.js', note: '自述「display/audit metadata only」' },
-  { file: 'src/common/utils/gen1-view-model.js', note: '自述「刻意不参与任何交易、仓位、模型或风控计算」' },
   { file: 'src/common/utils/gen1-ui-view-model.js', note: 'Gen-1 UI 契约 ViewModel（展示层）' },
 
   // ---- IO / 存储 / 抓取 ----
@@ -283,7 +274,7 @@ const CLASSIFICATION_AUDIT = Object.freeze([
   //       `decision_relevance` 即 `classify()` 的返回值（CALC / ORCH / EXCEPTION）。
   //       机械事实（production_reachable / rde_reachable / replay_dependency）
   //       可用 `docs/V365_DECISION_DEPENDENCY_CLASSIFICATION.md` 记录的探针复现。
-  Object.freeze({ scope: 'src/common/utils/**', audited: 85, total: 85, unknown_decision_relevance: 0 })
+  Object.freeze({ scope: 'src/common/utils/**', audited: 76, total: 76, unknown_decision_relevance: 0 })
 ]);
 
 /* ------------------------------------------------------------------ *
