@@ -27,8 +27,8 @@
 # 【红线】静态托管部署绝不用 --prune：同一个桶根目录下还有 /kindle/（Kindle 任务看板），
 # --prune 会删掉本次发布之外的远端文件。改用 --verify + --safe（先备份，失败自动回滚）。
 #
-# 前端构建不消耗任何 build-time 环境变量（web/src 里没有 import.meta.env.VITE_*），
-# 所以构建步骤不需要 Secret.
+# 前端构建需要公开网关域名（VITE_API_BASE / VITE_ADMIN_BASE）和根入口开关
+# （VITE_ENABLE_REWRITE_ENTRY=1），均为非敏感公开配置，不需要 Secret。
 
 name: deploy
 
@@ -114,12 +114,51 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Build frontend
+      - name: Test frontend
         working-directory: web
         run: |
           npm ci
           node tests/run-rewrite-tests.js
-          npm run build
+      - name: Build frontend
+        working-directory: web
+        env:
+          VITE_API_BASE: https://tradingview-etf-d0fa42yy57cbc11b-1253568636.tcloudbaseapp.com/apiGateway
+          VITE_ADMIN_BASE: https://tradingview-etf-d0fa42yy57cbc11b-1253568636.tcloudbaseapp.com/adminGateway
+          VITE_ENABLE_REWRITE_ENTRY: '1'
+        run: npm run build
+      - name: Verify frontend build output
+        working-directory: web
+        run: |
+          node <<'EOF'
+          const fs = require('fs');
+          const path = require('path');
+          const assert = require('assert');
+          const API_BASE = 'https://tradingview-etf-d0fa42yy57cbc11b-1253568636.tcloudbaseapp.com/apiGateway';
+          const ADMIN_BASE = 'https://tradingview-etf-d0fa42yy57cbc11b-1253568636.tcloudbaseapp.com/adminGateway';
+          const indexHtml = fs.readFileSync('dist/index.html', 'utf8');
+          const legacyHtml = fs.readFileSync('dist/legacy.html', 'utf8');
+          const rewriteHtml = fs.readFileSync('dist/rewrite.html', 'utf8');
+          assert.ok(indexHtml.includes('id="rewrite-app"'), 'dist/index.html must boot Rewrite UI (#rewrite-app)');
+          assert.ok(legacyHtml.includes('id="app"'), 'dist/legacy.html must boot Legacy UI (#app)');
+          assert.ok(rewriteHtml.includes('id="rewrite-app"'), 'dist/rewrite.html must boot Rewrite UI (#rewrite-app)');
+          const scriptSrcs = (html) => [...html.matchAll(/<script[^>]+src="\.\/([^"]+\.js)"/g)].map((m) => m[1]);
+          const indexScripts = scriptSrcs(indexHtml);
+          const legacyScripts = scriptSrcs(legacyHtml);
+          assert.ok(indexScripts.length > 0, 'dist/index.html missing module script');
+          assert.ok(legacyScripts.length > 0, 'dist/legacy.html missing module script');
+          const readAll = (rels) => rels.map((r) => fs.readFileSync(path.join('dist', r), 'utf8')).join('\n');
+          const indexBundle = readAll(indexScripts);
+          const legacyBundle = readAll(legacyScripts);
+          assert.ok(indexBundle.includes(API_BASE), 'index.html entry scripts missing VITE_API_BASE');
+          assert.ok(indexBundle.includes(ADMIN_BASE), 'index.html entry scripts missing VITE_ADMIN_BASE');
+          assert.ok(legacyBundle.includes(API_BASE), 'legacy.html entry scripts missing VITE_API_BASE');
+          assert.ok(legacyBundle.includes(ADMIN_BASE), 'legacy.html entry scripts missing VITE_ADMIN_BASE');
+          const allAssets = fs.readdirSync('dist/assets').filter((f) => f.endsWith('.js'))
+            .map((f) => fs.readFileSync(path.join('dist/assets', f), 'utf8')).join('\n');
+          assert.ok(allAssets.includes(API_BASE), 'dist/assets missing VITE_API_BASE');
+          assert.ok(allAssets.includes(ADMIN_BASE), 'dist/assets missing VITE_ADMIN_BASE');
+          console.log('[OK] verified dist entries (#rewrite-app root, #app legacy) and embedded API/ADMIN bases');
+          EOF
       - name: Install CloudBase CLI
         if: github.event_name != 'pull_request'
         run: npm install -g @cloudbase/cli@${{ env.TCB_CLI_VERSION }}
